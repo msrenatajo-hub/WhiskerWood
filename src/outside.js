@@ -1666,7 +1666,87 @@ function createWaterfall(group, colliders) {
   }
 
   // (no sign inside the Hollow — it speaks for itself)
+
+  // — 📖 PIP'S JOURNAL: a little open book waiting on a reading rock
+  //   beside the glowing pool (walk up and press E to read Entry One) —
   {
+    const deskRock = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 0), caveRockMat);
+    deskRock.scale.y = 0.5;
+    const jy = lyAt(4.2, 96);
+    deskRock.position.set(4.2, jy + 0.3, 96);
+    g.add(deskRock);
+    addCol(4.2, 96, 1.0);
+    const pageMat = new THREE.MeshStandardMaterial({
+      color: 0xf2e6c8,
+      emissive: 0x8a7a50,
+      emissiveIntensity: 0.25,
+      roughness: 0.9,
+    });
+    for (const sx of [-1, 1]) {
+      const page = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.85), pageMat);
+      page.rotation.x = -Math.PI / 2 + 0.12;
+      page.rotation.y = sx * 0.28;
+      page.position.set(4.2 + sx * 0.3, jy + 0.86, 96);
+      g.add(page);
+    }
+    const spine = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.06, 0.9),
+      new THREE.MeshStandardMaterial({ color: 0x5d3a24, roughness: 1 })
+    );
+    spine.position.set(4.2, jy + 0.84, 96);
+    g.add(spine);
+  }
+
+  // — fireflies: warm green-gold motes drifting in the still air —
+  {
+    const N = 110;
+    const sp = new Float32Array(N * 3);
+    const ss = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      sp[i * 3] = (Math.random() - 0.5) * 24;
+      sp[i * 3 + 1] = y1 + 1 + Math.random() * 10;
+      sp[i * 3 + 2] = 81 + Math.random() * 40;
+      ss[i] = Math.random();
+    }
+    const sgeo = new THREE.BufferGeometry();
+    sgeo.setAttribute("position", new THREE.BufferAttribute(sp, 3));
+    sgeo.setAttribute("aSeed", new THREE.BufferAttribute(ss, 1));
+    const smat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { uTime: WIND.uTime },
+      vertexShader: /* glsl */ `
+        attribute float aSeed;
+        uniform float uTime;
+        varying float vTw;
+        varying float vKind;
+        void main() {
+          vec3 p = position;
+          p.x += sin(uTime * 0.3 + aSeed * 30.0) * 1.4;
+          p.y += sin(uTime * 0.22 + aSeed * 17.0) * 1.1;
+          p.z += cos(uTime * 0.26 + aSeed * 23.0) * 1.4;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = clamp(130.0 / max(-mv.z, 1.0), 1.5, 5.5);
+          vTw = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * 1.3 + aSeed * 50.0), 2.4);
+          vKind = step(0.5, fract(aSeed * 3.7)); // green fireflies + blue spores
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying float vTw;
+        varying float vKind;
+        void main() {
+          vec2 c = gl_PointCoord * 2.0 - 1.0;
+          float d = dot(c, c);
+          if (d > 1.0) discard;
+          vec3 col = mix(vec3(0.62, 1.0, 0.45), vec3(0.7, 0.86, 1.0), vKind);
+          gl_FragColor = vec4(col, smoothstep(1.0, 0.0, d) * vTw * 0.6);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+    });
     const motes = new THREE.Points(sgeo, smat);
     motes.frustumCulled = false;
     g.add(motes);
