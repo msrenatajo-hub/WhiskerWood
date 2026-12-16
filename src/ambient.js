@@ -1,7 +1,7 @@
 // ============================================================
 //  WhiskerWood — AMBIENT SOUND 🎶
 //  Everything here is SYNTHESIZED live with WebAudio — no files:
-//   • soft mellow music (gentle pentatonic pads, always)
+//   • (the background music is music.js — it plays through this output)
 //   • birdsong by day, cricket-chirp by night (outside only)
 //   • water babbling that swells as you near the creek/pond/brooks
 //  Browsers only allow audio after a user gesture, so we arm the
@@ -14,7 +14,6 @@ let waterGain = null;
 let muted = false;
 let birdTimer = 2;
 let cricketTimer = 1;
-let musicTimer = 2.5;
 let waterLevel = 0; // smoothed 0..1
 
 function ensureContext() {
@@ -166,27 +165,6 @@ function cricketChirp() {
   for (let i = 0; i < 3; i++) blip(4300 + Math.random() * 250, t0 + i * 0.07, 0.03, 0.012, "triangle");
 }
 
-/** The mellow music: a slow two-note pad from the pentatonic scale. */
-const SCALE = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25];
-function musicPad() {
-  const t0 = ctx.currentTime + 0.02;
-  const root = SCALE[(Math.random() * SCALE.length) | 0] * 0.5; // low and soft
-  const second = SCALE[(Math.random() * SCALE.length) | 0] * 0.5;
-  for (const f of [root, second]) {
-    const osc = ctx.createOscillator();
-    osc.type = "triangle";
-    osc.frequency.value = f * (1 + (Math.random() - 0.5) * 0.002);
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, t0);
-    env.gain.linearRampToValueAtTime(0.035, t0 + 1.4);
-    env.gain.linearRampToValueAtTime(0.0001, t0 + 4.2);
-    osc.connect(env);
-    env.connect(master);
-    osc.start(t0);
-    osc.stop(t0 + 4.4);
-  }
-}
-
 /** Arm the engine on the first gesture (browsers require it). */
 export function initAmbientAudio() {
   const arm = () => {
@@ -243,10 +221,68 @@ export function updateAmbient(dt, env) {
     cricketChirp();
     cricketTimer = 0.4 + Math.random() * 0.7;
   }
-  // the soft music, wherever you are
-  musicTimer -= dt;
-  if (musicTimer <= 0) {
-    musicPad();
-    musicTimer = 5 + Math.random() * 7;
+  // (the music lives in music.js now — real songs, one per place)
+}
+
+/** The audio output, for music.js (null until the first key/click). */
+export function audioOut() {
+  return ctx ? { ctx, master } : null;
+}
+
+/**
+ * 🔔 A real bronze bell: the inharmonic partials of a cast bell (hum,
+ * prime, minor-third tierce, quint, nominal…), each fading at its own
+ * rate, plus the clank of the clapper. `pitch` = the bell's note in Hz.
+ */
+export function playBell(pitch = 587) {
+  ensureContext();
+  if (!ctx || muted) return;
+  if (ctx.state === "suspended") ctx.resume();
+  const t0 = ctx.currentTime + 0.01;
+  const PARTIALS = [
+    // [ratio, loudness, seconds to fade]
+    [0.5, 0.35, 4.2], // hum
+    [1.0, 0.5, 3.2], // prime
+    [1.183, 0.32, 2.6], // tierce (the minor third that makes a bell a bell)
+    [1.506, 0.2, 2.0], // quint
+    [2.0, 0.42, 1.8], // nominal
+    [2.514, 0.16, 1.2],
+    [2.662, 0.14, 1.0],
+    [3.011, 0.12, 0.8],
+    [4.166, 0.08, 0.5],
+    [5.433, 0.05, 0.35],
+  ];
+  const out = ctx.createGain();
+  out.gain.value = 0.32;
+  out.connect(master);
+  for (const [ratio, amp, dec] of PARTIALS) {
+    for (const det of ratio === 0.5 ? [-0.6, 0.6] : [0]) {
+      // (two hum tones a hair apart give that slow "wah-wah" beat)
+      const o = ctx.createOscillator();
+      o.type = "sine";
+      o.frequency.value = pitch * ratio + det;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(amp, t0 + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dec);
+      o.connect(g).connect(out);
+      o.start(t0);
+      o.stop(t0 + dec + 0.05);
+    }
   }
+  // the clapper striking bronze: a short bright clank
+  const len = Math.floor(ctx.sampleRate * 0.05);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  const n = ctx.createBufferSource();
+  n.buffer = buf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.frequency.value = pitch * 4;
+  bp.Q.value = 2;
+  const ng = ctx.createGain();
+  ng.gain.value = 0.5;
+  n.connect(bp).connect(ng).connect(out);
+  n.start(t0);
 }

@@ -26,6 +26,7 @@
 //       🐋 the singing whale (Reedmere's lagoon, at NIGHT) — dive with it to sunken treasure
 // ------------------------------------------------------------
 import * as THREE from "three";
+import { released } from "./unlocks.js"; // (🔒 Unlock Later — unlocks.html)
 import { cityState, saveCity, registerKeepsake } from "./cityLife.js";
 import { buildPet } from "./pets.js";
 import { MOUNTS } from "./paradise.js";
@@ -392,7 +393,7 @@ export function initAnimals(ctx) {
   // ======================================================== 🐻 the wild
   let forest = null;
   function buildForest() {
-    if (forest || !ctx.outsideGroup || !ctx.home) return;
+    if (forest || !ctx.outsideGroup || !ctx.home || !released("bearcave")) return;
     const H = ctx.terrainHeight;
     const pick = (dx, dz, r) => {
       for (let k = 0; k < 40; k++) {

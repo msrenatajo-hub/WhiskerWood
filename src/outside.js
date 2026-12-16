@@ -36,12 +36,15 @@ export const EVERBOUGH_HOLE = { x: 0, z: 0, out: { x: 0, z: 1 }, ready: false };
 export const SCHOOL_SPOTS = {
   seat: [-0.6, 0], // the empty "new student" stump
   board: [-9.6, 0],
-  bookcase: [-6.4, -2.6], // the school's little library
+  bookcase: [-11.6, -2.6], // the school's little library — all the way in, past the blackboard
   bell: [18.8, -3.4],
   garden: [7, 7],
   bench: [6, -9.6], // the workshop's workbench
   door: [15.5, 1.5], // just outside the east mouth
 };
+// 🔔 the ONE school bell: story.js fills in ring() (sound, swing, the Phase 1
+// goal) so every way of ringing it — story or secrets — counts.
+export const SCHOOL_BELL = { ring: null };
 // the school's named folk, filled in when the world is built:
 // { key, name, role, mesh, x, z }
 export const SCHOOL_NPCS = [];
@@ -3070,8 +3073,9 @@ function buildPlace(kind, entry) {
       g.add(leg);
     }
     // 📚 the bookcase, snug against the inner wall
+    const [bkX, bkZ] = SCHOOL_SPOTS.bookcase;
     const shelf2 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.7, 2.6), barkMat);
-    shelf2.position.set(-6.4, 1.25, -2.6);
+    shelf2.position.set(bkX, 1.25, bkZ);
     shelf2.rotation.y = 0.35;
     g.add(shelf2);
     const bookCols = [0xa8434f, 0x3f6fa8, 0x4a8a4f, 0xc8a03a, 0x7a4fa8, 0x9a5a3a, 0xa8434f, 0x4a8a4f];
@@ -3081,8 +3085,8 @@ function buildPlace(kind, entry) {
           new THREE.BoxGeometry(0.28, 0.52, 0.16),
           new THREE.MeshStandardMaterial({ color: bookCols[r * 4 + i], roughness: 0.85 })
         );
-        const bx = -6.4 + Math.sin(0.35) * (i - 1.5) * 0.24;
-        const bz = -2.6 + Math.cos(0.35) * (i - 1.5) * 0.24;
+        const bx = bkX + Math.sin(0.35) * (i - 1.5) * 0.24;
+        const bz = bkZ + Math.cos(0.35) * (i - 1.5) * 0.24;
         book.position.set(bx - 0.18, 0.75 + r * 0.72, bz);
         book.rotation.y = 0.35;
         book.rotation.z = ((i + r) % 3 - 1) * 0.05;
@@ -3168,16 +3172,22 @@ function buildPlace(kind, entry) {
     g.add(schoolLight);
     // ---- OUTSIDE ----
     // 🔔 the school bell by the east mouth
-    const bellPost = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 3.4, 6), barkMat);
-    bellPost.position.set(logLen / 2 + 4.5, 1.7, -3.4);
+    // (built around its own foot so buildObject can stand it on the real ground)
+    const bellStand = new THREE.Group();
+    bellStand.position.set(logLen / 2 + 4.5, 0, -3.4);
+    bellStand.userData.snapGround = true;
+    const bellPost = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 3.55, 6), barkMat);
+    bellPost.position.set(0, 1.775, 0);
     const bellArm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.14, 0.14), barkMat);
-    bellArm.position.set(logLen / 2 + 4.9, 3.3, -3.4);
+    bellArm.position.set(0.4, 3.45, 0);
     const bell = new THREE.Mesh(
       new THREE.ConeGeometry(0.3, 0.44, 8),
       new THREE.MeshStandardMaterial({ color: 0xc8a03a, roughness: 0.4, metalness: 0.4 })
     );
-    bell.position.set(logLen / 2 + 5.3, 3.05, -3.4);
-    g.add(bellPost, bellArm, bell);
+    bell.position.set(0.8, 3.2, 0);
+    bell.name = "schoolBell"; // (story.js swings it when rung)
+    bellStand.add(bellPost, bellArm, bell);
+    g.add(bellStand);
     // 🌱 the fenced garden, mouse rows
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
@@ -3599,6 +3609,17 @@ export function buildObject(entry) {
     // the creek and the school are built directly in world units
     if (entry.kind !== "creek" && entry.kind !== "school") lm.scale.setScalar(LANDMARK_SCALE);
     root.add(lm);
+    // 🔔 bits tagged "snapGround" stand on the ground right under THEM, not
+    // under the landmark's middle (the school bell is 18 steps from it — on a
+    // slope it floated). Only for unrotated, unscaled world-unit builds.
+    if (entry.kind === "school" && !(entry.rot) && (entry.scale || 1) === 1) {
+      lm.traverse((o) => {
+        if (!o.userData.snapGround) return;
+        const wx = root.position.x + o.position.x;
+        const wz = root.position.z + o.position.z;
+        o.position.y = terrainHeight(wx, wz) - root.position.y - 0.15; // (a little sunk in, like a real post)
+      });
+    }
   }
 
   // Name tags only on the landmarks / single uploads — not scattered scenery.
@@ -3825,7 +3846,7 @@ export function buildOutside(layout) {
       const furn = [
         [-9.5, 0, 1.1], // blackboard
         [-7.6, 1.5, 0.75], // teacher's desk
-        [-6.4, -2.6, 0.9], // bookcase
+        [SCHOOL_SPOTS.bookcase[0], SCHOOL_SPOTS.bookcase[1], 0.9], // bookcase
         [-4.6, -1.5, 0.45], [-4.6, 0, 0.45], [-4.6, 1.5, 0.45], // seats
         [-2.6, -1.5, 0.45], [-2.6, 0, 0.45], [-2.6, 1.5, 0.45],
         [logLenHalfWorld + 4.5, -3.4, 0.35], // bell post

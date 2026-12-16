@@ -1,0 +1,10 @@
+{
+  "items": [
+    { "id": "village", "icon": "🏘️", "name": "The Village", "what": "The Village Board by your cottage door (and the O key), the ring of six house plots, and the settlers' houses and little shops.", "released": false },
+    { "id": "garden", "icon": "🥕", "name": "The Garden Beds", "what": "Six soil boxes beside your cottage where you plant and grow things.", "released": false },
+    { "id": "nursery", "icon": "🐣", "name": "The Animal Nursery", "what": "The red barn near your cottage where baby animals live.", "released": false },
+    { "id": "dragonraces", "icon": "🏁", "name": "The Dragon Races Flag", "what": "The race start flag near your cottage (dragon races with the rings in the sky).", "released": false },
+    { "id": "castle", "icon": "🏰", "name": "Castle Hill", "what": "The Castle Hill sign east of your cottage where you build your castle piece by piece — and the Great Hall inside the Keep (with its secret place).", "released": false },
+    { "id": "bearcave", "icon": "🐻", "name": "The Bear's Honey Cave & the Bat Rock", "what": "The sleeping bear in front of his honey cave (west of home) and the bat rock and bat stash (east).", "released": false }
+  ]
+}

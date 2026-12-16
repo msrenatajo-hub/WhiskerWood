@@ -11,6 +11,7 @@
 //   ☁️ NIMBUSREACH          the City in the Clouds (by balloon, after the whale)
 // ------------------------------------------------------------
 import * as THREE from "three";
+import { released } from "./unlocks.js"; // (🔒 Unlock Later — unlocks.html)
 import { inflate, bought, cost as priceNow } from "./economy.js";
 import { playCutscene } from "./cutscene.js";
 import { glowTexture } from "./phase2.js";
@@ -132,7 +133,7 @@ export function initMore(ctx) {
     return { x: x0, z: z0 };
   }
   function buildVillage() {
-    if (village.board || !ctx.ready()) return;
+    if (village.board || !ctx.ready() || !released("village")) return;
     const D = ctx.den;
     const b = clearSpot(D.x + 5, D.z + 6, 1.5);
     const g = new THREE.Group();

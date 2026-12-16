@@ -13,6 +13,9 @@ style.textContent = `
   #tut { position: fixed; inset: 0; z-index: 60; display: none; align-items: center;
     justify-content: center; background: rgba(10, 6, 2, 0.45); }
   #tut.open { display: flex; }
+  #tut.low { align-items: flex-end; justify-content: flex-end; background: transparent; padding: 0 24px 70px 0; pointer-events: none; }
+  #tut.low .card { width: min(360px, 88vw); }
+  #tut.low .card { pointer-events: auto; }
   #tut .card { width: min(440px, 88vw); padding: 22px 26px 18px; border-radius: 16px;
     background: #f1e4c4; color: #3a2614; box-shadow: 0 14px 50px rgba(0,0,0,.6),
     inset 0 0 40px rgba(120,80,30,.22); font: 17px/1.5 Georgia, serif; text-align: center;
@@ -42,6 +45,7 @@ let at = 0;
 let done = null;
 function draw() {
   const c = cards[at];
+  root.classList.toggle("low", !!c.low); // (low = sit at the bottom so you can see what it's pointing at)
   $("h3").textContent = c.title;
   $("p").innerHTML = c.text;
   $(".dots").textContent = cards.map((_, i) => (i === at ? "●" : "○")).join("");

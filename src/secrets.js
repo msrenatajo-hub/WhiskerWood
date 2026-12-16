@@ -13,7 +13,7 @@
 // ------------------------------------------------------------
 import * as THREE from "three";
 import { glowTexture } from "./phase2.js";
-import { buildThistle } from "./outside.js";
+import { buildThistle, SCHOOL_BELL, SCHOOL_SPOTS } from "./outside.js";
 import { cityState, saveCity, registerKeepsake } from "./cityLife.js";
 import { ITEM_POWERS } from "./powers.js";
 import { SECRET_ROOMS, HALL } from "./questZones.js";
@@ -290,7 +290,7 @@ export function initSecrets(ctx) {
       F.glints.push({ id: "puddle", g: hintGlint(G, P.x + 0.3, H(P.x, P.z) + 0.15, P.z, 0xdfe8ff) });
     }
     // the school's bookcase and bell (their spots, relative to the school)
-    spots.readingroom = { x: Sc.x - 6.4, z: Sc.z - 2.6 };
+    spots.readingroom = { x: Sc.x + SCHOOL_SPOTS.bookcase[0], z: Sc.z + SCHOOL_SPOTS.bookcase[1] };
     spots.bell = { x: Sc.x + 18.8, z: Sc.z - 3.4 };
     spots.trapdoor = freeForest(Sc.x + 16, Sc.z + 3, 1.2);
     {
@@ -491,10 +491,14 @@ export function initSecrets(ctx) {
     const out = [];
     for (const p of PLACES) {
       if (p.where !== where) continue;
+      if (found(p.id)) continue; // (✨ its treasure's been taken — the way in vanished)
       const at = posOf(p);
       const e = buildEntrance(p.entrance, at.x, H(at.x, at.z), at.z, at.face);
       G.add(e.g);
-      if (e.r) colliders ? colliders.push({ x: at.x, z: at.z, r: e.r }) : ctx.addSolid(at.x, at.z, e.r);
+      if (e.r) {
+        e.solid = { x: at.x, z: at.z, r: e.r };
+        if (colliders) { colliders.push(e.solid); e.colliders = colliders; } else ctx.addSolid(at.x, at.z, e.r);
+      }
       spots[p.id] = e.focus;
       if (p.kind === "look" && !p.hidden) e.glint = hintGlint(G, e.focus.x, e.focus.y + 0.2, e.focus.z, 0xbfe8ff);
       out.push({ p, e });
@@ -542,6 +546,7 @@ export function initSecrets(ctx) {
   function placeInteract() {
     const s = S();
     for (const { p, e } of placesHere()) {
+      if (e.gone || found(p.id)) continue; // (once it's found, it's gone)
       const F = e.focus;
       const reach = (e.r || 0) + 1.9;
       if (p.kind === "puzzle") {
@@ -552,7 +557,6 @@ export function initSecrets(ctx) {
           const wx = e.g.position.x + Math.cos(e.g.rotation.y) * D.dx + Math.sin(e.g.rotation.y) * 0.8;
           const wz = e.g.position.z - Math.sin(e.g.rotation.y) * D.dx + Math.cos(e.g.rotation.y) * 0.8;
           if (!near(wx, wz, 1.4)) continue;
-          if (found(p.id)) return { label: `go back into ${p.name} ${p.icon}`, act: () => enterPlace(p) };
           return { label: `push the ${D.sym} door`, act: () => {
             puzzleSeq = [...puzzleSeq, k].slice(-3);
             D.slab.position.z = 0.15;
@@ -571,7 +575,6 @@ export function initSecrets(ctx) {
       }
       if (!near(F.x, F.z, reach)) continue;
       if (p.when && !whenOK(p)) continue;
-      if (found(p.id)) return { label: `go back into ${p.name} ${p.icon}`, act: () => enterPlace(p) };
       if (p.need === "candle" && !(s.owned || {}).seekercandle && !(s.owned || {}).skeletonkey) return { label: "try the tiny locked door 🔒", act: () => ctx.say("🔒 Locked tight. The keyhole is a funny shape… like a little candle FLAME. 🕯️", true) };
       if (p.kind === "e") return { label: p.label, act: () => enterPlace(p) };
       if (p.kind === "look" && (s.placeSeen || {})[p.id]) return { label: p.label, act: () => enterPlace(p) };
@@ -611,6 +614,7 @@ export function initSecrets(ctx) {
     return null;
   }
   function placeUpdate(dt, t) {
+    if (!secretsOpen()) return; // (🔒 not during Phase 1)
     const d = dtNow();
     const night = d > 0.78 || d < 0.2;
     const list = placesHere();
@@ -972,12 +976,53 @@ export function initSecrets(ctx) {
     roomSecret = id;
   }
   let roomSecret = null;
+  // the treasure chest's lid creaks open on its back hinge
+  function openChestLid(Z) {
+    const lid = Z.chestLid;
+    if (!lid) return;
+    const t0 = performance.now();
+    const tick = () => {
+      const k = Math.min(1, (performance.now() - t0) / 900);
+      lid.rotation.x = -1.95 * (1 - Math.pow(1 - k, 3));
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    tick();
+    if (Z.chestGlow) Z.chestGlow.visible = true;
+  }
   function leaveRoom() {
     const B = backTo || { where: "forest", x: ctx.den.x, z: ctx.den.z + 3, face: 0 };
     if (B.where === "forest") ctx.goOutside();
     else if (B.where === "den") ctx.goInside();
     else ctx.goCity(B.where);
     ctx.placePlayer(B.x, B.z, B.face);
+    if (roomSecret && found(roomSecret)) {
+      const id = roomSecret;
+      roomSecret = null;
+      setTimeout(() => vanishWay(id), 300);
+    }
+  }
+  /** ✨ a secret place you've emptied disappears (it's written in your 🗝️ Book of Secret Places now) */
+  function vanishWay(id) {
+    let gone = false;
+    const lists = [forest && forest.places, denPlaces, hallPlaces, ...Object.values(props).map((P) => P && P.places)];
+    for (const L of lists) for (const it of L || []) {
+      if (it.p.id !== id || it.e.gone) continue;
+      it.e.gone = true;
+      it.e.g.visible = false;
+      if (it.e.glint) it.e.glint.visible = false;
+      if (it.e.solid) {
+        if (it.e.colliders) {
+          const i = it.e.colliders.indexOf(it.e.solid);
+          if (i >= 0) it.e.colliders.splice(i, 1);
+        } else if (ctx.removeSolid) ctx.removeSolid(it.e.solid.x, it.e.solid.z);
+      }
+      gone = true;
+    }
+    if (forest && id === "bell") { forest.trapdoor.visible = false; gone = true; }
+    if (forest && id === "oak") { forest.oakDoor.visible = false; gone = true; }
+    if (id === "cat" && props.golden && props.golden.cat) { props.golden.cat.ladder.visible = false; gone = true; }
+    if (["readingroom", "fp_icecave", "fog"].includes(id)) gone = true;
+    if (gone) ctx.say("✨ You look back… and the way in shimmers, and fades, and is GONE. (It's written in your 🗝️ Book of Secret Places — N)", true);
   }
 
   // ---------------------------------------------------------------- 🕯️ the Seeker's Candle (flickers near secrets)
@@ -1013,16 +1058,23 @@ export function initSecrets(ctx) {
 
   // ---------------------------------------------------------------- E
   let bellRings = [];
+  // 🔒 no secrets during Phase 1 (your last day of school) — the world opens up after
+  function secretsOpen() {
+    const st = ctx.story && ctx.story();
+    return !!st && st.phase > 1;
+  }
   function interactable() {
+    if (!secretsOpen()) return null;
     const w = here();
     const s = S();
     // 🚪 inside a secret room
     if (SECRET_ROOMS[w]) {
       const Z = ctx.city();
       if (near(Z.door.x, Z.door.z, 2.2)) return { label: "go back out 🚪", act: leaveRoom };
-      if (roomSecret && !found(roomSecret) && near(Z.chestAt.x, Z.chestAt.z, 2.2)) return { label: "open the old chest 🗝️", act: () => {
-        Z.chestLid.rotation.x = -1;
+      if (roomSecret && !found(roomSecret) && near(Z.chestAt.x, Z.chestAt.z, 2.2)) return { label: "open the treasure chest 🗝️", act: () => {
+        openChestLid(Z);
         discover(roomSecret);
+        setTimeout(() => ctx.say("🚪 The chest is empty now. Head back out the door — this place won't be here much longer…", true), 4200);
       } };
       return null;
     }
@@ -1032,7 +1084,7 @@ export function initSecrets(ctx) {
     if (w === "forest") {
       buildForest();
       if (!forest) return null;
-      if (near(spots.readingroom.x, spots.readingroom.z, 2.4)) return { label: found("readingroom") ? "visit the secret reading room 📚" : "pull the red book that won't come off the shelf 📕", act: () => {
+      if (!found("readingroom") && near(spots.readingroom.x, spots.readingroom.z, 2.4)) return { label: "pull the red book that won't come off the shelf 📕", act: () => {
         ctx.say("📕 You tug the red book… CLICK. The whole bookcase swings open like a door!", true);
         enterRoom("readingroom", "readingroom");
       } };
@@ -1040,11 +1092,12 @@ export function initSecrets(ctx) {
         const now = performance.now();
         bellRings = bellRings.filter((t) => now - t < 4000);
         bellRings.push(now);
-        ctx.chime();
+        // (the story's bell: its sound, its swing, and the Phase 1 "ring the bell" goal)
+        const storyLine = SCHOOL_BELL.ring ? SCHOOL_BELL.ring(true) : (ctx.chime(), false);
         if (bellRings.length >= 3 && !found("bell") && !forest.trapdoor.visible) {
           forest.trapdoor.visible = true;
           ctx.say("🔔 DING — DING — DING! …and from under the ground, something goes CLUNK. A trapdoor has opened beside the school!", true);
-        } else ctx.say("🔔 DING!");
+        } else if (!storyLine) ctx.say("🔔 DING!");
       } };
       if (forest.trapdoor.visible && near(spots.trapdoor.x, spots.trapdoor.z, 2)) return { label: "climb down through the trapdoor 🕳️", act: () => enterRoom("basement", "bell") };
       if (forest.oakDoor.visible && near(spots.oakDoor.x, spots.oakDoor.z, 2.4)) return { label: "step through the door in the oak's roots 🌳", act: () => enterRoom("rootchamber", "oak") };
@@ -1066,14 +1119,14 @@ export function initSecrets(ctx) {
       if (P.gossip && near(P.gossip.x, P.gossip.z, 2.6)) return { label: "listen to the Gossip 👂", act: gossip };
       if (P.cat && !found("cat")) {
         const K = P.cat;
-        if (K.ladder.visible && near(K.ladder.position.x, K.ladder.position.z, 2.2)) return { label: "climb Biscuit's ladder up to the attic 🪜", act: () => enterRoom("attic", "cat") };
+        if (K.ladder.visible && !found("cat") && near(K.ladder.position.x, K.ladder.position.z, 2.2)) return { label: "climb Biscuit's ladder up to the attic 🪜", act: () => enterRoom("attic", "cat") };
       }
       if (P.bottle && P.bottle.g.visible && near(P.bottle.x, P.bottle.z, 2.2)) return { label: "open the message in a bottle 💌", act: () => readBottle(P) };
       if (P.cove && P.cove.chest.visible && !found("bottle") && near(P.cove.x, P.cove.z, 2.2)) return { label: "open the chest in the hidden cove ⛵", act: () => discover("bottle", "the story's last surprise") };
       if (w === "frostpine") {
         const T = spots.fp_tracks;
         if (!found("fp_tracks") && near(T.x, T.z + 2, 2.4)) return { label: "peek into the snowy den 🦊", prompt: "Hold <b>F</b> to examine the snowy den closely 🔍", act: () => discover("fp_tracks", "a little white snow fox leaves you a gift and scampers off") };
-        if (near(spots.fp_icecave.x, spots.fp_icecave.z, 3.8) && (s.secretCrack || found("fp_icecave"))) return { label: "squeeze through the crack in the frozen waterfall 🧊", act: () => enterRoom("icecave", "fp_icecave") };
+        if (near(spots.fp_icecave.x, spots.fp_icecave.z, 3.8) && s.secretCrack && !found("fp_icecave")) return { label: "squeeze through the crack in the frozen waterfall 🧊", act: () => enterRoom("icecave", "fp_icecave") };
         if (!found("fp_snowman") && near(spots.fp_snowman.x, spots.fp_snowman.z, 2.4)) return { label: "give the snowman a friendly pat ⛄", act: () => {
           s.snowPats = (s.snowPats || 0) + 1;
           save();
@@ -1143,6 +1196,7 @@ export function initSecrets(ctx) {
   // which "look closely" secret is right here?
   const inStable = () => ctx.homeRoom && ctx.homeRoom() === "room:Dapple's Stable";
   function lookHere() {
+    if (!secretsOpen()) return null;
     const w = here();
     // 🌺 at Dapple's counter: the wall behind her looks… perfectly normal (F only — no hint!)
     if (inStable() && me().z < -0.8 && Math.abs(me().x) < 2.8) return { id: "paradise", special: true };
@@ -1217,8 +1271,8 @@ export function initSecrets(ctx) {
     if (w === "forest") {
       buildForest();
       if (forest) {
-        forest.trapdoor.visible = forest.trapdoor.visible || found("bell");
-        forest.oakDoor.visible = forest.oakDoor.visible || found("oak");
+        forest.trapdoor.visible = forest.trapdoor.visible && !found("bell"); // (emptied secret places stay gone)
+        forest.oakDoor.visible = forest.oakDoor.visible && !found("oak");
         if (found("pond")) {
           forest.isle.visible = true;
           forest.stones.forEach((x) => (x.visible = true));
@@ -1226,7 +1280,7 @@ export function initSecrets(ctx) {
         forest.nightDoor.visible = dtm > 0.78 || dtm < 0.2;
         const morning = dtm > 0.2 && dtm < 0.34;
         forest.fog.forEach((m) => (m.material.opacity += ((morning ? 0.35 : 0) - m.material.opacity) * Math.min(1, dt * 2)));
-        if (morning && near(spots.fog.x, spots.fog.z, 2.5) && !ctx.playing()) {
+        if (morning && secretsOpen() && !found("fog") && near(spots.fog.x, spots.fog.z, 2.5) && !ctx.playing()) {
           ctx.say("🌫️ You step into the fog… and keep walking… and the fog thins out onto a village that isn't on any map.", true);
           enterRoom("lostvillage", "fog");
         }
@@ -1300,9 +1354,9 @@ export function initSecrets(ctx) {
         st.position.y = ctx.city().height(st.position.x, st.position.z) + 0.5 + ((t * 0.6 + i * 0.4) % 2.5);
         st.material.opacity = 0.3 * (1 - ((t * 0.6 + i * 0.4) % 2.5) / 2.5);
       });
-      for (const gl of P.glints) gl.g.material.opacity = found(gl.id) ? 0 : Math.max(0, 1 - Math.hypot(me().x - gl.g.position.x, me().z - gl.g.position.z) / 3) * (0.35 + Math.sin(t * 5) * 0.3);
+      for (const gl of P.glints) gl.g.material.opacity = found(gl.id) || !secretsOpen() ? 0 : Math.max(0, 1 - Math.hypot(me().x - gl.g.position.x, me().z - gl.g.position.z) / 3) * (0.35 + Math.sin(t * 5) * 0.3);
     }
-    if (w === "forest" && forest) for (const gl of forest.glints) gl.g.material.opacity = found(gl.id) ? 0 : Math.max(0, 1 - Math.hypot(me().x - gl.g.position.x, me().z - gl.g.position.z) / 3) * (0.35 + Math.sin(t * 5) * 0.3);
+    if (w === "forest" && forest) for (const gl of forest.glints) gl.g.material.opacity = found(gl.id) || !secretsOpen() ? 0 : Math.max(0, 1 - Math.hypot(me().x - gl.g.position.x, me().z - gl.g.position.z) / 3) * (0.35 + Math.sin(t * 5) * 0.3);
     // 🔍 hold F to look closely
     const L = lookHere();
     const box = L && fHeld ? frameBox(L) : null;
@@ -1376,7 +1430,31 @@ export function initSecrets(ctx) {
         return `<div style="padding:6px 8px;border-radius:9px;background:${f ? "rgba(255,240,200,.85)" : "rgba(0,0,0,.08)"};font-size:13px"><b>${f ? x.icon + " " + x.name : "❓ ???"}</b><div style="font-size:11px;color:#6a4a2a">${f ? "found!" : heard[x.id] ? "👂 " + x.hint : x.where === "frostpine" ? "somewhere in Frostpine…" : x.where === "forest" ? "somewhere in the Great Forest…" : x.where === "den" ? "somewhere in your own cottage…" : x.where === "castlehall" ? "somewhere in your castle…" : "somewhere in " + { reedmere: "Reedmere", golden: "Golden Hollow", silverveil: "Silverveil" }[x.where] + "…"}</div></div>`;
       }).join("")}</div>`;
   }
-  window.__wwSecretsPage = pageHTML;
+  // 🗝️ the Book of Secret Places — every hidden room you've been inside. Once you've
+  // emptied its chest the way in vanishes, so this page is all that's left of it.
+  const ROOM_SECRETS = [
+    ["readingroom", "📚", "The Secret Reading Room", "behind the school's little library", "secretbook"],
+    ["bell", "🕳️", "The Basement Under the School", "through a trapdoor by the school bell", "oldschoolbell"],
+    ["oak", "🌳", "The Chamber in the Oak's Roots", "under the oldest oak in the forest", "heartwood"],
+    ["fog", "🌫️", "The Village in the Fog", "in the morning mist near the school", "foglantern"],
+    ["cat", "🐈", "The Attic Above the Store", "up Biscuit's ladder in Golden Hollow", "attictoy"],
+    ["fp_icecave", "🧊", "The Cave Behind the Frozen Waterfall", "through the crack in Frostpine's frozen falls", "iceheart"],
+    ...PLACES.map((p) => [p.id, p.icon, p.name, { forest: "in the Great Forest", den: "in your own cottage", castlehall: "in your castle", frostpine: "in Frostpine", golden: "in Golden Hollow", reedmere: "in Reedmere", silverveil: "in Silverveil" }[p.where] || "somewhere far away", p.key[0]]),
+  ];
+  const KEEP_NAME = Object.fromEntries(KEEPS.map((k) => [k[0], k[1] + " " + k[2]]));
+  function placesPageHTML() {
+    const heard = S().rumours || {};
+    const n = ROOM_SECRETS.filter(([id]) => found(id)).length;
+    return `<h3 style="margin:12px 0 6px;color:#5a3a12">🗝️ The Book of Secret Places — ${n}/${ROOM_SECRETS.length}</h3>
+      <div style="font:12px system-ui;color:#8a6a44;margin-bottom:6px">Hidden rooms with a treasure chest inside. Take the treasure and the way in vanishes — but it stays written here forever.</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px">${ROOM_SECRETS.map(([id, icon, name, where, keep]) => {
+        const f = found(id);
+        const sec = SEC[id];
+        const day = f ? (S().secrets || {})[id] : 0;
+        return `<div style="padding:7px 9px;border-radius:9px;background:${f ? "rgba(255,240,200,.9)" : "rgba(0,0,0,.08)"};font-size:13px;${f ? "border:1px solid #c8a040" : ""}"><b>${f ? icon + " " + name : "❓ an undiscovered place"}</b><div style="font-size:11px;color:#6a4a2a">${f ? `📍 ${where}<br>🎁 ${KEEP_NAME[keep] || "a treasure"}${typeof day === "number" && day > 0 ? ` · day ${day}` : ""}<br><i>✨ the way in has vanished</i>` : heard[id] && sec ? "👂 " + sec.hint : where.replace(/^in /, "somewhere in ").replace(/^(behind|through|under|up)\b.*/, "somewhere…")}</div></div>`;
+      }).join("")}</div>`;
+  }
+  window.__wwSecretsPage = () => placesPageHTML() + pageHTML();
   // 📕 a true hint about a secret you haven't found (the Book of Secrets, the Truth-Telling Mirror)
   window.__wwSecretHint = () => {
     const s = S();
@@ -1396,10 +1474,11 @@ export function initSecrets(ctx) {
     ctx.placePlayer(0, D.r - 2.2, Math.PI);
     roomSecret = (PLACES.find((p) => p.room === room) || {}).id || { readingroom: "readingroom", attic: "cat", rootchamber: "oak", basement: "bell", icecave: "fp_icecave", lostvillage: "fog" }[room] || null;
   };
-  window.__wwSecrets = { spots, found: () => Object.keys(S().secrets || {}), debug: () => ({ look: lookHere(), fHeld, lookT }), unfoundHere: () => SECRETS.filter((x) => !found(x.id) && x.where === here() && spots[x.id]).map((x) => ({ id: x.id, x: spots[x.id].x, z: spots[x.id].z })), places: () => placesHere().map(({ p, e }) => ({ id: p.id, kind: p.kind, when: p.when || null, room: p.room, r: SECRET_ROOMS[p.room].r, f: e.focus, gx: e.g.position.x, gz: e.g.position.z, gr: e.g.rotation.y, doors: e.parts.doors ? e.parts.doors.map((d) => d.dx) : null })), ia: () => interactable()?.label || null, cat: () => props.golden?.cat && { x: props.golden.cat.g.position.x, z: props.golden.cat.g.position.z, step: props.golden.cat.step, n: props.golden.cat.path.length, ladder: props.golden.cat.ladder.visible && { x: props.golden.cat.ladder.position.x, z: props.golden.cat.ladder.position.z } } }; // (for tests)
+  window.__wwSecrets = { spots, found: () => Object.keys(S().secrets || {}), debug: () => ({ look: lookHere(), fHeld, lookT }), unfoundHere: () => SECRETS.filter((x) => !found(x.id) && x.where === here() && spots[x.id]).map((x) => ({ id: x.id, x: spots[x.id].x, z: spots[x.id].z })), places: () => placesHere().map(({ p, e }) => ({ id: p.id, gone: !!e.gone, kind: p.kind, when: p.when || null, room: p.room, r: SECRET_ROOMS[p.room].r, f: e.focus, gx: e.g.position.x, gz: e.g.position.z, gr: e.g.rotation.y, doors: e.parts.doors ? e.parts.doors.map((d) => d.dx) : null })), ia: () => interactable()?.label || null, cat: () => props.golden?.cat && { x: props.golden.cat.g.position.x, z: props.golden.cat.g.position.z, step: props.golden.cat.step, n: props.golden.cat.path.length, ladder: props.golden.cat.ladder.visible && { x: props.golden.cat.ladder.position.x, z: props.golden.cat.ladder.position.z } } }; // (for tests)
 
   // (the school's bookcase and bell already do things — these secrets go FIRST there)
   function priority() {
+    if (!secretsOpen()) return null;
     // (secret places and "look closely" come before gathering, chatting…)
     if (!SECRET_ROOMS[here()]) {
       // (every secret's action wins over the other things nearby — but not the Gossip, so stories still work)
@@ -1407,7 +1486,7 @@ export function initSecrets(ctx) {
       if (I && !/Gossip/.test(I.label)) return I;
     }
     if (here() !== "forest" || !forest) return null;
-    if (near(spots.readingroom.x, spots.readingroom.z, 2.4) || near(spots.bell.x, spots.bell.z, 2.6)) return interactable();
+    if ((!found("readingroom") && near(spots.readingroom.x, spots.readingroom.z, 2.4)) || near(spots.bell.x, spots.bell.z, 2.6)) return interactable();
     return null;
   }
   /** while you hold F at a secret: where the camera should look (and zoom) */

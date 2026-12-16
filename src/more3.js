@@ -11,6 +11,7 @@
 //   🌸 CITY SEASONS       the cities change with the seasons too
 // ------------------------------------------------------------
 import * as THREE from "three";
+import { released } from "./unlocks.js"; // (🔒 Unlock Later — unlocks.html)
 import { steerStart, steerStop, steerPitch } from "./mouseSteer.js";
 import { cost as priceNow } from "./economy.js";
 
@@ -855,7 +856,7 @@ export function initMore3(ctx) {
   // 🏁 a checkered start-line flag beside your cottage — walk up and race!
   let raceFlag = null;
   function buildRaceFlag() {
-    if (raceFlag || !ctx.ready()) return;
+    if (raceFlag || !ctx.ready() || !released("dragonraces")) return;
     const D = ctx.den;
     let at = null;
     for (let r = 9; r < 30 && !at; r += 2) for (let a = 0.8; a < 7 && !at; a += 0.5) {
@@ -1007,7 +1008,7 @@ export function initMore3(ctx) {
   ];
   let castle = null;
   function castleBuild() {
-    if (castle || !ctx.ready()) return;
+    if (castle || !ctx.ready() || !released("castle")) return;
     const D = ctx.den;
     let at = null;
     for (let r = 50; r < 140 && !at; r += 8) for (let a = 0; a < 6.3 && !at; a += 0.4) {

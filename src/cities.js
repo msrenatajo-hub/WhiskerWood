@@ -46,6 +46,7 @@ export function buildCity(id) {
   const people = {};
   const live = []; // (t, dt) => void
   const pieces = new Map();
+  const trees = []; // 🌳 every tree's trunk (they're merged into one mesh, so main.js can't find them — it climbs these)
   const mats = {};
   const mat = (key, color, opts = {}) => (mats[key] ||= new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true, ...opts }));
   const basic = (key, color) => (mats[key] ||= new THREE.MeshBasicMaterial({ color }));
@@ -137,6 +138,7 @@ export function buildCity(id) {
   // ---------- shared bits ----------
   const pine = (x, z, s, snow) => {
     put("bark", new THREE.CylinderGeometry(0.4 * s, 0.6 * s, 3 * s, 6), x, H(x, z) + 1.5 * s, z);
+    trees.push({ x, z, r: 0.6 * s, bottom: H(x, z), top: H(x, z) + 7 * s }); // (up the trunk and into the branches)
     for (let t = 0; t < 3; t++) {
       put("needle", new THREE.ConeGeometry((3 - t * 0.7) * s, 3.4 * s, 7), x, H(x, z) + (3.6 + t * 2.1) * s, z);
       if (snow) put("snow", new THREE.ConeGeometry((2.2 - t * 0.6) * s, 1.3 * s, 7), x, H(x, z) + (4.7 + t * 2.1) * s, z);
@@ -157,6 +159,7 @@ export function buildCity(id) {
     } else if (id === "silverveil") {
       // ghostly silver birches at the edge
       put("birch", new THREE.CylinderGeometry(0.4, 0.6, 14, 6), x, H(x, z) + 7, z);
+      trees.push({ x, z, r: 0.6, bottom: H(x, z), top: H(x, z) + 14 });
       put("silverleaf", new THREE.IcosahedronGeometry(3.4, 0), x, H(x, z) + 15, z);
     } else pine(x, z, 2.5 + hash(i, 5) * 1.6, id === "frostpine");
   }
@@ -708,6 +711,7 @@ export function buildCity(id) {
   return {
     id,
     group,
+    trees,
     colliders,
     heat,
     R,

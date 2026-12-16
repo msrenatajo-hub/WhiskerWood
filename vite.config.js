@@ -66,6 +66,33 @@ export default defineConfig({
           }
         });
 
+        // 🔒 The Unlock Later list (unlocks.html): read it, and flip one thing on/off.
+        // (src/unlocks.json is imported by the game, so saving it reloads the game.)
+        server.middlewares.use("/api/unlocks", async (req, res, next) => {
+          const file = path.resolve("src/unlocks.json");
+          try {
+            if (req.method === "GET") {
+              res.setHeader("Content-Type", "application/json");
+              res.end(fs.readFileSync(file, "utf8"));
+              return;
+            }
+            if (req.method !== "POST") return next();
+            const { id, released } = JSON.parse((await readBody(req)).toString());
+            const data = JSON.parse(fs.readFileSync(file, "utf8"));
+            const it = data.items.find((x) => x.id === id);
+            if (!it) throw new Error("no such thing");
+            it.released = !!released;
+            if (released) it.releasedOn = new Date().toISOString().slice(0, 10);
+            else delete it.releasedOn;
+            fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
+            res.statusCode = 200;
+            res.end(JSON.stringify({ ok: true, item: it }));
+          } catch {
+            res.statusCode = 400;
+            res.end('{"ok":false}');
+          }
+        });
+
         // The world editor saves the outdoor layout here.
         server.middlewares.use("/api/save-world", async (req, res, next) => {
           if (req.method !== "POST") return next();

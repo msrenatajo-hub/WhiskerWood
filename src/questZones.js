@@ -7176,6 +7176,77 @@ for (const p of PLACES) {
   SECRET_ROOMS[p.room] = { r: p.theme.r, floor: p.theme.floor, wall: p.theme.wall, light: p.theme.light, place: p.theme.deco };
   ZONE_INFO[p.room] = { name: p.name, sub: "a secret place", icon: p.icon, zone: true };
 }
+// ---- 🏴‍☠️ a classic treasure chest: planked wooden box, round-topped lid,
+// iron bands, a gold lock plate. The lid hangs on a back hinge
+// (userData.lid — rotate .x negative to open) and gold glows inside (userData.gold).
+function treasureChest() {
+  const W = 1.6, D = 1.05, Hb = 0.8;
+  const wood = M(0x7a4a24);
+  const woodDark = M(0x5a3418);
+  const iron = new THREE.MeshStandardMaterial({ color: 0x3a3a40, roughness: 0.5, metalness: 0.6, flatShading: true });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xd8a83a, roughness: 0.35, metalness: 0.7, flatShading: true });
+  const g = new THREE.Group();
+  // the box: planks, with a dark inside
+  const box = new THREE.Mesh(new THREE.BoxGeometry(W, Hb, D), wood);
+  box.position.y = Hb / 2;
+  g.add(box);
+  for (let k = 1; k < 4; k++) {
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(W + 0.01, 0.025, D + 0.01), woodDark);
+    seam.position.y = (Hb / 4) * k;
+    g.add(seam);
+  }
+  const inside = new THREE.Mesh(new THREE.BoxGeometry(W - 0.12, 0.02, D - 0.12), M(0x2a1608));
+  inside.position.y = Hb - 0.02;
+  g.add(inside);
+  // a heap of gold coins inside (seen once the lid's up)
+  const gold = new THREE.Group();
+  for (let k = 0; k < 14; k++) {
+    const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 10), brass);
+    coin.position.set((Math.random() - 0.5) * (W - 0.4), Hb - 0.02 + Math.random() * 0.06, (Math.random() - 0.5) * (D - 0.4));
+    coin.rotation.set(Math.random() * 0.6, 0, Math.random() * 0.6);
+    gold.add(coin);
+  }
+  const shine = glow(0xffd860, 1.8, 0.4);
+  shine.position.y = Hb + 0.3;
+  gold.add(shine);
+  gold.visible = false;
+  g.add(gold);
+  // iron bands round the box, and iron corners
+  for (const x of [-W / 2 + 0.22, W / 2 - 0.22]) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.12, Hb + 0.02, D + 0.04), iron);
+    band.position.set(x, Hb / 2, 0);
+    g.add(band);
+  }
+  // the lid: a half-barrel on a hinge at the back top edge
+  const lid = new THREE.Group();
+  lid.position.set(0, Hb, -D / 2);
+  const R = D / 2;
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(R, R, W, 14, 1, false, 0, Math.PI), wood);
+  top.rotation.z = Math.PI / 2; // (lying along X, curved side up, flat side down on the box)
+  top.position.set(0, 0, R);
+  lid.add(top);
+  for (const x of [-W / 2 + 0.22, W / 2 - 0.22]) {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.03, R + 0.03, 0.12, 14, 1, true, 0, Math.PI), iron);
+    band.rotation.set(0, 0, Math.PI / 2);
+    band.position.set(x, 0, R);
+    lid.add(band);
+  }
+  // the gold lock plate and keyhole on the front
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.05), brass);
+  plate.position.set(0, -0.08, D + 0.02);
+  const hole = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.02), M(0x101010));
+  hole.position.set(0, -0.1, D + 0.05);
+  lid.add(plate, hole);
+  g.add(lid);
+  // a warm glow so you spot it from the doorway
+  const halo = glow(0xffd860, 2.2, 0.16); // (soft — so it doesn't blind you up close)
+  halo.position.y = 1.4;
+  g.add(halo);
+  g.userData.lid = lid;
+  g.userData.gold = gold;
+  return g;
+}
+
 function buildSecretRoom(id) {
   const D = SECRET_ROOMS[id];
   const Z = baseZone(id, D.r - 0.6);
@@ -7208,15 +7279,11 @@ function buildSecretRoom(id) {
   // the treasure chest
   {
     const C = Z.chestAt;
-    const chest = new THREE.Group();
-    const box = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 1.1), M(0x6a4422));
-    box.position.y = 0.45;
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.3, 1.2), M(0xc8a040));
-    lid.position.y = 1.05;
-    chest.add(box, lid, (() => { const h = glow(0xffd860, 4, 0.55); h.position.y = 1.2; return h; })());
+    const chest = treasureChest();
     chest.position.set(C.x, 0, C.z);
     G.add(chest);
-    Z.chestLid = lid;
+    Z.chestLid = chest.userData.lid;
+    Z.chestGlow = chest.userData.gold;
     Z.colliders.push({ x: C.x, z: C.z, r: 1 });
   }
   const ring = (n, rad, fn) => {

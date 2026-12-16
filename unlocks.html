@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>🔒 Unlock Later — WhiskerWood</title>
+    <style>
+      :root {
+        --paper: #f3e7c9;
+        --ink: #3a2614;
+        --soft: #8a6a44;
+        --wood: #5a3a12;
+        --moss: #4a7a3a;
+        --gold: #d8a83a;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(circle at 30% 10%, #3a5a3a, #1e2e1e 70%);
+        font: 16px/1.5 Georgia, serif;
+        color: var(--ink);
+        padding: 28px 16px 60px;
+      }
+      .book {
+        max-width: 860px;
+        margin: 0 auto;
+        background: var(--paper);
+        border-radius: 18px;
+        padding: 26px 28px 30px;
+        box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55), inset 0 0 60px rgba(120, 80, 30, 0.22);
+      }
+      h1 { margin: 0; font-size: 30px; color: var(--wood); text-align: center; }
+      .sub { text-align: center; color: var(--soft); margin: 6px 0 20px; font-size: 15px; }
+      .tally { text-align: center; margin-bottom: 18px; font: bold 14px system-ui; color: var(--soft); }
+      .tally b { color: var(--wood); }
+      h2 { font-size: 19px; color: var(--wood); margin: 24px 0 10px; border-bottom: 2px dashed #c8a878; padding-bottom: 4px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+      .card {
+        background: #fffaf0;
+        border-radius: 14px;
+        padding: 14px 14px 12px;
+        border: 2px solid #e2cfa4;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .card.on { border-color: var(--moss); background: #f2f8ea; }
+      .top { display: flex; align-items: center; gap: 10px; }
+      .ic { font-size: 30px; line-height: 1; }
+      .nm { font-weight: bold; font-size: 17px; }
+      .what { font-size: 14px; color: #5a4430; flex: 1; }
+      .chip { font: bold 12px system-ui; border-radius: 999px; padding: 2px 9px; display: inline-block; }
+      .chip.locked { background: #ead9b6; color: var(--soft); }
+      .chip.in { background: #cfe8c0; color: #2e5a22; }
+      button {
+        border: 0;
+        border-radius: 10px;
+        padding: 9px 12px;
+        cursor: pointer;
+        font: bold 15px system-ui;
+        background: var(--wood);
+        color: #ffe6a8;
+      }
+      button:hover { filter: brightness(1.15); }
+      button.undo { background: transparent; color: var(--soft); text-decoration: underline; padding: 4px; font-size: 13px; }
+      button:disabled { opacity: 0.5; cursor: wait; }
+      .msg { text-align: center; min-height: 22px; font: bold 14px system-ui; color: var(--moss); margin-top: 14px; }
+      .empty { color: var(--soft); font-style: italic; }
+      .tip { margin-top: 22px; font-size: 14px; color: var(--soft); text-align: center; }
+      @media (max-width: 520px) { .book { padding: 18px 16px 22px; } h1 { font-size: 24px; } }
+    </style>
+  </head>
+  <body>
+    <div class="book">
+      <h1>🔒 Unlock Later</h1>
+      <div class="sub">Things that are built, but waiting to come into the game.<br />Press <b>✨ Add it to the game!</b> when it's time — the game picks it up straight away.</div>
+      <div class="tally" id="tally"></div>
+      <h2>🔒 Waiting</h2>
+      <div class="grid" id="waiting"></div>
+      <h2>🌿 In the game</h2>
+      <div class="grid" id="released"></div>
+      <div class="msg" id="msg"></div>
+      <div class="tip">Want something else held back? Tell Claude: “add ___ to the Unlock Later list”.<br />(This page saves through the game's dev server — keep <code>npm run dev</code> running.)</div>
+    </div>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      let data = { items: [] };
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      function card(it) {
+        const on = !!it.released;
+        return `<div class="card ${on ? "on" : ""}">
+          <div class="top"><span class="ic">${esc(it.icon || "📦")}</span><span class="nm">${esc(it.name)}</span></div>
+          <div class="what">${esc(it.what || "")}</div>
+          <div><span class="chip ${on ? "in" : "locked"}">${on ? `🌿 in the game${it.releasedOn ? " since " + esc(it.releasedOn) : ""}` : "🔒 waiting"}</span></div>
+          ${on ? `<button class="undo" data-id="${esc(it.id)}" data-to="0">↩️ take it back out</button>` : `<button data-id="${esc(it.id)}" data-to="1">✨ Add it to the game!</button>`}
+        </div>`;
+      }
+      function draw() {
+        const wait = data.items.filter((x) => !x.released);
+        const rel = data.items.filter((x) => x.released);
+        $("waiting").innerHTML = wait.map(card).join("") || `<div class="empty">Nothing waiting — everything's in the game!</div>`;
+        $("released").innerHTML = rel.map(card).join("") || `<div class="empty">Nothing added yet.</div>`;
+        $("tally").innerHTML = `<b>${wait.length}</b> waiting · <b>${rel.length}</b> in the game`;
+        for (const b of document.querySelectorAll("button[data-id]")) b.onclick = () => flip(b);
+      }
+      async function load() {
+        try {
+          data = await (await fetch("/api/unlocks", { cache: "no-store" })).json();
+          draw();
+        } catch {
+          $("msg").textContent = "⚠️ Couldn't read the list — is the dev server running (npm run dev)?";
+        }
+      }
+      async function flip(b) {
+        b.disabled = true;
+        const on = b.dataset.to === "1";
+        try {
+          const r = await fetch("/api/unlocks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: b.dataset.id, released: on }) });
+          const j = await r.json();
+          if (!j.ok) throw 0;
+          const it = data.items.find((x) => x.id === b.dataset.id);
+          Object.assign(it, j.item);
+          if (!on) delete it.releasedOn;
+          draw();
+          $("msg").textContent = on ? `✨ ${it.icon} ${it.name} is in the game now!` : `↩️ ${it.icon} ${it.name} is waiting again.`;
+        } catch {
+          b.disabled = false;
+          $("msg").textContent = "⚠️ That didn't save — is the dev server running?";
+        }
+      }
+      load();
+    </script>
+  </body>
+</html>

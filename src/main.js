@@ -5,6 +5,7 @@
 
 import "./boot.js"; // (first: ?newgame wipes the save before anything loads it)
 import "./minigames.js"; // (early: a mini-game must see the keys before the world does)
+import { initControls, controlUnlocked } from "./controls.js"; // (🔓 locked keys never reach the game)
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RECIPES } from "./recipes.js";
@@ -47,6 +48,8 @@ import { MOUNT_BUILDERS } from "./mountModels.js";
 import { initItemPictures } from "./itemArt.js";
 import { initMinimap } from "./minimap.js";
 import { initAmbientAudio, updateAmbient, setAmbientMuted, ambientMuted } from "./ambient.js";
+import { updateMusic } from "./music.js";
+import { GEAR } from "./phase4.js";
 import { RETRO, FOG_MULT, DRAW_DISTANCE, rendererOptions, applyResolution, cycleResolution, createBlobShadow, updateBlobShadow } from "./retro.js";
 
 // ------------------------------------------------------------
@@ -735,7 +738,10 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyV" && !e.repeat) owlSay(cycleResolution(renderer)); // picture size
   // 🌙 a Moonkeeper can travel the old roads from ANYWHERE
   if (e.code === "KeyK" && !e.repeat && story && story.isMoonkeeper() && !cutscenePlaying() && !travelOpen()) openRoads();
-  if (e.code === "KeyT" && world === "outside") {
+  // ✨ T by crafted explorer's gear: take it as an ability
+  if (e.code === "KeyT" && !e.repeat && !cutscenePlaying() && absorbGear()) {
+    // (taken — no clock hop this time)
+  } else if (e.code === "KeyT" && world === "outside") {
     // hop the clock forward an eighth of a day — watch the sky change!
     setTimeOfDay(dayTime + 0.125);
     owlSay("🕐 Time slips forward…");
@@ -1181,6 +1187,10 @@ const CRAFT_NAMES = [
   "Family Portrait Wall", "Moonstone Hollow Shrine",
 ];
 
+// 🎓 has the one-time Storm Door tutorial kit been used? (see showRecipe)
+function tutorialKitUsed() {
+  try { return localStorage.getItem("ww.tut.stormdoorKit") === "1"; } catch { return false; }
+}
 const hotspotsEl = document.getElementById("craft-hotspots");
 const recipePopupEl = document.getElementById("recipe-popup");
 
@@ -1347,7 +1357,8 @@ function showRecipe(recipe) {
       <button class="craft-btn" ${allOk ? "" : "disabled"}>
         ${allOk ? "🔨 Craft!" : "Need more"}
       </button>
-      <button class="test">🧪 Test: give items</button>
+      ${recipe.name === "Storm Door" && !tutorialKitUsed() ? `<button class="test tut">🎓 Tutorial build: get the items</button>` : ""}
+      <button class="test give">🧪 Test: give items</button>
     </div>
     <button class="recipe-back">← Back to recipes</button>
   `;
@@ -1371,14 +1382,23 @@ function showRecipe(recipe) {
     };
   });
 
-  // TEMPORARY test button: instantly gives you this recipe's ingredients
-  // so you can see the green state. Remove once gathering is in the game.
-  recipePopupEl.querySelector(".test").onclick = () => {
-    for (const ing of recipe.ingredients) {
-      inventory[keyOf(ing.item)] = (inventory[keyOf(ing.item)] || 0) + ing.qty;
-      packChanged();
-    }
+  // 🎓 the TUTORIAL build: only for the Storm Door, and only once — it hands you
+  // the Storm Door's ingredients so you learn how crafting works (everything
+  // else you gather yourself)
+  const giveIngredients = () => {
+    for (const ing of recipe.ingredients) inventory[keyOf(ing.item)] = (inventory[keyOf(ing.item)] || 0) + ing.qty;
+    packChanged();
+  };
+  const tutBtn = recipePopupEl.querySelector(".test.tut");
+  if (tutBtn) tutBtn.onclick = () => {
+    giveIngredients();
+    try { localStorage.setItem("ww.tut.stormdoorKit", "1"); } catch {}
     showRecipe(recipe); // redraw — now it'll be green
+  };
+  // 🧪 TEST button (for playtesting): instantly gives you any recipe's ingredients
+  recipePopupEl.querySelector(".test.give").onclick = () => {
+    giveIngredients();
+    showRecipe(recipe);
   };
 
   const craftBtn = recipePopupEl.querySelector(".craft-btn");
@@ -3213,7 +3233,7 @@ const raftActive = () =>
 // across the snow, as fast as Reedmere's raft. (anywhere snowy.)
 let capsLock = false;
 const trackCaps = (e) => {
-  if (e.getModifierState) capsLock = window.__wwForceCaps ?? e.getModifierState("CapsLock"); // (tests can hold Caps Lock on)
+  if (e.getModifierState) capsLock = (window.__wwForceCaps ?? e.getModifierState("CapsLock")) && controlUnlocked("caps"); // (tests can hold Caps Lock on · 🔓 it's earned)
 };
 window.addEventListener("keydown", trackCaps);
 window.addEventListener("keyup", trackCaps);
@@ -4004,6 +4024,13 @@ function owlPeck() {
   }, 1000);
 }
 
+// 🦉 the owl only hunts once you've been to Everbough (it carries you up there!)
+// and never while a cutscene is playing (reading a stone, talking…)
+function owlMayHunt() {
+  const st = story && story.state();
+  if (!st || cutscenePlaying()) return false;
+  return st.phase > 8 || (st.phase === 8 && !!(st.p8 && st.p8.done && st.p8.done.road));
+}
 function updateOwl(dt, t, nightF) {
   if (!owl) {
     owl = buildOwl();
@@ -4025,7 +4052,7 @@ function updateOwl(dt, t, nightF) {
     owl.position.lerp(nest, Math.min(1, dt * 2));
     owl.rotation.y += (0 - owl.rotation.y) * dt;
     for (const w of owlWings) w.hinge.rotation.z = w.sx * 1.25; // folded
-    if (nightF > 0.5 && dTree < OWL_TRIGGER) {
+    if (nightF > 0.5 && dTree < OWL_TRIGGER && owlMayHunt()) {
       owlState = "chase";
       owlSay("🦉 A screech from Everbough — the Great Horned Owl is hunting you! RUN!", true);
     }
@@ -4033,8 +4060,12 @@ function updateOwl(dt, t, nightF) {
   }
 
   if (owlState === "chase") {
-    // escape conditions: shelter, dawn, or outran it
+    // escape conditions: shelter, dawn, or outran it (or it's not allowed to hunt you yet)
     const sheltered = insideLog();
+    if (!owlMayHunt()) {
+      owlState = "return";
+      return;
+    }
     if (sheltered || nightF < 0.25 || Math.hypot(px - EVERBOUGH_POS.x, pz - EVERBOUGH_POS.z) > OWL_GIVEUP + OWL_TRIGGER) {
       owlState = "return";
       owlSay(sheltered ? "You squeezed into shelter — the owl wheels away!" : "The owl gives up and glides home…");
@@ -4473,6 +4504,7 @@ function animate() {
   updateFlood(dt); // …and rain finds its way into an unguarded burrow
   updateHealth(dt); // keep the heart bar honest
   decorEl.style.display = nearestFurniture() ? "flex" : "none";
+  gearUpdate(); // ✨ crafted gear waiting for a T
   {
     // birdsong by day, crickets by night, babbling near any water
     const px = mouseRig.position.x;
@@ -4513,6 +4545,11 @@ function animate() {
       falls,
       // the little creek and brooks BABBLE (the falls drown that out)
       brook: water * Math.max(0, 1 - falls * 1.8),
+    });
+    // 🎼 the background music: a song for wherever you are
+    updateMusic(dt, {
+      place: world === "city" ? (cityState.current && cityState.current.id) || "town" : world === "outside" ? "forest" : world,
+      night: currentNight > 0.5,
     });
   }
   if (!journalHinted && world === "outside") {
@@ -4839,10 +4876,12 @@ function updatePlay(dt) {
     sweep(prevX, prevZ, () => c.constrain(mouseRig.position));
     c.constrain(mouseRig.position);
     bumpPeople(Object.values(c.people), c.height);
+    if (c.group) climbTrunks(trunksFor("city:" + c.id, c.group), dt, c.height); // 🌳
   } else if (world === "roothaven") {
     sweep(prevX, prevZ, () => roothaven.constrain(mouseRig.position));
     roothaven.constrain(mouseRig.position); // homes, halls, roots, the cavern wall
     bumpPeople(roothaven.people, roothaven.height);
+    climbTrunks(trunksFor("roothaven", roothaven.group), dt, roothaven.height); // 🌳
     const up = roothaven.spots.stairsUp;
     if (!cutscenePlaying() && Math.hypot(mouseRig.position.x - up.x, mouseRig.position.z - up.z) < 1.6) {
       fadeThrough(() => {
@@ -4874,6 +4913,7 @@ function updatePlay(dt) {
       mouseRig.position.z *= lim / dc;
     }
     bumpCity(dt); // great-tree trunks (climbable) + market stalls are solid
+    climbTrunks(trunksFor("everbough", cityGroup), dt, cityHeight); // 🌳 …and every pine round the edge
     // step through the glowing Root Entrance to wake back home
     if (Math.hypot(mouseRig.position.x - cityGate.x, mouseRig.position.z - cityGate.z) < 3) {
       goOutside();
@@ -5078,6 +5118,80 @@ function updatePlay(dt) {
   }
 }
 
+// ---- 🌳 EVERY tree is climbable ----
+// Cities, zones, Everbough's pines and Roothaven are built from plain meshes,
+// so rather than tag hundreds of trees by hand we FIND them: an upright,
+// tall-and-thin cylinder the colour of bark is a trunk. Walk into one and
+// hold W — up you go, to the top of the trunk (Climbing Spikes still help).
+const _tp = new THREE.Vector3(), _tq = new THREE.Quaternion(), _ts = new THREE.Vector3(), _tu = new THREE.Vector3();
+const _hsl = {};
+function findTrunks(group) {
+  const out = [];
+  if (!group) return out;
+  group.updateMatrixWorld(true);
+  group.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh) return;
+    const g = o.geometry;
+    if (!g || g.type !== "CylinderGeometry") return;
+    const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (!mat || !mat.color) return;
+    o.matrixWorld.decompose(_tp, _tq, _ts);
+    _tu.set(0, 1, 0).applyQuaternion(_tq);
+    if (_tu.y < 0.94) return; // (standing up — not a fallen log or a bridge rail)
+    const P = g.parameters;
+    const h = P.height * _ts.y;
+    const r = Math.max(P.radiusTop, P.radiusBottom) * Math.max(_ts.x, _ts.z);
+    if (h < 2.4 || r < 0.1 || r > 3.2 || h / r < 2.6) return; // (tall and thin)
+    mat.color.getHSL(_hsl);
+    if (!(_hsl.h > 0.015 && _hsl.h < 0.16 && _hsl.s > 0.12 && _hsl.l > 0.05 && _hsl.l < 0.55)) return; // (bark brown)
+    out.push({ x: _tp.x, z: _tp.z, r, bottom: _tp.y - h / 2, top: _tp.y + h / 2 });
+  });
+  return out;
+}
+// (found once per place, then looked again every few seconds — some places add trees later)
+const trunkCache = new Map();
+function trunksFor(key, group) {
+  const now = clock.elapsedTime;
+  let c = trunkCache.get(key);
+  if (!c || c.group !== group || now - c.t > 6) {
+    const extra = key.startsWith("city:") && cityState.current && cityState.current.trees ? cityState.current.trees : []; // (the Great Cities list their merged trees)
+    const list = findTrunks(group).concat(extra);
+    // (a tree with a wider solid circle round it: grip from the edge of THAT, or you'd never reach the bark)
+    const cols = key.startsWith("city:") && cityState.current ? cityState.current.colliders || [] : [];
+    for (const t of list) {
+      t.reach = t.r;
+      for (const k of cols) if (k.r && Math.hypot(k.x - t.x, k.z - t.z) < 0.7) t.reach = Math.max(t.reach, k.r);
+    }
+    c = { group, t: now, list };
+    trunkCache.set(key, c);
+  }
+  return c.list;
+}
+window.__wwTrunks = () => (world === "city" && cityState.current ? trunksFor("city:" + cityState.current.id, cityState.current.group) : world === "everbough" ? trunksFor("everbough", cityGroup) : world === "roothaven" ? trunksFor("roothaven", roothaven.group) : []); // (tests)
+function climbTrunks(list, dt, heightAt) {
+  if (!list.length) return;
+  const p = mouseRig.position;
+  const gripping = isHeld("KeyW", "ArrowUp");
+  const fwdX = Math.sin(mouseRig.rotation.y);
+  const fwdZ = Math.cos(mouseRig.rotation.y);
+  for (const t of list) {
+    if (p.y < t.bottom - 1.2 || p.y > t.top + 0.2) continue;
+    const dx = p.x - t.x, dz = p.z - t.z, d = Math.hypot(dx, dz);
+    const minD = (t.reach || t.r) + MOUSE_BODY_RADIUS;
+    if (d > minD + 0.6 || d < 0.0001) continue; // (close enough to grip)
+    if (gripping && dt > 0 && (-dx * fwdX - dz * fwdZ) / d > (stillClimbing() ? -0.6 : 0.3)) {
+      faceBark(dx, dz, dt);
+      climbUp(dt, heightAt(p.x, p.z), t.top);
+      jumpVel = 0;
+      climbingNow = true;
+    }
+    if (d < minD) {
+      p.x = t.x + (dx / d) * minD;
+      p.z = t.z + (dz / d) * minD;
+    }
+  }
+}
+
 // --- Push the mouse out of Everbough's solid things: the great-tree
 //     trunks (climbable!) and the market stalls. ---
 function bumpCity(dt = 0) {
@@ -5136,8 +5250,9 @@ function faceBark(dx, dz, dt) {
   mouseRig.rotation.y += diff * Math.min(1, dt * 12);
 }
 /** Climb a little: 🧗 Climbing Spikes = faster, and no height limit. */
-function climbUp(dt) {
-  const ground = world === "everbough" ? cityHeight(mouseRig.position.x, mouseRig.position.z) : terrainHeight(mouseRig.position.x, mouseRig.position.z);
+function climbUp(dt, groundY = null, topY = Infinity) {
+  const ground = groundY ?? (world === "everbough" ? cityHeight(mouseRig.position.x, mouseRig.position.z) : terrainHeight(mouseRig.position.x, mouseRig.position.z));
+  if (mouseRig.position.y >= topY - 0.35) return; // (the top of the trunk — cling here among the leaves)
   if (!ability("spikes") && mouseRig.position.y - ground > CLAW_LIMIT) {
     if (clock.elapsedTime - slipWarned > 6) {
       slipWarned = clock.elapsedTime;
@@ -6044,6 +6159,7 @@ function spawnCraftedItem(name) {
     return;
   }
   const item = makeCraftedItem(name);
+  if (GEAR[name]) item.userData.gearName = name; // (explorer's gear: T on it to take it as an ability)
 
   const toCenter = new THREE.Vector3(-stumpPos.x, 0, -stumpPos.z).normalize();
   const side = new THREE.Vector3(toCenter.z, 0, -toCenter.x); // sideways
@@ -6058,6 +6174,91 @@ function spawnCraftedItem(name) {
   droppedItems.push(item);
   if (story) story.onCraft(name);
 }
+
+// ---- ✨ EXPLORER'S GEAR → ABILITIES ----
+// Crafted gear (Root Rope, Climbing Spikes, Glow Lantern, Travel Backpack)
+// lands by the stump like anything else. Walk up to it (or hold it in your
+// teeth) and press T: it melts into you as an ability and is gone.
+let gearRestored = false;
+let gearHinted = 0;
+function nearGear() {
+  if (carriedItem && carriedItem.userData.gearName) return carriedItem;
+  let best = null;
+  let bd = GRAB_RANGE + 0.6;
+  for (const it of droppedItems) {
+    if (!it.userData.gearName || !it.parent) continue;
+    const wp = it.getWorldPosition(new THREE.Vector3());
+    const d = Math.hypot(wp.x - mouseRig.position.x, wp.z - mouseRig.position.z);
+    if (d < bd && it.parent === (world === "den" ? denGroup : world === "cave" ? caveGroup : world === "tunnels" ? tunnels.group : outsideGroup)) {
+      bd = d;
+      best = it;
+    }
+  }
+  return best;
+}
+function gearUpdate() {
+  if (!story) return;
+  // (made but not taken before a refresh? put it back by the stump)
+  if (!gearRestored && stumpPos && story.pendingGear) {
+    gearRestored = true;
+    for (const name of story.pendingGear()) {
+      if (droppedItems.some((it) => it.userData.gearName === name) || (carriedItem && carriedItem.userData.gearName === name)) continue;
+      const item = makeCraftedItem(name);
+      item.userData.gearName = name;
+      const toCenter = new THREE.Vector3(-stumpPos.x, 0, -stumpPos.z).normalize();
+      const side = new THREE.Vector3(toCenter.z, 0, -toCenter.x);
+      const n = droppedItems.length;
+      item.position.copy(stumpPos).addScaledVector(toCenter, STUMP_COLLIDE_RADIUS + 0.55).addScaledVector(side, ((n % 3) - 1) * 0.45);
+      item.position.y = 0;
+      denGroup.add(item);
+      droppedItems.push(item);
+    }
+  }
+  const g = nearGear();
+  if (g && g !== carriedItem && clock.elapsedTime - gearHinted > 10) {
+    gearHinted = clock.elapsedTime;
+    owlSay(`${GEAR[g.userData.gearName].icon} Press <b>T</b> to take the ${g.userData.gearName} as an ability!`);
+  }
+}
+/** T: take the gear you're next to (or holding) — true if something was taken */
+function absorbGear() {
+  const g = nearGear();
+  if (!g || !story || !story.absorbGear) return false;
+  const name = g.userData.gearName;
+  const wp = g.getWorldPosition(new THREE.Vector3());
+  if (g === carriedItem) carriedItem = null;
+  const i = droppedItems.indexOf(g);
+  if (i >= 0) droppedItems.splice(i, 1);
+  g.removeFromParent();
+  if (!story.absorbGear(name)) owlSay(`${GEAR[name].icon} You already have that ability!`);
+  gearSparkle(wp);
+  return true;
+}
+// (a little puff of golden sparks where the gear was)
+function gearSparkle(at) {
+  const parent = world === "den" ? denGroup : scene;
+  const bits = [];
+  for (let k = 0; k < 18; k++) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true }));
+    m.position.set(at.x, 0.25, at.z);
+    m.userData.v = new THREE.Vector3((Math.random() - 0.5) * 1.6, 1 + Math.random() * 1.6, (Math.random() - 0.5) * 1.6);
+    parent.add(m);
+    bits.push(m);
+  }
+  const t0 = performance.now();
+  const step = () => {
+    const t = (performance.now() - t0) / 1000;
+    for (const m of bits) {
+      m.position.addScaledVector(m.userData.v, 0.016);
+      m.userData.v.y -= 0.03;
+      m.material.opacity = Math.max(0, 1 - t / 1.1);
+    }
+    if (t < 1.1) requestAnimationFrame(step);
+    else for (const m of bits) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
+  };
+  requestAnimationFrame(step);
+}
+window.__wwGear = { craft: (n) => spawnCraftedItem(n), at: () => droppedItems.filter((it) => it.userData.gearName).map((it) => [it.position.x, it.position.z]), has: (k) => !!(story && story.has(k)), near: () => { const g = nearGear(); return g ? g.userData.gearName : null; }, take: () => absorbGear(), floor: () => droppedItems.filter((it) => it.userData.gearName).map((it) => it.userData.gearName) }; // (tests)
 
 // Bite the nearest item on the ground and carry it.
 function tryGrab() {
@@ -6951,6 +7152,13 @@ story = initStory({
   autoStart: [...new URLSearchParams(location.search).keys()].every((k) => ["hd", "res", "story"].includes(k)) ||
     new URLSearchParams(location.search).get("minimal") === "school",
 });
+// 🔓 the keys you've earned (and the list at the top left)
+initControls({
+  story: () => story && story.state(),
+  city: () => cityLifeSave(),
+  moonkeeper: () => !!(story && story.isMoonkeeper()),
+  say: owlSay,
+});
 
 // ✨ seasons, festivals, furniture, the Collection Book, guilds, rescues,
 // the Night Market, photo mode, and Silverveil (extras.js)
@@ -7142,12 +7350,14 @@ window.__wwPos = () => ({ x: +mouseRig.position.x.toFixed(2), y: +mouseRig.posit
 setEconomySource(() => (story ? story.state().phase : 1), () => cityLifeSave());
 secrets = initSecrets({
   world: () => world,
+  story: () => story && story.state(), // (secrets wait until Phase 1 is done)
   city: () => (world === "city" ? cityState.current : null),
   outsideGroup,
   terrainHeight,
   isClear: (x, z, r) => !outsideColliders.some((c) => (c.type === "trunk" ? Math.hypot(x - c.samples[0].x, z - c.samples[0].z) < c.samples[0].r + r : c.type === "tube" ? Math.hypot(x - c.x, z - c.z) < c.halfLen + c.outerR + r : c.r && Math.hypot(x - c.x, z - c.z) < c.r + r)),
   isWater,
   addSolid: (x, z, r) => outsideColliders.push({ x, z, r }),
+  removeSolid: (x, z) => { const i = outsideColliders.findIndex((c) => c.x === x && c.z === z); if (i >= 0) outsideColliders.splice(i, 1); }, // (a vanished secret place)
   den: DEN_ENTRANCE,
   school: () => schoolPos,
   ready: () => !!schoolPos,

@@ -60,6 +60,9 @@ import { initPhase38 } from "./phase38.js";
 import { initPhase39 } from "./phase39.js";
 import { initPhase40 } from "./phase40.js";
 import { cityState } from "./cityLife.js";
+import { SCHOOL_BELL } from "./outside.js";
+import { showTutorialOnce } from "./tutorial.js";
+import { playBell } from "./ambient.js";
 
 const SAVE_KEY = "ww.story.v1";
 const LESSONS = [
@@ -1047,12 +1050,12 @@ export function initStory(ctx) {
         }
       }
       const [bx, , bz] = W(ctx.spots.bell);
-      if (dist2d(m, bx, bz) < 2.2) return { label: "ring the bell", act: ringBell };
+      if (dist2d(m, bx, bz) < 2.2) return { label: "ring the bell", act: () => ringBell() };
       const [lx, , lz] = W(ctx.spots.bookcase);
       if (dist2d(m, lx, lz) < 2.2) return { label: "borrow a book", act: openBook };
     } else if (st.phase > 1) {
       const [bx, , bz] = W(ctx.spots.bell);
-      if (dist2d(m, bx, bz) < 2.2) return { label: "ring the bell", act: ringBell };
+      if (dist2d(m, bx, bz) < 2.2) return { label: "ring the bell", act: () => ringBell() };
       const [lx, , lz] = W(ctx.spots.bookcase);
       if (dist2d(m, lx, lz) < 2.2) return { label: "read a book", act: openBook };
     }
@@ -1086,13 +1089,35 @@ export function initStory(ctx) {
     }
   }
 
-  function ringBell() {
-    ding();
+  // (quiet = the caller says its own line; returns true if the Phase 1 goal was just done)
+  function ringBell(quiet = false) {
+    playBell();
+    swingBell();
     // every head in school turns to look
     for (const n of ctx.npcs) n.mesh.userData.lookAt = me();
     setTimeout(() => { for (const n of ctx.npcs) n.mesh.userData.lookAt = null; }, 2200);
-    if (st.phase === 1 && st.done.greet && !st.done.bell) complete("bell", "🔔 DING! The whole school heard that.");
-    else ctx.say("🔔 Ding!");
+    if (st.phase === 1 && st.done.greet && !st.done.bell) {
+      complete("bell", "🔔 DING! The whole school heard that.");
+      return true;
+    }
+    if (!quiet) ctx.say("🔔 Ding!");
+    return false;
+  }
+  SCHOOL_BELL.ring = ringBell; // (secrets.js rings this same bell)
+  // the bell swings on its arm and settles
+  let swingRaf = 0;
+  function swingBell() {
+    const bell = ctx.outsideGroup && ctx.outsideGroup.getObjectByName("schoolBell");
+    if (!bell) return;
+    cancelAnimationFrame(swingRaf);
+    const t0 = performance.now();
+    const tick = () => {
+      const k = (performance.now() - t0) / 1000;
+      bell.rotation.x = Math.sin(k * 11) * 0.45 * Math.exp(-k * 1.6);
+      if (k < 3) swingRaf = requestAnimationFrame(tick);
+      else bell.rotation.x = 0;
+    };
+    tick();
   }
 
   function openBook() {
@@ -1116,6 +1141,13 @@ export function initStory(ctx) {
     }
     if (e.code === "KeyM" && st.phase === 1 && st.done.seat && !st.done.map && ctx.world() === "outside") {
       complete("map", "🗺️ There's the school — and far away, the great tree Everbough.");
+      // 🎓 point out how the map shows you your next goal
+      setTimeout(() => showTutorialOnce("mapgoal", [
+        { low: true, title: "🗺️ Your Map", text: "This is the whole forest. The little <b>mouse</b> in the middle is YOU." },
+        { low: true, title: "⭐ The Gold Star", text: "See the <b>gold star</b>? That's where your <b>next goal</b> is — always. When you finish a goal, the star jumps to the next one." },
+        { low: true, title: "✨ The Golden Line", text: "The <b>golden dotted line</b> runs from you to the star. Follow it and you can't get lost! The dots march the way you should go." },
+        { low: true, title: "🧭 The Compass", text: "Your compass in the top right corner shows the <b>star and golden line</b> too — so you don't even need to open the map. Press <kbd>M</kbd> again to close it.", button: "Let's go!" },
+      ]), 500);
     }
   }, true); // capture: before the game's own E handling
 
@@ -1655,6 +1687,9 @@ export function initStory(ctx) {
     },
     /** does Thistle have this ability? ("rope", "spikes", "lantern", "pack") */
     has: (k) => p4.has(k),
+    /** T on crafted explorer's gear → it becomes an ability (and leaves the floor) */
+    absorbGear: (name) => p4.absorb(name),
+    pendingGear: () => p4.pendingGear(),
     onStore: () => p3.onStore(),
     onDrink: () => p2.onDrink(),
     onFoxEscape: () => p2.onFoxEscape(),

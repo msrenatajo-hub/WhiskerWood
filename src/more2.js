@@ -14,6 +14,7 @@
 //   🐕 DOG SLEDDING       Frostpine's kennel: a husky team pulls your sled
 // ------------------------------------------------------------
 import * as THREE from "three";
+import { released } from "./unlocks.js"; // (🔒 Unlock Later — unlocks.html)
 import { inflate, bought, cost } from "./economy.js";
 import { smallBuilding } from "./buildings.js";
 import { noGrassHere } from "./outside.js";
@@ -413,7 +414,7 @@ export function initMore2(ctx) {
   ];
   const beds = [];
   function gardenBuild() {
-    if (beds.length || !ctx.ready()) return;
+    if (beds.length || !ctx.ready() || !released("garden")) return;
     const D = ctx.den;
     for (let i = 0; i < 6; i++) {
       const p = spotNear(D.x - 7 + (i % 3) * 3.2, D.z - 7 - Math.floor(i / 3) * 3.2, 1.2);
@@ -602,7 +603,7 @@ export function initMore2(ctx) {
   let pen = null;
   const critters = [];
   function penBuild() {
-    if (pen || !ctx.ready()) return;
+    if (pen || !ctx.ready() || !released("nursery")) return;
     const D = ctx.den;
     const c = spotNear(D.x + 10, D.z - 8, 5);
     // 🐣 the Nursery Barn: a big red barn, open at the front, facing your cottage
@@ -790,7 +791,7 @@ export function initMore2(ctx) {
   }
   function soundUpdate(dt) {
     if (!AC) return; // (sound starts after your first key or click)
-    musicTick();
+    // (the per-place music moved to music.js — real songs now; musicTick is retired)
     const sw = ctx.swimming();
     if (sw && !wasSwim) sfx("splash");
     wasSwim = sw;

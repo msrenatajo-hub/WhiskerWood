@@ -817,6 +817,7 @@ export function initSignatures(ctx) {
   const visited = () => (S().visitedPlaces ||= {});
   for (const id of Object.keys(ZONE_INFO)) {
     if (DRAGON_DESTS.some((d) => d.id === id)) continue;
+    if (SECRET_ROOMS[id]) continue; // (🗝️ secret chest rooms aren't for flying to — they go in the Book of Secret Places, and vanish once emptied)
     const Zi = ZONE_INFO[id];
     DRAGON_DESTS.push({
       id, icon: Zi.icon, name: `${Zi.name} — ${Zi.sub}`,

@@ -221,16 +221,33 @@ export function initPhase4(api) {
   }
 
   // ---------- hooks ----------
-  /** Crafting any gear grants its ability — in any phase. */
+  /** Crafting gear drops it by the stump — walk up and press T to TAKE it
+   *  as an ability (then it's gone from the floor and part of you). */
   function onCraft(name) {
     const g = GEAR[name];
     if (!g || has(g.key)) return;
+    p4.made ||= {};
+    p4.made[name] = true; // (remembered, so a refresh puts it back on the floor)
+    save();
+    ctx.say(`${g.icon} You made the ${name}! Walk up to it and press <b>T</b> to take it as an ability.`, true);
+  }
+  /** gear you've made but not taken yet (T on it to take it) */
+  function pendingGear() {
+    return Object.keys(p4.made || {}).filter((n) => GEAR[n] && !has(GEAR[n].key));
+  }
+  /** T on crafted gear: it becomes an ability, in any phase. */
+  function absorb(name) {
+    const g = GEAR[name];
+    if (!g) return false;
+    if (p4.made) delete p4.made[name];
+    if (has(g.key)) { save(); return false; }
     st.abilities[g.key] = true;
     save();
     chime();
     ctx.say(`${g.icon} New ability: ${g.ability}! You can now ${g.what}.`, true);
     write(`Made a ${name}. ${g.ability}: I can ${g.what}.`);
     if (st.phase === 4) check();
+    return true;
   }
 
   // ---------- E ----------
@@ -323,7 +340,7 @@ export function initPhase4(api) {
       row(p4.done.gear, `Make explorer's gear at home (${gearCount()}/4)`),
     ];
     const gear = Object.entries(GEAR)
-      .map(([name, g]) => `<div class="gear ${has(g.key) ? "have" : ""}">${g.icon} ${has(g.key) ? g.ability : name}</div>`)
+      .map(([name, g]) => `<div class="gear ${has(g.key) ? "have" : ""}">${g.icon} ${has(g.key) ? g.ability : (p4.made || {})[name] ? `${name} — press T on it!` : name}</div>`)
       .join("");
     if (has("lantern") && has("rope")) rows.push(row(p4.done.falls, "Step behind the bottom waterfall"));
     return `<h3>🗺️ The Great Forest</h3><ul>${rows.join("")}</ul><div class="kit">Abilities:${gear}</div>`;
@@ -346,7 +363,7 @@ export function initPhase4(api) {
     return null;
   }
 
-  return { start, update, interactable, goal, panelHTML, onCraft, has, get started() { return p4.started; } };
+  return { start, update, interactable, goal, panelHTML, onCraft, absorb, pendingGear, has, get started() { return p4.started; } };
 }
 
 // 🌙 a crescent moon: the part of one circle NOT covered by a second circle
