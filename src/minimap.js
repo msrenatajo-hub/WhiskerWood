@@ -413,7 +413,7 @@ export function initMinimap(entries, onTeleport, opts = {}) {
       bigOpen = e.code === "Slash" ? true : !bigOpen; // / always OPENS
       // ✨ from Phase 9 on, Shift-click on the map teleports you
       hint.innerHTML = "📌 click to drop a marker (a golden trail leads there) · click a marker to remove it" +
-        (!opts.canTeleport || opts.canTeleport() ? " · <b>⇧ Shift-click to TELEPORT there</b>" : "") + " · Esc to close";
+        (!opts.showTeleportHint || opts.showTeleportHint() ? " · <b>⇧ Shift-click to TELEPORT there</b>" : "") + " · Esc to close";
       big.classList.toggle("open", bigOpen);
     } else if (e.code === "Escape" && bigOpen) {
       bigOpen = false;

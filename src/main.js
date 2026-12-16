@@ -651,7 +651,7 @@ new GLTFLoader().load("/nest.glb", (gltf) => {
 // ------------------------------------------------------------
 const keys = {};
 let jumpRequested = false; // set the moment Space is pressed (a fresh tap)
-let grabRequested = false; // set the moment G is pressed (a fresh tap)
+let grabRequested = false; // set the moment 9 is pressed (a fresh tap)
 
 window.addEventListener("keydown", (e) => {
   // A fresh tap of Space = ask for a jump (ignore the auto-repeat).
@@ -659,8 +659,8 @@ window.addEventListener("keydown", (e) => {
     if (!keys["Space"]) jumpRequested = true;
     e.preventDefault(); // stop Space from scrolling the page
   }
-  // A fresh tap of G = grab or drop with the teeth.
-  if (e.code === "KeyG" && !keys["KeyG"]) grabRequested = true;
+  // A fresh tap of 9 = grab or drop with the teeth.
+  if ((e.code === "Digit9" || e.code === "Numpad9") && !keys[e.code]) grabRequested = true;
   keys[e.code] = true;
 });
 window.addEventListener("keyup", (e) => (keys[e.code] = false));
@@ -734,14 +734,14 @@ function closeMenu() {
   recipePopupEl.classList.remove("show"); // also hide the ingredient panel
 }
 
-// 🐾 9 toggles a slow, careful walk (half speed) — press 9 again for normal
+// 🐾 G toggles a slow, careful walk (half speed) — press G again for normal
 let slowWalk = false;
 window.addEventListener("keydown", (e) => {
-  if ((e.code === "Digit9" || e.code === "Numpad9") && !e.repeat && !cutscenePlaying()) {
+  if (e.code === "KeyG" && !e.repeat && !cutscenePlaying()) {
     const t = e.target;
     if (!(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable))) {
       slowWalk = !slowWalk;
-      owlSay(slowWalk ? "🐾 Walking slowly… (press 9 again for normal speed)" : "🐾 Back to your normal pace!");
+      owlSay(slowWalk ? "🐾 Walking slowly… (press G again for normal speed)" : "🐾 Back to your normal pace!");
     }
   }
 });
@@ -1421,7 +1421,7 @@ function showRecipe(recipe) {
       recipePopupEl.innerHTML = `
         <div class="recipe-title">✨ You crafted<br>${recipe.name}! ✨</div>
         <div style="text-align:center; font-size:15px; opacity:0.9">
-          It's on the ground by the stump.<br>Press <b>G</b> to grab it in your teeth!
+          It's on the ground by the stump.<br>Press <b>9</b> to grab it in your teeth!
         </div>
       `;
       // close the crafting screen shortly so you can go grab your item
@@ -1475,7 +1475,8 @@ function installOutside(built) {
   outsideColliders = built.colliders;
   // clicking the big map (M or /) teleports the mouse to that spot
   minimapCtl = initMinimap(built.objects.map((o) => o.entry), (x, z) => {
-    if (world !== "outside") return;
+    if (cutscenePlaying()) return;
+    if (world !== "outside") goOutside(); // (from anywhere: out to that spot in the forest)
     const d = Math.hypot(x, z);
     const lim = WORLD_RADIUS * 0.92; // stay inside the mountain ring
     if (d > lim) {
@@ -1485,9 +1486,10 @@ function installOutside(built) {
     mouseRig.position.set(x, terrainHeight(x, z), z);
     owlSay("🗺️ Whisked away!");
   }, {
-    // map teleporting unlocks in Phase 9 (the Moonkeepers' roads)
-    // (the game designer always can: open the game once with ?designer=1)
-    canTeleport: () => !!(story && story.phase >= 9) || designerMode,
+    // ⇧ Shift-click the big map to teleport — it always works, but the map
+    // only TELLS you about it from Phase 9 (the Moonkeepers' roads)
+    canTeleport: () => true,
+    showTeleportHint: () => !!(story && story.phase >= 9),
     // 📌 a new marker → a golden trail straight to it
     onMark: (m) => {
       trailTarget = { x: m.x, z: m.z, r: 6, label: "your marker", marker: m.id };
@@ -4507,7 +4509,7 @@ function animate() {
   }
 
   jumpRequested = false; // a Space tap only triggers one jump
-  grabRequested = false; // a G tap only triggers one grab/drop
+  grabRequested = false; // a 9 tap only triggers one grab/drop
   if (biteTimer > 0) biteTimer = Math.max(0, biteTimer - dt);
   if (forageCooldown > 0) forageCooldown -= dt;
 
@@ -4784,7 +4786,7 @@ function updatePlay(dt) {
     sprintLeft = Math.min(SPRINT_MAX, sprintLeft + dt * SPRINT_RECHARGE); // refill
   }
 
-  if (slowWalk) speed *= 0.5; // 🐾 9: a gentle half-speed walk (riding/swimming set their own pace below)
+  if (slowWalk) speed *= 0.5; // 🐾 G: a gentle half-speed walk (riding/swimming set their own pace below)
 
   // (⛵ the Sail of the Lighthouse makes the raft faster · 📘 the Tidebound Journal makes you a faster swimmer)
   if (swimming) speed = raftActive() && world === "city" ? WALK_SPEED * 1.6 * (hasItem("sail") ? 1.3 : 1) * (hasItem("lighthousesail") ? 1.3 : 1) : Math.min(speed, WALK_SPEED * (hasItem("tidejournal") ? 1.05 : 0.7)); // paddling is slower (the raft is FAST)
@@ -4837,12 +4839,13 @@ function updatePlay(dt) {
   }
   strafeVel += ((stand < 0.5 && !skateNow ? strafe : 0) * speed * 0.5 - strafeVel) * Math.min(1, dt * (strafe ? 6 : 10));
   if (Math.abs(strafeVel) > 0.05) {
-    // sidestep (gently): right = up × forward
-    const right = new THREE.Vector3(Math.cos(mouseRig.rotation.y), 0, -Math.sin(mouseRig.rotation.y));
+    // sidestep (gently): D steps to the RIGHT of the screen, A to the left
+    // (the camera looks along forward, so screen-right is (-cos, 0, sin))
+    const right = new THREE.Vector3(-Math.cos(mouseRig.rotation.y), 0, Math.sin(mouseRig.rotation.y));
     mouseRig.position.addScaledVector(right, strafeVel * dt);
   }
 
-  // Grab / drop / store with the teeth (a fresh G tap)
+  // Grab / drop / store with the teeth (a fresh 9 tap)
   if (grabRequested && onGround && stand < 0.5) {
     const h = nearHollow();
     if (h && carriedItem && !h.item) {
@@ -5630,14 +5633,14 @@ function updateNestPrompt() {
   }
 }
 
-// Show "Press G to store / take" when near a hollow with something to do.
+// Show "Press 9 to store / take" when near a hollow with something to do.
 function updateHollowPrompt() {
   const h = inNest ? null : nearHollow();
   if (h && carriedItem && !h.item) {
-    hollowPromptEl.textContent = "Press G to store it in the hollow";
+    hollowPromptEl.textContent = "Press 9 to store it in the hollow";
     hollowPromptEl.classList.add("show");
   } else if (h && !carriedItem && h.item) {
-    hollowPromptEl.textContent = "Press G to take it from the hollow";
+    hollowPromptEl.textContent = "Press 9 to take it from the hollow";
     hollowPromptEl.classList.add("show");
   } else {
     hollowPromptEl.classList.remove("show");

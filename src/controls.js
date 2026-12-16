@@ -23,11 +23,11 @@ const CONTROLS = [
   ["turnR", [], "D / → &nbsp;— turn right", null],
   ["jump", [], "Space — jump (again in mid-air: double jump!)", null],
   ["sprint", [], "Shift — sprint (15s, then rests)", null],
-  ["slow", [], "9 — 🐾 walk slowly (press again for normal speed)", null],
+  ["slow", [], "G — 🐾 walk slowly (press again for normal speed)", null],
   ["use", [], "E — talk, gather, use (craft at the stump)", null],
   ["look", [], "F — look at the sky · by something odd: look closely 🔍", null],
   ["pack", [], "B — look in your backpack", null],
-  ["grab", [], "G — grab / drop with teeth", null],
+  ["grab", [], "9 — grab / drop with teeth", null],
   ["nest", [], "X — get in / out of the nest", null],
   ["help", [], "<b>Z — ❓ the Help Book (EVERYTHING explained)</b>", null],
   // ---- 🔓 earned along the way ----

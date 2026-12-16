@@ -24,7 +24,7 @@ import { glowTexture } from "./phase2.js";
 const STEPS = [
   ["home", "Go home to your den"],
   ["craft", "Make something for your home at the stump (E)"],
-  ["store", "Store something in a wall hollow (carry it in with G)"],
+  ["store", "Store something in a wall hollow (carry it in with 9)"],
   ["camp", "Find the expedition's camp"],
   ["wagon", "Search the creek crossing"],
   ["scarf", "Something is caught on a berry bush…"],
@@ -343,7 +343,7 @@ export function initPhase3(api) {
   // ---------- hooks ----------
   function onCraft() {
     if (st.phase === 3 && p3.started && p3.done.home && !p3.done.craft) {
-      complete("craft", "🛠️ Something of your own, for your own home. Now carry it (G) into a wall hollow to store it.");
+      complete("craft", "🛠️ Something of your own, for your own home. Now carry it (9) into a wall hollow to store it.");
       write("Made something for the den. It already feels more like mine.");
     }
   }

@@ -19,7 +19,8 @@ const CHAPTERS = [
   ]],
   ["✋ Doing things", [
     ["E", "talk, gather, buy, use — whatever the prompt says"],
-    ["G", "grab or drop something with your teeth"],
+    ["9", "grab or drop something with your teeth"],
+    ["G", "walk slowly (press again for normal speed)"],
     ["X", "get in or out of your nest (at home)"],
   ]],
   ["📚 Books & menus", [
