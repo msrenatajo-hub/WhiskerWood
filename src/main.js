@@ -734,6 +734,17 @@ function closeMenu() {
   recipePopupEl.classList.remove("show"); // also hide the ingredient panel
 }
 
+// 🐾 9 toggles a slow, careful walk (half speed) — press 9 again for normal
+let slowWalk = false;
+window.addEventListener("keydown", (e) => {
+  if ((e.code === "Digit9" || e.code === "Numpad9") && !e.repeat && !cutscenePlaying()) {
+    const t = e.target;
+    if (!(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable))) {
+      slowWalk = !slowWalk;
+      owlSay(slowWalk ? "🐾 Walking slowly… (press 9 again for normal speed)" : "🐾 Back to your normal pace!");
+    }
+  }
+});
 window.addEventListener("keydown", (e) => {
   if (e.code === "KeyV" && !e.repeat) owlSay(cycleResolution(renderer)); // picture size
   // 🌙 a Moonkeeper can travel the old roads from ANYWHERE
@@ -4773,6 +4784,8 @@ function updatePlay(dt) {
     sprintLeft = Math.min(SPRINT_MAX, sprintLeft + dt * SPRINT_RECHARGE); // refill
   }
 
+  if (slowWalk) speed *= 0.5; // 🐾 9: a gentle half-speed walk (riding/swimming set their own pace below)
+
   // (⛵ the Sail of the Lighthouse makes the raft faster · 📘 the Tidebound Journal makes you a faster swimmer)
   if (swimming) speed = raftActive() && world === "city" ? WALK_SPEED * 1.6 * (hasItem("sail") ? 1.3 : 1) * (hasItem("lighthousesail") ? 1.3 : 1) : Math.min(speed, WALK_SPEED * (hasItem("tidejournal") ? 1.05 : 0.7)); // paddling is slower (the raft is FAST)
   if (rideMode) speed = rideMode.speed;
@@ -5249,11 +5262,23 @@ function faceBark(dx, dz, dt) {
   diff = Math.atan2(Math.sin(diff), Math.cos(diff)); // (the short way round)
   mouseRig.rotation.y += diff * Math.min(1, dt * 12);
 }
-/** Climb a little: 🧗 Climbing Spikes = faster, and no height limit. */
+/** how tall a forest thing is (trees, rocks…): known when it was scattered,
+ *  or measured once from its model — Infinity if we can't tell yet */
+const _topBox = new THREE.Box3();
+function colliderTop(c) {
+  if (c.top !== undefined) return c.top;
+  if (c.root) {
+    _topBox.setFromObject(c.root);
+    if (!_topBox.isEmpty() && _topBox.max.y > _topBox.min.y + 0.5) return (c.top = _topBox.max.y); // (its model has loaded)
+  }
+  return Infinity;
+}
+/** Climb a little: 🧗 Climbing Spikes = faster. A tree with a known top can be
+ *  climbed all the way up by anyone; the slip limit is for cliffs and giants. */
 function climbUp(dt, groundY = null, topY = Infinity) {
   const ground = groundY ?? (world === "everbough" ? cityHeight(mouseRig.position.x, mouseRig.position.z) : terrainHeight(mouseRig.position.x, mouseRig.position.z));
   if (mouseRig.position.y >= topY - 0.35) return; // (the top of the trunk — cling here among the leaves)
-  if (!ability("spikes") && mouseRig.position.y - ground > CLAW_LIMIT) {
+  if (!ability("spikes") && topY === Infinity && mouseRig.position.y - ground > CLAW_LIMIT) {
     if (clock.elapsedTime - slipWarned > 6) {
       slipWarned = clock.elapsedTime;
       owlSay("🐾 Your claws slip — the bark's too smooth up here. Climbing Spikes would help!");
@@ -5409,10 +5434,10 @@ function bumpColliders(dt = 0) {
     const d = Math.hypot(dx, dz);
     const minD = c.r + MOUSE_BODY_RADIUS;
     if (d < minD && d > 0.0001) {
-      // 🐾 pressing INTO the trunk? claws grip bark — climb straight up
+      // 🐾 pressing INTO the trunk? claws grip bark — climb straight up, all the way to its top
       if (gripping && dt > 0 && (-dx * fwdX - dz * fwdZ) / d > (stillClimbing() ? -0.6 : 0.35)) {
         faceBark(dx, dz, dt); // square-on to the bark, so she climbs straight up
-        climbUp(dt);
+        climbUp(dt, null, colliderTop(c));
         jumpVel = 0; // no gravity while clinging
         climbingNow = true; // tells the ground-settle to let go
       }
@@ -6258,6 +6283,10 @@ function gearSparkle(at) {
   };
   requestAnimationFrame(step);
 }
+window.__wwSlow = () => slowWalk; // (tests)
+window.__wwFallsW = (lx, z) => fallsToWorld(lx, z); // (tests)
+window.__wwPlaying = () => cutscenePlaying(); // (tests)
+window.__wwForestTrees = (x, z, n = 5) => outsideColliders.filter((c) => !c.type && c.r > 0.25 && c.r < 2.2).map((c) => ({ x: c.x, z: c.z, r: c.r, top: colliderTop(c), ground: terrainHeight(c.x, c.z), d: Math.hypot(c.x - x, c.z - z) })).filter((c) => c.top !== Infinity && c.top - c.ground > 6).sort((a, b) => a.d - b.d).slice(0, n); // (tests)
 window.__wwGear = { craft: (n) => spawnCraftedItem(n), at: () => droppedItems.filter((it) => it.userData.gearName).map((it) => [it.position.x, it.position.z]), has: (k) => !!(story && story.has(k)), near: () => { const g = nearGear(); return g ? g.userData.gearName : null; }, take: () => absorbGear(), floor: () => droppedItems.filter((it) => it.userData.gearName).map((it) => it.userData.gearName) }; // (tests)
 
 // Bite the nearest item on the ground and carry it.

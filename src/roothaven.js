@@ -24,6 +24,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildThistle } from "./outside.js";
+import { burrowHome, mergeStatic } from "./buildings.js";
 
 const R = 125; // the cavern's radius
 // the river's centerline, west → east
@@ -222,15 +223,15 @@ export function buildRoothaven() {
   }
 
   // ---------- buildings ----------
+  // 🍄 every home is a burrow home (buildings.js): stone walls, an earth-and-
+  // moss dome, a round door — baked into one mesh per material at the end
+  const cottages = new THREE.Group();
+  const HOME_COL = { clay: 0x9a8268, stone: 0x8a8478, moss: 0x4e7a3a, slate: 0x4a5a48 };
   const house = (x, z, r, h, wallKey, roofKey, ry = 0) => {
-    const y = H(x, z);
-    put(wallKey, new THREE.CylinderGeometry(r, r * 1.05, h, 10), x, y + h / 2, z);
-    put(roofKey, new THREE.SphereGeometry(r * 1.15, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.65, 1), x, y + h, z);
-    // a round door and a warm window, facing ry
-    const fx = Math.sin(ry);
-    const fz = Math.cos(ry);
-    put("door", new THREE.CircleGeometry(r * 0.38, 12), x + fx * (r + 0.02), y + r * 0.38, z + fz * (r + 0.02), ry);
-    put("glow", new THREE.CircleGeometry(r * 0.2, 8), x + Math.sin(ry + 0.9) * (r + 0.02), y + h * 0.62, z + Math.cos(ry + 0.9) * (r + 0.02), ry + 0.9);
+    const c = burrowHome({ r, h: Math.min(h, r * 1.1), stone: HOME_COL[wallKey], roof: HOME_COL[roofKey], door: 0 });
+    c.position.set(x, H(x, z), z);
+    c.rotation.y = ry;
+    cottages.add(c);
     colliders.push({ x, z, r: r + 0.4 });
   };
   const facing = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
@@ -299,6 +300,7 @@ export function buildRoothaven() {
     crystalSpots.push({ x, z });
   }
   for (const [x, z] of [[72, -58], [56, -62], [72, -38]]) house(x, z, 3.6, 5, "stone", "slate", facing(x, z, CRYSTAL.x, CRYSTAL.z));
+  group.add(mergeStatic(cottages));
   // the Foundry (east): a workshop with a chimney, and a water wheel in the river
   const FOUNDRY = { x: 80, z: -12 };
   let wheel = null;
@@ -647,6 +649,8 @@ export function buildRoothaven() {
     constrain,
     update,
     gates,
+    riverZ: (x) => riverAt(x).z, // (the river's middle at x — Phase 6 puts things on its banks)
+    riverHalf: RIVER_HALF,
     people,
     expedition,
     spots: {

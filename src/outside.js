@@ -490,8 +490,12 @@ function fillBiomes(group, colliders, landmarks) {
         if (!placements.has(url)) placements.set(url, []);
         placements
           .get(url)
-          .push({ x, z, s, rot: hash2(gx - 3, gz + 3) * Math.PI * 2, fr: spec.collide * s * 0.9 });
-        if (spec.collide) colliders.push({ x, z, r: spec.collide * s });
+          .push({ x, z, s, rot: hash2(gx - 3, gz + 3) * Math.PI * 2, fr: spec.collide * s * 0.9, col: null });
+        if (spec.collide) {
+          const col = { x, z, r: spec.collide * s }; // (its .top is filled in once the model loads — for climbing)
+          colliders.push(col);
+          placements.get(url)[placements.get(url).length - 1].col = col;
+        }
       }
     }
   }
@@ -499,6 +503,9 @@ function fillBiomes(group, colliders, landmarks) {
   for (const [url, list] of placements) {
     getBaseModel(url).then((base) => {
       base.updateMatrixWorld(true);
+      // 🧗 how tall is it? → every tree/rock knows its top, so you can climb ALL the way up
+      const tallY = new THREE.Box3().setFromObject(base).max.y;
+      for (const p of list) if (p.col) p.col.top = groundY(p.x, p.z, p.fr) + tallY * p.s;
       const parts = [];
       base.traverse((o) => {
         if (o.isMesh) parts.push(o);
@@ -1658,102 +1665,8 @@ function createWaterfall(group, colliders) {
     MOON_STEPS.push({ w, z0: z - 0.8, z1: z + 0.8, top: y + 0.25 });
   }
 
-  // — the wooden sign at the entrance —
+  // (no sign inside the Hollow — it speaks for itself)
   {
-    // (🪧 big, crisp, unlit and readable from both sides — see signs.js)
-    const board = signBoard("MOONSTONE HOLLOW\nmoonlight reveals\nwhat time forgets ☾", { w: 3.8, h: 2.3, style: "wood" });
-    const sgy = lyAt(-5.5, 83);
-    board.position.set(-5.5, sgy + 2.2, 83);
-    board.rotation.y = 0.5; // angled to greet you as you step through
-    for (const px of [-1.2, 1.2]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 2.4, 6), lanternWoodMat);
-      post.position.set(-5.5 + px * Math.cos(0.5), sgy + 1.1, 83 + px * Math.sin(0.5));
-      g.add(post);
-    }
-    g.add(board);
-    addCol(-5.5, 83, 0.9);
-  }
-
-  // — 📖 PIP'S JOURNAL: a little open book waiting on a reading rock
-  //   beside the glowing pool (walk up and press E to read Entry One) —
-  {
-    const deskRock = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 0), caveRockMat);
-    deskRock.scale.y = 0.5;
-    const jy = lyAt(4.2, 96);
-    deskRock.position.set(4.2, jy + 0.3, 96);
-    g.add(deskRock);
-    addCol(4.2, 96, 1.0);
-    const pageMat = new THREE.MeshStandardMaterial({
-      color: 0xf2e6c8,
-      emissive: 0x8a7a50,
-      emissiveIntensity: 0.25,
-      roughness: 0.9,
-    });
-    for (const sx of [-1, 1]) {
-      const page = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.85), pageMat);
-      page.rotation.x = -Math.PI / 2 + 0.12;
-      page.rotation.y = sx * 0.28;
-      page.position.set(4.2 + sx * 0.3, jy + 0.86, 96);
-      g.add(page);
-    }
-    const spine = new THREE.Mesh(
-      new THREE.BoxGeometry(0.1, 0.06, 0.9),
-      new THREE.MeshStandardMaterial({ color: 0x5d3a24, roughness: 1 })
-    );
-    spine.position.set(4.2, jy + 0.84, 96);
-    g.add(spine);
-  }
-
-  // — fireflies: warm green-gold motes drifting in the still air —
-  {
-    const N = 110;
-    const sp = new Float32Array(N * 3);
-    const ss = new Float32Array(N);
-    for (let i = 0; i < N; i++) {
-      sp[i * 3] = (Math.random() - 0.5) * 24;
-      sp[i * 3 + 1] = y1 + 1 + Math.random() * 10;
-      sp[i * 3 + 2] = 81 + Math.random() * 40;
-      ss[i] = Math.random();
-    }
-    const sgeo = new THREE.BufferGeometry();
-    sgeo.setAttribute("position", new THREE.BufferAttribute(sp, 3));
-    sgeo.setAttribute("aSeed", new THREE.BufferAttribute(ss, 1));
-    const smat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      uniforms: { uTime: WIND.uTime },
-      vertexShader: /* glsl */ `
-        attribute float aSeed;
-        uniform float uTime;
-        varying float vTw;
-        varying float vKind;
-        void main() {
-          vec3 p = position;
-          p.x += sin(uTime * 0.3 + aSeed * 30.0) * 1.4;
-          p.y += sin(uTime * 0.22 + aSeed * 17.0) * 1.1;
-          p.z += cos(uTime * 0.26 + aSeed * 23.0) * 1.4;
-          vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = clamp(130.0 / max(-mv.z, 1.0), 1.5, 5.5);
-          vTw = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * 1.3 + aSeed * 50.0), 2.4);
-          vKind = step(0.5, fract(aSeed * 3.7)); // green fireflies + blue spores
-          gl_Position = projectionMatrix * mv;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        varying float vTw;
-        varying float vKind;
-        void main() {
-          vec2 c = gl_PointCoord * 2.0 - 1.0;
-          float d = dot(c, c);
-          if (d > 1.0) discard;
-          vec3 col = mix(vec3(0.62, 1.0, 0.45), vec3(0.7, 0.86, 1.0), vKind);
-          gl_FragColor = vec4(col, smoothstep(1.0, 0.0, d) * vTw * 0.6);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }
-      `,
-    });
     const motes = new THREE.Points(sgeo, smat);
     motes.frustumCulled = false;
     g.add(motes);
@@ -1786,14 +1699,50 @@ function createWaterfall(group, colliders) {
     wall.castShadow = true;
     g.add(wall);
     for (let lx = -16; lx <= 16; lx += 2.5) addCol(lx, wallZ + 1.5, 2.2);
-    // the inner arch: a dark passage mouth on the Hollow side of the wall
+    // the inner doorway: a real stone archway set INTO the wall, with a
+    // dark tunnel running back into the rock (it stands proud of the wall's
+    // lumps, and its jambs fill the gap, so nothing floats or sinks)
     const archIn = new THREE.Group();
-    const inY = lyAt(0, wallZ + 3.4);
-    archIn.position.set(0, inY, wallZ + 3.06);
-    const holeIn = new THREE.Mesh(new THREE.CircleGeometry(2.3, 18, 0, Math.PI), darkMat);
-    archIn.add(holeIn);
-    const rimIn = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.32, 6, 18, Math.PI), rockMat);
+    const frontZ = wallZ + 3.9; // (just in front of the lumpy face)
+    const inY = Math.min(lyAt(-2.5, frontZ), lyAt(0, frontZ), lyAt(2.5, frontZ)) - 0.05;
+    archIn.position.set(0, inY, frontZ);
+    const AR = 2.3; // the opening's radius
+    const RISE = 1.1; // straight sides below the round top
+    const depth = 3.5; // how far the tunnel runs back into the wall (it ends inside the rock)
+    const tunnelMat = new THREE.MeshBasicMaterial({ color: 0x030405, side: THREE.BackSide });
+    // the tunnel: a half-pipe roof on straight walls, dark inside
+    const roofT = new THREE.Mesh(new THREE.CylinderGeometry(AR, AR, depth, 18, 1, true, -Math.PI / 2, Math.PI), tunnelMat);
+    roofT.rotation.x = Math.PI / 2;
+    roofT.position.set(0, RISE, -depth / 2);
+    archIn.add(roofT);
+    for (const sx of [-1, 1]) {
+      const side = new THREE.Mesh(new THREE.PlaneGeometry(depth, RISE + 0.1), darkMat);
+      side.rotation.y = Math.PI / 2;
+      side.position.set(sx * AR, RISE / 2, -depth / 2);
+      archIn.add(side);
+    }
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(AR * 2, AR + RISE + 0.2), darkMat);
+    back.position.set(0, (AR + RISE) / 2, -depth + 0.05);
+    archIn.add(back);
+    const floorT = new THREE.Mesh(new THREE.PlaneGeometry(AR * 2, depth), new THREE.MeshStandardMaterial({ color: 0x2a2620, roughness: 1 }));
+    floorT.rotation.x = -Math.PI / 2;
+    floorT.position.set(0, 0.04, -depth / 2);
+    archIn.add(floorT);
+    // the stone frame: a thick arch over two jambs, reaching back to the wall
+    const rimIn = new THREE.Mesh(new THREE.TorusGeometry(AR + 0.3, 0.42, 6, 18, Math.PI), rockMat);
+    rimIn.position.y = RISE;
+    rimIn.scale.z = 2.2; // (deep, so it meets the wall behind it)
+    rimIn.position.z = -0.5;
     archIn.add(rimIn);
+    for (const sx of [-1, 1]) {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.85, RISE + 0.2, 1.9), rockMat);
+      jamb.position.set(sx * (AR + 0.3), (RISE + 0.2) / 2 - 0.1, -0.5);
+      archIn.add(jamb);
+    }
+    // a flat stone threshold
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(AR * 2 + 1.4, 0.25, 1.2), rockMat);
+    sill.position.set(0, 0.05, 0.35);
+    archIn.add(sill);
     g.add(archIn);
     // the outer arch: hidden behind the LOWER waterfall's curtain, at pool level
     const outZ = FALLS_FOOT.z + 0.4;
@@ -3810,7 +3759,7 @@ export function buildOutside(layout) {
     group.add(root);
     objects.push({ root, entry });
     const r = root.userData.collide || 0;
-    if (r > 0) colliders.push({ x: root.position.x, z: root.position.z, r });
+    if (r > 0) colliders.push({ x: root.position.x, z: root.position.z, r, root }); // (root: main.js measures its top for climbing)
     // The hollow log's WALLS are solid but its tunnel stays open: a tube
     // collider lets the mouse crawl through the middle, never the bark.
     if (entry.kind === "log") {
@@ -4151,11 +4100,13 @@ function scatterMerged(group, colliders, geo, list, collideK, matOpts = {}) {
     ...matOpts,
   });
   const inst = new THREE.InstancedMesh(geo, mat, list.length);
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const geoTop = geo.boundingBox.max.y;
   list.forEach((p, i) => {
     _gq.setFromAxisAngle(_gup, p.rot);
     _gm4.compose(_gpos.set(p.x, p.y, p.z), _gq, _gscl.set(p.s, p.s, p.s));
     inst.setMatrixAt(i, _gm4);
-    if (collideK) colliders.push({ x: p.x, z: p.z, r: collideK * p.s });
+    if (collideK) colliders.push({ x: p.x, z: p.z, r: collideK * p.s, top: p.y + geoTop * p.s }); // (top: for climbing)
   });
   inst.castShadow = true;
   inst.receiveShadow = true;

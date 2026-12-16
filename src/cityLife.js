@@ -27,6 +27,7 @@ import { inflate, bought, cost, sellMult, setEconomySource, priceMult } from "./
 export { setEconomySource };
 import { genBatch, genItem, isGen, splitTint, tintKey, nthTint, tintName, tintMeshes, TINTS } from "./restock.js";
 import { signBoard, signTexture, setSignText } from "./signs.js";
+import { burrowHome } from "./buildings.js";
 // 🪧 the red FOR SALE board (crisp + readable, see signs.js)
 const FOR_SALE_STYLE = { bg: "#4a1010", frame: "#ff9a80", ink: "#fff4d8" };
 
@@ -3756,16 +3757,21 @@ export function makeHouseForSale(group, H, at, homeId, api) {
   const g = new THREE.Group();
   g.position.set(at.x, y, at.z);
   g.rotation.y = face;
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.8, 4.2, 12), M(0xe8d0a8));
-  body.position.y = 2.1;
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.8, 3.2, 12), M(0x8a3a3a));
-  roof.position.y = 5.8;
-  const door = new THREE.Mesh(new THREE.CircleGeometry(1.1, 14), new THREE.MeshBasicMaterial({ color: 0x000000 }));
-  door.position.set(0, 1.1, 3.9); // (just outside the round wall)
-  const win = new THREE.Mesh(new THREE.CircleGeometry(0.5, 10), new THREE.MeshBasicMaterial({ color: 0xffd8a0 }));
-  win.position.set(1.8, 2.6, 3.2);
-  win.rotation.y = 0.5;
-  g.add(body, roof, door, win);
+  if (homeId === "roothaven") {
+    // 🍄 down in Roothaven it's a burrow home, like its neighbours (buildings.js)
+    g.add(burrowHome({ r: 3.7, h: 3.8, stone: 0x8a8478, roof: 0x4e7a3a, door: 0 }));
+  } else {
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.8, 4.2, 12), M(0xe8d0a8));
+    body.position.y = 2.1;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.8, 3.2, 12), M(0x8a3a3a));
+    roof.position.y = 5.8;
+    const door = new THREE.Mesh(new THREE.CircleGeometry(1.1, 14), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+    door.position.set(0, 1.1, 3.9); // (just outside the round wall)
+    const win = new THREE.Mesh(new THREE.CircleGeometry(0.5, 10), new THREE.MeshBasicMaterial({ color: 0xffd8a0 }));
+    win.position.set(1.8, 2.6, 3.2);
+    win.rotation.y = 0.5;
+    g.add(body, roof, door, win);
+  }
   // the sign: FOR SALE, then your name (🪧 big, crisp, both sides — see signs.js)
   const sign = signBoard(" ", { w: 2.8, h: 0.95 });
   const drawSign = () => setSignText(sign, homeOwned(homeId) ? "Thistle's House\nwelcome home!" : `FOR SALE\n🪙 ${homePrice()} coins`, homeOwned(homeId) ? "leaf" : FOR_SALE_STYLE);

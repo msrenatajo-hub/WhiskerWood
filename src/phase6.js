@@ -8,6 +8,12 @@
 //    🫂 Find the expedition                            (the reunion!)
 //    🪨 Meet the Root Speaker in Root Hall             (+ Reputation)
 //    ⚙️ Open the three sluice gates on the river       (water systems)
+//         · dig the silt away from each gate first (3 clumps a gate)
+//         · the middle gate's wheel is MISSING — the river carried it
+//           downstream; find it and fit it back on
+//         · ORDER matters: open a gate while one further down is still
+//           shut, and the water spills over that lower gate's bank — too
+//           deep to reach its wheel. Open them from the Foundry end up.
 //    🔥 Tell the Foundry Master — watch the wheel turn (+ Reputation)
 //    📜 Visit the Archive Hall… "Everbough is real."   (+ Reputation)
 //
@@ -50,6 +56,200 @@ export function initPhase6(api) {
   for (const p of RH.expedition) p.mesh.visible = !!p6.done.reunion;
   // the sluice gates you've already opened stay open
   for (const g of RH.gates) if (p6.gates[g.i]) g.board.position.y = 2.6;
+  p6.silt ||= {}; // "gate-clump" → how many digs it's had (2 = gone)
+  // (an older save that already opened the middle gate has its wheel on)
+  if (p6.gates[1] || p6.done.gates) p6.handleOn = true;
+
+  // ---------- ⚙️ the sluice-gate puzzle: silt, the lost wheel, the flood ----------
+  const M = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true, ...e });
+  const glint = (color, size) => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+    sp.scale.setScalar(size);
+    return sp;
+  };
+  const gateDone = () => !!p6.done.gates;
+  const isOpen = (g) => !!p6.gates[g.i];
+  /** a closed gate is FLOODED while any gate upstream of it (smaller x) is open */
+  const flooded = (g) => !isOpen(g) && RH.gates.some((u) => u.g.position.x < g.g.position.x && isOpen(u));
+  const siltKey = (g, k) => `${g.i}-${k}`;
+  const siltLeft = (g) => [0, 1, 2].filter((k) => (p6.silt[siltKey(g, k)] || 0) < 2).length;
+  const gateBits = RH.gates.map((g) => {
+    const gx = g.g.position.x;
+    const rz = g.g.position.z;
+    const edge = rz + RH.riverHalf - 0.2; // (the river's edge, on the wheel's bank)
+    // three silt clumps heaped against the gate, at the water's edge
+    const silt = [-1.7, 0, 1.7].map((ox, k) => {
+      const x = gx + ox;
+      const z = edge - (k === 1 ? 0.5 : 0);
+      const m = new THREE.Group();
+      const lump = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 0), M(0x6a5a44));
+      lump.scale.set(1.2, 0.6, 1);
+      lump.rotation.y = k * 1.3;
+      const lump2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), M(0x5a4a38));
+      lump2.position.set(0.5, 0.15, 0.2);
+      const sp = glint(0xc8a870, 1.6); // (a soft glow, so you can find it in the dark)
+      sp.position.y = 0.5;
+      m.add(lump, lump2, sp);
+      m.position.set(x, RH.height(x, z) + 0.15, z);
+      RH.group.add(m);
+      return { m, x, z, k };
+    });
+    // the flood: water spilling over the bank round the wheel
+    const flood = new THREE.Mesh(
+      new THREE.CircleGeometry(4.2, 24),
+      new THREE.MeshStandardMaterial({ color: 0x2a6a9a, emissive: 0x2a7ab8, emissiveIntensity: 0.7, transparent: true, opacity: 0.72, roughness: 0.15 })
+    );
+    flood.rotation.x = -Math.PI / 2;
+    flood.position.set(g.at.x, RH.height(g.at.x, g.at.z) + 0.3, g.at.z - 0.8);
+    flood.visible = false;
+    RH.group.add(flood);
+    return { g, silt, flood };
+  });
+  // the middle gate's wheel, washed downstream onto the FAR bank
+  const lostWheel = (() => {
+    const x = 44;
+    const z = RH.riverZ(x) - RH.riverHalf - 2.4;
+    const m = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.12, 5, 12), M(0x4a4440));
+    ring.rotation.x = -Math.PI / 2 + 0.25; // (lying in the mud, tipped up a little)
+    ring.position.y = 0.2;
+    const sp = glint(0xffd27a, 2.2);
+    sp.position.y = 0.6;
+    m.add(ring, sp);
+    m.position.set(x, RH.height(x, z), z);
+    RH.group.add(m);
+    return { m, x, z };
+  })();
+  function showGateBits() {
+    const live = st.phase >= 6 && p6.done.speaker && !gateDone();
+    for (const b of gateBits) {
+      for (const c of b.silt) {
+        const n = p6.silt[siltKey(b.g, c.k)] || 0;
+        c.m.visible = !gateDone() && !isOpen(b.g) && n < 2 && (live || !p6.done.speaker);
+        c.m.scale.setScalar(n === 1 ? 0.6 : 1);
+      }
+      b.flood.visible = live && flooded(b.g);
+    }
+    lostWheel.m.visible = live && !p6.handle && !p6.handleOn;
+    const mid = RH.gates[1];
+    if (mid) mid.valve.visible = !!p6.handleOn;
+  }
+  showGateBits();
+  function liftGate(g, up) {
+    let k = 0;
+    const from = g.board.position.y;
+    const to = up ? 2.6 : -0.2;
+    const lift = setInterval(() => {
+      k = Math.min(1, k + 0.05);
+      g.board.position.y = from + (to - from) * k;
+      g.valve.rotation.x += up ? 0.4 : -0.4;
+      if (k >= 1) clearInterval(lift);
+    }, 30);
+  }
+  function gateInteract(m) {
+    // the lost wheel, on the far bank downstream
+    if (!p6.handle && !p6.handleOn && Math.hypot(m.x - lostWheel.x, m.z - lostWheel.z) < 2.4) {
+      return {
+        label: "pick up the iron gate-wheel",
+        act: () => {
+          p6.handle = true;
+          ctx.bite();
+          chime();
+          save();
+          showGateBits();
+          redraw();
+          ctx.say("⚙️ A sluice-gate wheel, snapped off its spindle and washed all the way down here! Take it back to the middle gate.", true);
+        },
+      };
+    }
+    for (const b of gateBits) {
+      const g = b.g;
+      // silt first: it's nearer the water than the wheel is
+      if (!isOpen(g)) {
+        for (const c of b.silt) {
+          const n = p6.silt[siltKey(g, c.k)] || 0;
+          if (n >= 2 || Math.hypot(m.x - c.x, m.z - c.z) > 1.9) continue;
+          if (flooded(g)) return { label: "the water's too deep here 🌊", act: () => ctx.say("🌊 The water from the gate upstream is pouring over this bank — you can't dig under all that! Close the gate upstream first (E at its wheel).", true) };
+          return {
+            label: n ? "dig out the rest of the silt" : "dig away the silt",
+            act: () => {
+              p6.silt[siltKey(g, c.k)] = n + 1;
+              ctx.bite();
+              save();
+              showGateBits();
+              redraw();
+              const left = siltLeft(g);
+              if (n + 1 < 2) ctx.say("🪨 Scrape, scrape… it's packed hard. Once more!");
+              else if (left) ctx.say(`🪨 One clump gone! (${left} more against this gate)`);
+              else {
+                chime();
+                ctx.say("✨ The gate's clear of silt — now the wheel can turn!");
+              }
+            },
+          };
+        }
+      }
+      if (Math.hypot(m.x - g.at.x, m.z - g.at.z) >= 2.8) continue;
+      if (flooded(g)) {
+        return { label: "the bank is flooded 🌊", act: () => ctx.say("🌊 Water from a gate further UPSTREAM is spilling over this bank — it's far too deep to reach the wheel! Close that gate again (E at its wheel)… and open the gates nearest the Foundry first.", true) };
+      }
+      if (isOpen(g)) {
+        return {
+          label: "lower the sluice gate again",
+          act: () => {
+            delete p6.gates[g.i];
+            ctx.bite();
+            liftGate(g, false);
+            save();
+            showGateBits();
+            redraw();
+            ctx.say("⚙️ The gate grinds back down. The water settles.");
+          },
+        };
+      }
+      if (g.i === 1 && !p6.handleOn) {
+        if (p6.handle) {
+          return {
+            label: "fit the gate-wheel back on",
+            act: () => {
+              p6.handleOn = true;
+              ctx.bite();
+              chime();
+              save();
+              showGateBits();
+              redraw();
+              ctx.say("⚙️ Clunk! The wheel's back on its spindle.");
+            },
+          };
+        }
+        return { label: "look at the broken spindle", act: () => ctx.say("⚙️ The wheel's GONE — snapped clean off! The river must have carried it downstream…", true) };
+      }
+      const left = siltLeft(g);
+      if (left) return { label: "turn the sluice-gate wheel", act: () => ctx.say(`🪨 It won't budge — silt is packed against the gate. Dig it away first! (${left} clump${left > 1 ? "s" : ""} left, at the water's edge)`, true) };
+      return {
+        label: "turn the sluice-gate wheel",
+        act: () => {
+          p6.gates[g.i] = true;
+          ctx.bite();
+          chime();
+          liftGate(g, true);
+          showGateBits();
+          const n = Object.keys(p6.gates).length;
+          if (n >= 3) {
+            complete("gates", "⚙️ All three sluices open! Go tell the Foundry Master.");
+            showGateBits();
+            return;
+          }
+          save();
+          redraw();
+          const drowned = RH.gates.filter((d) => flooded(d));
+          if (drowned.length) ctx.say("🌊 The gate grinds up — and the river ROARS through… and right over the bank at the next gate down! Uh-oh.", true);
+          else ctx.say(`⚙️ The gate grinds up and the river rushes through. (${n}/3)`);
+        },
+      };
+    }
+    return null;
+  }
 
   // ---------- talking (Roothaven's floor, not the forest's) ----------
   function talk(p, lines, after) {
@@ -185,36 +385,10 @@ export function initPhase6(api) {
     if (st.phase < 6 || ctx.world() !== "roothaven") return null;
     const m = me();
     const near = (p, r = 2.6) => p && p.mesh.visible && Math.hypot(m.x - p.x, m.z - p.z) < r;
-    // the sluice gates
+    // the sluice gates (silt, the lost wheel, the flood — see gateInteract)
     if (p6.done.speaker && !p6.done.gates) {
-      for (const g of RH.gates) {
-        if (p6.gates[g.i]) continue;
-        if (Math.hypot(m.x - g.at.x, m.z - g.at.z) < 2.8) {
-          return {
-            label: "turn the sluice-gate wheel",
-            act: () => {
-              p6.gates[g.i] = true;
-              ctx.bite();
-              chime();
-              // the board lifts out of the water
-              let k = 0;
-              const lift = setInterval(() => {
-                k = Math.min(1, k + 0.05);
-                g.board.position.y = -0.2 + k * 2.8;
-                g.valve.rotation.x += 0.4;
-                if (k >= 1) clearInterval(lift);
-              }, 30);
-              const n = Object.keys(p6.gates).length;
-              if (n >= 3) complete("gates", "⚙️ All three sluices open! Go tell the Foundry Master.");
-              else {
-                save();
-                redraw();
-                ctx.say(`⚙️ The gate grinds up and the river rushes through. (${n}/3)`);
-              }
-            },
-          };
-        }
-      }
+      const gi = gateInteract(m);
+      if (gi) return gi;
     }
     const speaker = person("speaker");
     if (near(speaker)) {
@@ -229,6 +403,7 @@ export function initPhase6(api) {
               ["you", "—light within. It was carved on the stone door in the tunnels!"],
               ["", "Then you already know us a little. Trust here is earned, not given. Our Foundry wheel has stopped — the river's sluice gates are choked with silt."],
               ["", "Open the three gates upstream, and tell Foundry Master Cobble. Do that, and Roothaven will remember you."],
+              ["", "But mind the river, child. Water always wins."],
             ], () => {
               complete("speaker", "🪨 Find the three sluice gates on the river — the beacon will guide you.");
               addRep(1);
@@ -241,7 +416,7 @@ export function initPhase6(api) {
     const cobble = person("foundry");
     if (near(cobble)) {
       if (p6.done.gates && !p6.done.foundry) return { label: `talk to ${cobble.name}`, act: () => wheelTurns(cobble) };
-      return { label: `talk to ${cobble.name}`, act: () => talk(cobble, [["", p6.done.foundry ? "Listen to her sing! That wheel runs half the city." : "Wheel's stopped. Sluices upstream are silted shut. Can't leave the forge to fix 'em myself."]]) };
+      return { label: `talk to ${cobble.name}`, act: () => talk(cobble, [["", p6.done.foundry ? "Listen to her sing! That wheel runs half the city." : "Wheel's stopped. Sluices upstream are silted shut — dig 'em clear. And open 'em from MY end first, the gate nearest the Foundry, or the water'll come over the banks at the next one down."]]) };
     }
     const sable = person("archivist");
     if (near(sable)) {
@@ -295,8 +470,17 @@ export function initPhase6(api) {
     if (!p6.done.reunion) return RH.spots.hearth;
     if (!p6.done.speaker) return RH.spots.hall;
     if (!p6.done.gates) {
-      const g = RH.gates.find((x) => !p6.gates[x.i]);
-      return g ? g.at : null;
+      // the wheel to fetch, once you know it's missing… else the nearest closed gate
+      if (p6.handle && !p6.handleOn) return RH.gates[1].at;
+      const m = me();
+      let best = null;
+      let bd = Infinity;
+      for (const g of RH.gates) {
+        if (p6.gates[g.i]) continue;
+        const d = Math.hypot(m.x - g.at.x, m.z - g.at.z);
+        if (d < bd) { bd = d; best = g.at; }
+      }
+      return best;
     }
     if (!p6.done.foundry) return RH.spots.foundry;
     if (!p6.done.archive) return RH.spots.archive;
@@ -312,7 +496,8 @@ export function initPhase6(api) {
     const i = ORDER.indexOf(devAt);
     ORDER.slice(0, Math.max(0, i)).forEach((k) => (p6.done[k] = true));
     if (p6.done.reunion) for (const p of RH.expedition) p.mesh.visible = true;
-    if (p6.done.gates) for (const g of RH.gates) (p6.gates[g.i] = true), (g.board.position.y = 2.6);
+    if (p6.done.gates) for (const g of RH.gates) (p6.gates[g.i] = true), (g.board.position.y = 2.6), (p6.handleOn = true);
+    showGateBits();
     const spot = { arrive: RH.spots.arrive, reunion: RH.spots.hearth, speaker: RH.spots.hall, gates: RH.gates[0].at, foundry: RH.spots.foundry, archive: RH.spots.archive }[devAt];
     if (spot) {
       const x = spot.x + (devAt === "reunion" ? 14 : 3);
@@ -328,6 +513,7 @@ export function initPhase6(api) {
   function update(dt, t) {
     if (ctx.world() !== "roothaven") return;
     if (!devDone) devJump();
+    showGateBits(); // (silt, the flood and the lost wheel follow the story)
     const g = st.phase === 6 ? goal() : null;
     beacon.visible = !!g;
     if (g) {
@@ -358,12 +544,13 @@ export function initPhase6(api) {
       row("arrive", "Follow the lights down into Roothaven"),
       row("reunion", "Find the expedition"),
       row("speaker", "Meet the Root Speaker in Root Hall"),
-      row("gates", `Open the three sluice gates (${n}/3)`),
+      row("gates", `Open the three sluice gates (${n}/3)${p6.done.speaker && !p6.done.gates ? `<div class="sub ${gateBits.every((b) => isOpen(b.g) || !siltLeft(b.g)) ? "done" : ""}">🪨 Dig the silt away from each gate</div><div class="sub ${p6.handleOn ? "done" : ""}">⚙️ ${p6.handleOn ? "The middle gate's wheel is back on" : p6.handle ? "Fit the wheel back on the middle gate" : "The middle gate has no wheel…"}</div>` : ""}`),
       row("foundry", "Tell the Foundry Master"),
       row("archive", "Visit the Archive Hall"),
     ].join("")}</ul><div class="kit">Roothaven Reputation: ${"★".repeat(rep)}${"☆".repeat(5 - rep)}${p6.wrench ? " · 🔧 Wrench" : ""}</div>`;
   }
 
+  window.__wwP6 = { gates: () => gatesDebug() }; // (tests)
   return {
     update,
     interactable,
@@ -377,4 +564,7 @@ export function initPhase6(api) {
     wheelOn: () => !!p6.wheelOn || !!p6.done.foundry,
     get started() { return p6.started; },
   };
+  function gatesDebug() {
+    return { gates: { ...p6.gates }, silt: { ...p6.silt }, handle: !!p6.handle, handleOn: !!p6.handleOn, flooded: RH.gates.filter((g) => flooded(g)).map((g) => g.i), lostWheel: { x: lostWheel.x, z: lostWheel.z }, silts: gateBits.map((b) => b.silt.map((c) => [c.x, c.z])), at: RH.gates.map((g) => g.at) };
+  }
 }
