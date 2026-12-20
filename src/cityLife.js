@@ -3124,9 +3124,9 @@ export function applyLook(model) {
     const orig = m.userData.orig;
     if (orig in FUR_ORIG) {
       if (S.look.fur) m.color.copy(_c.setHex(S.look.fur).lerp(white, FUR_ORIG[orig]));
-      else m.color.setHex(orig);
-    } else if (orig === TUNIC_ORIG) m.color.setHex(S.look.tunic || orig);
-    else if (orig === HOOD_ORIG) m.color.setHex(S.look.hood || orig);
+      else m.color.setHex(m.userData.natural ?? orig);
+    } else if (orig === TUNIC_ORIG) m.color.setHex(S.look.tunic || m.userData.natural || orig);
+    else if (orig === HOOD_ORIG) m.color.setHex(S.look.hood || m.userData.natural || orig);
   });
   // remove old accessories, then dress
   const old = [];

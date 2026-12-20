@@ -1,0 +1,146 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thistle · WhiskerWood</title>
+<style>
+html,body{height:100%}body{margin:0;background:radial-gradient(ellipse at 50% 42%,#fff9e5,#e2e6cf 65%,#bfcebc);color:#284733;font:15px system-ui}
+canvas{display:block;position:fixed;inset:0;cursor:grab}canvas:active{cursor:grabbing}
+header,footer,aside{position:fixed;z-index:1}
+header{top:5%;left:5%;pointer-events:none}
+small{font:bold 11px system-ui;letter-spacing:3px}h1{font:clamp(34px,6vw,76px) Georgia;margin:4px 0}
+footer{bottom:4%;width:100%;text-align:center;pointer-events:none}
+aside{right:4%;top:5%}
+nav{display:inline-flex;background:#fffdf3e6;padding:5px;border-radius:30px;box-shadow:0 3px 15px #28473319;pointer-events:auto;margin:4px}
+button{font:600 14px system-ui;color:inherit;background:none;border:0;border-radius:24px;padding:10px 16px;cursor:pointer}
+button:hover{background:#edead9}button.active{background:#285437;color:white}
+p{margin:8px auto;font-size:13px;background:#fffdf3db;width:fit-content;padding:4px 10px;border-radius:16px}
+@media(max-width:600px){button{padding:8px;font-size:12px}small{letter-spacing:1px}footer{bottom:1%}}
+main{position:absolute;left:50%;top:49%;transform:translate(-50%,-50%);display:flex;gap:10px;width:min(96vw,78vh)}
+figure{margin:0;position:relative;flex:1;aspect-ratio:1/1.52;border-radius:16px;background:radial-gradient(ellipse at 74% 40%,#9a915a,#514d2b 60%,#282e1a);overflow:hidden}
+figure img{position:absolute;width:166%;left:-19%;top:6%}
+figure canvas{position:absolute}
+figcaption{position:absolute;bottom:1%;left:0;width:100%;text-align:center;color:#fff2d6;font:600 11px system-ui;letter-spacing:2px;pointer-events:none}
+main.solo{width:min(96vw,62vh);height:62vh}
+main.solo figure:first-child{display:none}
+main.solo figure{aspect-ratio:auto}
+main.closeup img{width:232%;left:-46%;top:15%}
+@media(max-width:540px){main{width:98vw;gap:4px}aside{top:14%}button{padding:7px}}
+main{width:min(96vw,75vh);top:48%}
+figure{aspect-ratio:1/1.62;background:#fae8cd}
+figure img{max-width:none}
+figcaption{color:#744520;bottom:1%}
+footer{bottom:2%}
+button{padding:9px 12px}
+@media(max-width:720px){footer{bottom:1%}button{padding:7px 9px}p{margin:3px auto}}
+</style>
+<main><figure><img src="./thistle-turnaround.png" alt="Hooded Mouse Adventurer turnaround"><figcaption>REFERENCE</figcaption></figure><figure id="stage"><figcaption>LIVE 3D</figcaption></figure></main>
+<header><small>WHISKERWOOD</small><h1>Thistle</h1></header>
+<aside><nav><button id="compare" class="active">Reference</button><button id="old">Original</button><button id="fresh" class="active">Updated</button></nav></aside>
+<footer><p>Drag to rotate · Scroll or pinch to zoom</p>
+<nav><button id="idle" class="active">Stand</button><button id="walk">Walk</button><button id="slow">Slow walk</button></nav>
+<nav><button id="full" class="active">Front</button><button id="quarter">¾</button><button id="side">Side</button><button id="rear">Rear ¾</button><button id="back">Back</button><button id="face">Face</button><button id="eyes">Eyes</button><button id="ears">Ears</button><button id="hands">Hands</button><button id="boots">Boots</button></nav></footer>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {buildThistle} from './src/outside.js';
+import sheet from './src/mosswhisker.json';
+import {dressPlayer,breathe,stride} from './src/thistle.js';
+const scene=new T.Scene(), camera=new T.OrthographicCamera(-1,1,1,-1,.01,40);
+const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
+const stage=document.querySelector('#stage'),layout=document.querySelector('main');
+stage.prepend(renderer.domElement);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=T.PCFSoftShadowMap;
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.minZoom=.65;controls.maxZoom=5;controls.enablePan=false;
+controls.maxPolarAngle=Math.PI*.55;
+const original=buildThistle({dress:null}),model=buildThistle({dress:dressPlayer});
+original.visible=false;
+const sun=new T.DirectionalLight(0xffedd0,1.93);
+sun.position.set(2.45,4.95,4);sun.castShadow=true;
+Object.assign(sun.shadow.camera,{left:-1,right:1,top:1,bottom:-1});
+sun.shadow.mapSize.set(1024,1024);sun.shadow.normalBias=.002;
+const rim=new T.DirectionalLight(0xffdbad,2.1);rim.position.set(1,4,-.7);
+const fill=new T.DirectionalLight(0xffebd6,.47);
+fill.position.set(-2,1,4);
+const rig=new T.Group();rig.add(sun,rim,fill);
+scene.add(original,model,rig,new T.HemisphereLight(0xffe8c9,0xffc989,1.02));
+const ground=new T.Mesh(new T.PlaneGeometry(8,8),new T.ShadowMaterial({opacity:.12}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const angles={full:[232,0],quarter:[588,29],side:[918,90],rear:[1249,-143],back:[1585,180],face:[237,0],eyes:[237,0],ears:[113,0],hands:[127,0],boots:[235,0]};
+// The drawings use different tail gestures. Swap only the tail in this study.
+const tailMesh=model.userData.tail.children[0];
+const poses={full:tailMesh.geometry};
+for(const [id,key] of Object.entries({side:'tailSide',rear:'tailRear',back:'tailBack'})){
+ const [coords,indices]=sheet.parts[key].tail;
+ const geo=new T.BufferGeometry();
+ const v=coords.map((c,i)=>[c,534-c,c+68][i%3]*.9/668);
+ geo.setAttribute('position',new T.Float32BufferAttribute(v,3));
+ geo.setIndex(indices);geo.computeVertexNormals();
+ poses[id]=geo;
+}
+let speed=0,phase=0,view='full';
+let handAngle=0;
+const hands=[[127,0],[546,38],[930,90]];
+function frame(id){
+ view=id;tailMesh.geometry=poses[id]||poses.full;
+ const [cx,degrees]=id==="hands"?hands[handAngle]:angles[id],angle=degrees*Math.PI/180;
+ const detail={eyes:[0,261,270],face:[0,250,542],ears:[-110,175,245],hands:[-105,501,152],boots:[0,687,415]}[id];
+ const [focusX,cy,span]=detail||[0,440,806];
+ const height=span,width=height*camera.aspect;
+ const ref=layout.querySelector('img');
+ ref.style.clipPath=detail?'none':'inset(0 '+(1774-cx-172)/1774*100+'% 0 '+(cx-172)/1774*100+'%)';
+ ref.style.width=1774/width*100+'%';
+ ref.style.left=(.5-cx/width)*100+'%';
+ ref.style.top=(.5-cy/height)*100+'%';
+ camera.top=height*.45/668;camera.bottom=-camera.top;
+ camera.right=width*.45/668;camera.left=-camera.right;
+ camera.zoom=1;camera.updateProjectionMatrix();
+ const z=id==='hands'?(handAngle===2?9:15)*.9/668:0;
+ controls.target.set(focusX*.9/668,(774-cy)*.9/668,z);
+ document.querySelector('footer p').textContent=id==='hands'?'Select Hands again for the next angle':'Drag to rotate · Scroll or pinch to zoom';
+ camera.position.set(controls.target.x-3*Math.sin(angle),controls.target.y+(detail?0:.095),z+3*Math.cos(angle));
+ controls.update();
+}
+window.onresize=()=>{
+ renderer.setSize(stage.clientWidth,stage.clientHeight);
+ camera.aspect=stage.clientWidth/stage.clientHeight;camera.updateProjectionMatrix();frame(view);
+};
+window.onresize();
+for(const button of document.querySelectorAll('button'))button.onclick=()=>{
+ const id=button.id;
+ if(id==='compare'){
+  button.classList.toggle('active');
+  layout.classList.toggle('solo');window.onresize();return;
+ }
+ for(const b of button.parentNode.children)if(b.id!=='compare')b.classList.toggle('active',button===b);
+ if(['old','fresh'].includes(id)){model.visible=id==='fresh';original.visible=!model.visible}
+ else if(id in angles){
+  if(id==='hands')handAngle=view==='hands'?(handAngle+1)%hands.length:0;
+  frame(id);
+ }
+ else speed={idle:0,walk:11,slow:3}[id];
+};
+const clock=new T.Clock();
+renderer.setAnimationLoop(()=>{
+ phase+=Math.min(.05,clock.getDelta())*speed;
+ breathe(model.userData,clock.elapsedTime);
+ const u=original.userData,s=speed?Math.sin(phase):0;
+ original.position.y=Math.abs(s)*.03;original.rotation.z=s*.05;
+ u.legL.rotation.x=s*.75;u.legR.rotation.x=-s*.75;
+ u.armL.rotation.x=-s*.5;u.armR.rotation.x=s*.5;u.tail.rotation.y=s*.3;
+ if(speed)stride(model,phase);
+ else {
+  model.position.y=model.rotation.z=0;
+  const m=model.userData;
+  for(const part of [m.legL,m.legR,m.armL,m.armR])part.rotation.x=0;
+
+
+  m.tail.rotation.y=0;
+ }
+
+ rig.rotation.y=controls.getAzimuthalAngle();
+ renderer.render(scene,camera);
+});
+</script>

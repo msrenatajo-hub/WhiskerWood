@@ -2029,7 +2029,7 @@ export function buildAdventurerPack() {
 //  green hooded tunic, leather belt with a golden buckle, and the
 //  trusty leather pack. Bipedal, brave, and very small.
 // ------------------------------------------------------------
-export function buildThistle({ tunicColor = 0x6f7a42, hoodColor = 0x5f6a38, pack = true } = {}) {
+export function buildThistle({ dress = null, tunicColor = 0x6f7a42, hoodColor = 0x5f6a38, pack = true } = {}) {
   const g = new THREE.Group();
   const F = (c, extra = {}) =>
     new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true, ...extra });
@@ -2051,136 +2051,139 @@ export function buildThistle({ tunicColor = 0x6f7a42, hoodColor = 0x5f6a38, pack
     return b;
   };
 
-  // — legs (grouped at the hip so they can swing) —
-  const legs = [];
-  for (const sx of [-1, 1]) {
-    const hip = new THREE.Group();
-    hip.position.set(sx * 0.075, 0.24, 0);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.05, 0.2, 7), fur);
-    leg.position.y = -0.1;
-    hip.add(leg);
-    const foot = new THREE.Mesh(new THREE.IcosahedronGeometry(0.055, 1), pinkSkin);
-    foot.scale.set(0.85, 0.5, 1.5);
-    foot.position.set(0, -0.21, 0.045);
-    hip.add(foot);
-    g.add(hip);
-    legs.push(hip);
-  }
-
-  // — the mossy green tunic, darker hem, belted leather —
-  const robe = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.185, 0.34, 9), tunic);
-  robe.position.y = 0.37;
-  g.add(robe);
-  const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.195, 0.05, 9), hoodGreen);
-  hem.position.y = 0.215;
-  g.add(hem);
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.163, 0.17, 0.055, 9), leather);
-  belt.position.y = 0.33;
-  g.add(belt);
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.055, 0.02), gold);
-  buckle.position.set(0, 0.33, 0.165);
-  g.add(buckle);
-  const buckleHole = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.026, 0.022), leather);
-  buckleHole.position.set(0, 0.33, 0.166);
-  g.add(buckleHole);
-
-  // — arms in green sleeves, little cream paws —
-  const arms = [];
-  for (const sx of [-1, 1]) {
-    const shoulder = new THREE.Group();
-    shoulder.position.set(sx * 0.145, 0.5, 0.01);
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.045, 0.17, 7), tunic);
-    sleeve.position.y = -0.075;
-    shoulder.add(sleeve);
-    const paw = new THREE.Mesh(new THREE.IcosahedronGeometry(0.042, 1), furLight);
-    paw.position.y = -0.165;
-    shoulder.add(paw);
-    shoulder.rotation.z = sx * 0.28; // resting slightly out from the body
-    g.add(shoulder);
-    arms.push(shoulder);
-  }
-
-  // — the head: big, faceted, friendly —
+  const legs = [], arms = [];
   const head = new THREE.Group();
   head.position.set(0, 0.62, 0);
   g.add(head);
-  const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.155, 1), F(0xeae2d0));
-  skull.position.y = 0.02;
-  head.add(skull);
-  const muzzle = new THREE.Mesh(new THREE.IcosahedronGeometry(0.082, 1), F(0xf6f1e6));
-  muzzle.scale.set(1, 0.82, 0.95);
-  muzzle.position.set(0, -0.02, 0.13);
-  head.add(muzzle);
-  const nose = new THREE.Mesh(new THREE.IcosahedronGeometry(0.02, 1), earPink);
-  nose.position.set(0, -0.005, 0.205);
-  head.add(nose);
-  for (const sx of [-1, 1]) {
-    // painted-on eyes, like the portrait: big soft-cornered dark ovals
-    // lying flat against the face…
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.048, 14, 12), F(0x14100b, { roughness: 0.3 }));
-    eye.scale.set(0.92, 1.3, 0.16);
-    eye.position.set(sx * 0.058, 0.042, 0.138);
-    eye.rotation.y = sx * 0.32; // hugging the head's curve
-    head.add(eye);
-    // …with ONE big round white shine, high on the eye
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), F(0xf8f5ee, { roughness: 0.4 }));
-    glint.scale.set(1, 1, 0.2);
-    glint.position.set(sx * 0.058 - 0.013, 0.065, 0.157);
-    glint.rotation.y = sx * 0.32;
-    head.add(glint);
-    // whiskers — three fine white threads a side
-    for (let w = 0; w < 3; w++) {
-      const whisker = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.0022, 0.0022, 0.15, 4),
-        F(0xf2ede2, { roughness: 0.6 })
-      );
-      whisker.rotation.z = Math.PI / 2 + sx * (0.14 - w * 0.14);
-      whisker.position.set(sx * 0.13, -0.02 + (w - 1) * 0.018, 0.15);
-      head.add(whisker);
+  if (dress) {
+    dress(g, head, legs, arms, tunic, hoodGreen, pack);
+  } else {
+    // — legs (grouped at the hip so they can swing) —
+    for (const sx of [-1, 1]) {
+      const hip = new THREE.Group();
+      hip.position.set(sx * 0.075, 0.24, 0);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.05, 0.2, 7), fur);
+      leg.position.y = -0.1;
+      hip.add(leg);
+      const foot = new THREE.Mesh(new THREE.IcosahedronGeometry(0.055, 1), pinkSkin);
+      foot.scale.set(0.85, 0.5, 1.5);
+      foot.position.set(0, -0.21, 0.045);
+      hip.add(foot);
+      g.add(hip);
+      legs.push(hip);
     }
-    // — the BIG ears, rose inside, poking past the hood —
-    const ear = new THREE.Group();
-    ear.position.set(sx * 0.105, 0.165, -0.015);
-    ear.rotation.z = sx * 0.3;
-    const outer = new THREE.Mesh(new THREE.IcosahedronGeometry(0.08, 1), fur);
-    outer.scale.set(1, 1.15, 0.28);
-    ear.add(outer);
-    const innerEar = new THREE.Mesh(new THREE.IcosahedronGeometry(0.058, 1), earPink);
-    innerEar.scale.set(1, 1.12, 0.16);
-    innerEar.position.z = 0.018;
-    ear.add(innerEar);
-    head.add(ear);
+
+    // — the mossy green tunic, darker hem, belted leather —
+    const robe = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.185, 0.34, 9), tunic);
+    robe.position.y = 0.37;
+    g.add(robe);
+    const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.195, 0.05, 9), hoodGreen);
+    hem.position.y = 0.215;
+    g.add(hem);
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.163, 0.17, 0.055, 9), leather);
+    belt.position.y = 0.33;
+    g.add(belt);
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.055, 0.02), gold);
+    buckle.position.set(0, 0.33, 0.165);
+    g.add(buckle);
+    const buckleHole = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.026, 0.022), leather);
+    buckleHole.position.set(0, 0.33, 0.166);
+    g.add(buckleHole);
+
+    // — arms in green sleeves, little cream paws —
+    for (const sx of [-1, 1]) {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(sx * 0.145, 0.5, 0.01);
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.045, 0.17, 7), tunic);
+      sleeve.position.y = -0.075;
+      shoulder.add(sleeve);
+      const paw = new THREE.Mesh(new THREE.IcosahedronGeometry(0.042, 1), furLight);
+      paw.position.y = -0.165;
+      shoulder.add(paw);
+      shoulder.rotation.z = sx * 0.28; // resting slightly out from the body
+      g.add(shoulder);
+      arms.push(shoulder);
+    }
+
+    // — the head: big, faceted, friendly —
+    const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.155, 1), F(0xeae2d0));
+    skull.position.y = 0.02;
+    head.add(skull);
+    const muzzle = new THREE.Mesh(new THREE.IcosahedronGeometry(0.082, 1), F(0xf6f1e6));
+    muzzle.scale.set(1, 0.82, 0.95);
+    muzzle.position.set(0, -0.02, 0.13);
+    head.add(muzzle);
+    const nose = new THREE.Mesh(new THREE.IcosahedronGeometry(0.02, 1), earPink);
+    nose.position.set(0, -0.005, 0.205);
+    head.add(nose);
+    for (const sx of [-1, 1]) {
+      // painted-on eyes, like the portrait: big soft-cornered dark ovals
+      // lying flat against the face…
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.048, 14, 12), F(0x14100b, { roughness: 0.3 }));
+      eye.scale.set(0.92, 1.3, 0.16);
+      eye.position.set(sx * 0.058, 0.042, 0.138);
+      eye.rotation.y = sx * 0.32; // hugging the head's curve
+      head.add(eye);
+      // …with ONE big round white shine, high on the eye
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), F(0xf8f5ee, { roughness: 0.4 }));
+      glint.scale.set(1, 1, 0.2);
+      glint.position.set(sx * 0.058 - 0.013, 0.065, 0.157);
+      glint.rotation.y = sx * 0.32;
+      head.add(glint);
+      // whiskers — three fine white threads a side
+      for (let w = 0; w < 3; w++) {
+        const whisker = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.0022, 0.0022, 0.15, 4),
+          F(0xf2ede2, { roughness: 0.6 })
+        );
+        whisker.rotation.z = Math.PI / 2 + sx * (0.14 - w * 0.14);
+        whisker.position.set(sx * 0.13, -0.02 + (w - 1) * 0.018, 0.15);
+        head.add(whisker);
+      }
+      // — the BIG ears, rose inside, poking past the hood —
+      const ear = new THREE.Group();
+      ear.position.set(sx * 0.105, 0.165, -0.015);
+      ear.rotation.z = sx * 0.3;
+      const outer = new THREE.Mesh(new THREE.IcosahedronGeometry(0.08, 1), fur);
+      outer.scale.set(1, 1.15, 0.28);
+      ear.add(outer);
+      const innerEar = new THREE.Mesh(new THREE.IcosahedronGeometry(0.058, 1), earPink);
+      innerEar.scale.set(1, 1.12, 0.16);
+      innerEar.position.z = 0.018;
+      ear.add(innerEar);
+      head.add(ear);
+    }
+    // the hood's little cape over the shoulders
+    const cape = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.2, 0.24, 9, 1, true), F(hoodColor, { side: THREE.DoubleSide }));
+    cape.position.y = 0.52;
+    g.add(cape);
+
   }
-  // — the hood: a closed green shell over the WHOLE head; only the
-  //   white face pokes out the front, under the brim —
   const hood = new THREE.Mesh(new THREE.SphereGeometry(0.186, 16, 12), F(hoodColor));
   hood.scale.set(1.06, 1.04, 0.8);
   hood.position.set(0, 0.03, -0.052);
   hood.userData.isHood = true; // (folded away when you wear a hat)
-  head.add(hood);
-  // the hood's little cape over the shoulders
-  const cape = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.2, 0.24, 9, 1, true), F(hoodColor, { side: THREE.DoubleSide }));
-  cape.position.y = 0.52;
-  g.add(cape);
-
+  if (!dress) head.add(hood);
   // — ONE thin tail, a single smooth curve trailing behind —
-  const tail = new THREE.Group();
-  tail.position.set(0, 0.2, -0.13);
-  const tailCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0, -0.08, -0.12),
-    new THREE.Vector3(0.02, -0.13, -0.24),
-    new THREE.Vector3(0.05, -0.08, -0.33),
-  ]);
-  const tailMesh = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 14, 0.013, 5), pinkSkin);
-  tail.add(tailMesh);
-  const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 5), pinkSkin);
-  tailTip.position.set(0.05, -0.08, -0.33);
-  tail.add(tailTip);
-  g.add(tail);
+  const tail = g.userData.tail || new THREE.Group();
+  if (!dress) {
+    tail.position.set(0, 0.2, -0.13);
+    const tailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, -0.08, -0.12),
+      new THREE.Vector3(0.02, -0.13, -0.24),
+      new THREE.Vector3(0.05, -0.08, -0.33),
+    ]);
+    const tailMesh = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 14, 0.013, 5), pinkSkin);
+    tail.add(tailMesh);
+    const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 5), pinkSkin);
+    tailTip.position.set(0.05, -0.08, -0.33);
+    tail.add(tailTip);
+    g.add(tail);
+  }
 
   // — the trusty leather pack on the back (the player's badge of honor) —
-  if (pack) {
+  if (pack && !dress) {
     const packG = buildAdventurerPack();
     packG.scale.setScalar(1.25);
     packG.position.set(0, 0.4, -0.19);
@@ -2193,7 +2196,7 @@ export function buildThistle({ tunicColor = 0x6f7a42, hoodColor = 0x5f6a38, pack
       o.receiveShadow = true;
     }
   });
-  g.userData = { head, tail, legL: legs[0], legR: legs[1], armL: arms[0], armR: arms[1] };
+  g.userData = { ...g.userData, head, tail, legL: legs[0], legR: legs[1], armL: arms[0], armR: arms[1] };
   return g;
 }
 

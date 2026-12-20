@@ -1,0 +1,120 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<title>WhiskerWood · Meet the mice</title>
+<style>
+body{margin:0;background:radial-gradient(ellipse,#fff6e1,#dfdfc7);color:#263f32;text-align:center;font:16px system-ui;height:100dvh;display:flex;flex-direction:column;justify-content:center}
+h1{font:clamp(30px,6vw,55px) Georgia;margin:.3em}small{font-weight:bold;letter-spacing:.25em}
+nav{display:flex;justify-content:center;gap:.4em;flex-wrap:wrap}
+select,button,a{font:600 14px system-ui;background:#fff9eb;border:0;border-radius:32px;padding:10px 15px;color:inherit;cursor:pointer;text-decoration:none}
+.active,a{background:#294936;color:white}canvas{width:100%;height:min(63vw,55vh);touch-action:none;cursor:grab}
+#names{display:flex;justify-content:center;margin-bottom:3vh;font:bold clamp(12px,2.2vw,20px) Georgia}span{width:min(31vw,27vh)}
+#refs{display:flex;justify-content:center;gap:1vw;margin-top:1.6vh}
+#refs div{width:min(30vw,23.8vh);height:min(22vh,31vw);display:grid;place-items:center}
+#refs svg{max-width:100%;max-height:100%;height:100%;width:auto;overflow:hidden;border-radius:9px}
+#names span{width:min(31vw,24vh)}
+canvas{height:min(54vw,40vh)}
+h1{font-size:clamp(22px,4vh,36px)}
+p{margin:1vh}
+</style>
+<small>WHISKERWOOD</small><h1>Meet the mice</h1>
+<nav id="tabs"></nav>
+<section id="refs"></section><canvas></canvas><div id="names"></div>
+<nav><select id="angle" aria-label="Viewing angle"><option value="guide">Portrait angle</option><option value="0">Front</option><option value="-90">Left</option><option value="90">Right</option><option value="180">Back</option><option value="drag" disabled>Free rotation</option></select><button id="bare">Hide hoods</button><button id="walk">Walk</button><a href="/">Play game</a></nav>
+<p>Drag to turn the mice</p>
+<script type="module">
+import * as T from 'three';
+import {guideFor} from './src/guide.js';
+import guide from './resident-guide.png';
+import {buildThistle} from './src/outside.js';
+
+const pages={
+ School:[['Headmaster Bramble',0x6a6a72,0x4a4a52],['Teacher Fern',0x4f7a3a,0x3f6a2e],['Master Tinker',0x8a5a2e,0x6a4422]],
+ Friends:[['Sorrel',0x6a8a5a],['Wren',0x7a5a8a],['Tansy',0x996a4a]],
+ Classmates:[['Clover',0x8a5a68],['Hazel',0x5a6a8a],['Juniper',0xa8843c]],
+ Roothaven:[['Root Speaker Oriel',0x3e4a58,0x2e3a48],['Foundry Master Cobble engineer',0x6a4a2e,0x4a3420],['Archivist Sable',0x5a4a6a,0x4a3a5a]],
+ Library:[['Head Librarian Quill',0x3a4a7a,0x2a3a6a],['Professor Vane',0x3a7a8a,0x2a6a7a],['Master Joist',0x8a6a3a,0x6a4a2a]],
+ Market:[['Baker Acorn',0xc8884a],['Tailor Bobbin',0x5a6aa8],['Gardener Bramblewick',0x5a7a2a]],
+ Towns:[['Warden Ivo',0x5a6a8a,0x4a5a7a],['Farmer Sprout',0x5a8a3a,0x4a7a2a],['Harbormaster Brindle',0x3a6a7a,0x2a5a6a]]
+};
+const canvas=document.querySelector('canvas'), r=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
+r.setPixelRatio(Math.min(2,devicePixelRatio));
+const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.01,30);
+camera.position.set(0,.77,5);
+camera.lookAt(0,.46,0);
+const pad=document.createElement('canvas');
+pad.width=pad.height=128;
+const ctx=pad.getContext('2d'), falloff=ctx.createRadialGradient(64,64,0,64,64,64);
+falloff.addColorStop(0,'rgba(59,32,12,.49)');
+falloff.addColorStop(.52,'rgba(59,32,12,.22)');
+falloff.addColorStop(1,'rgba(59,32,12,0)');
+ctx.fillStyle=falloff;
+ctx.fillRect(0,0,128,128);
+const shade=new T.MeshBasicMaterial({map:new T.CanvasTexture(pad),transparent:true,depthWrite:false});
+for(const x of [-.68,0,.68]){
+ const shadow=new T.Mesh(new T.PlaneGeometry(.62,.084),shade);
+ shadow.position.set(x,-.019,-.32);
+ scene.add(shadow);
+}
+const sun=new T.DirectionalLight(0xffedd1,2.25);
+sun.position.set(3,5,4);
+scene.add(sun,new T.HemisphereLight(0xfff7e8,0xc5ab99,1.86));
+new ResizeObserver(()=>{
+ const w=canvas.clientWidth,h=canvas.clientHeight,b=Math.max(.61,1.07*h/w);
+ r.setSize(w,h,false);
+ Object.assign(camera,{left:-b*w/h,right:b*w/h,top:b,bottom:-b});
+ camera.updateProjectionMatrix();
+}).observe(canvas);
+let mice=[],yaw=0,walking=false,matching=true,uncovered=false;
+function hats(){
+ for(const m of mice)m.userData.head.traverse(o=>{
+   if(o.userData.headwear||o.userData.isHood){
+     o.userData.defaultVisible ??= o.visible;
+     o.visible=o.userData.defaultVisible&&!uncovered;
+   }
+ });
+}
+bare.onclick=()=>{
+ uncovered=!uncovered;hats();
+ bare.textContent=uncovered?'Show hoods':'Hide hoods';
+};
+for(const [title,people] of Object.entries(pages)){
+ const button=document.createElement('button');
+ button.textContent=title;tabs.append(button);
+ const group=people.map(([role,tunicColor,hoodColor=tunicColor],i)=>{
+   const m=buildThistle({tunicColor,hoodColor,pack:false});
+   m.position.x=(i-1)*.68;return m;
+ });
+ button.onclick=()=>{
+   for(const b of tabs.children)b.classList.toggle('active',b===button);
+   refs.innerHTML=people.map(([role])=>{
+     const {x,y,w,h}=guideFor(role);
+     return '<div><svg style="aspect-ratio:'+w+'/'+h+'" viewBox="'+[x,y,w,h].join(' ')+'"><image href="'+guide+'" width="1536" height="1024"/></svg></div>';
+   }).join('');
+   names.replaceChildren(...people.map(([label])=>{const el=document.createElement('span');el.textContent=label.replace(" engineer","");return el}));
+   mice.forEach(m=>scene.remove(m));mice=group;scene.add(...mice);hats();
+ };
+}
+tabs.firstChild.click();
+canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){angle.value="drag";yaw+=e.movementX*.014}};
+angle.onchange=()=>{matching=angle.value==='guide';yaw=matching?0:Number(angle.value)*Math.PI/180};
+walk.onclick=()=>walk.classList.toggle('active',walking=!walking);
+r.setAnimationLoop(ms=>{
+ mice.forEach((m,i)=>{
+   const u=m.userData;
+
+   m.rotation.set(0,yaw+(matching?.38:0),0);m.position.y=0;
+   if(walking){
+     const swing=Math.sin(ms*.009+i);
+     u.legL.rotation.x=swing*.6;u.legR.rotation.x=-swing*.6;
+     u.armL.rotation.x=-swing*.4;u.armR.rotation.x=swing*.4;
+   }
+   else {
+     for(const arm of [u.armL,u.armR])arm.rotation.x=arm.userData.carry?-.32:0;
+     u.legL.rotation.x=u.legR.rotation.x=u.tail.rotation.y=0;
+   }
+ });
+ r.render(scene,camera);
+});
+</script>

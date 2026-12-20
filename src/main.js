@@ -11,6 +11,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RECIPES } from "./recipes.js";
 import { whereToFind, placesFor, keyOf, allIngredientKeys } from "./ingredients.js";
 import { showTutorialOnce } from "./tutorial.js";
+import { dressPlayer, breathe, stride } from "./thistle.js";
 import { buildOutside, terrainHeight, updateOutsideFX, MOUND_RADIUS, WORLD_RADIUS, SPAWN, DEN_ENTRANCE, EVERBOUGH_POS, OWL_NEST_HEIGHT, FALLS_POS, loadModelFile, ANIMAL_YAW, isWater, buildAnimal, JOURNAL_POS, buildThistle, EVERBOUGH_HOLE, SCHOOL_SPOTS, SCHOOL_NPCS, litterNear, takeLitter, biomeAt, CAMPSITE, HOLLOW_CENTER, HOLLOW_DOORS, setWinter, CREEK_BRIDGE, waterSurfaceAt, fallsToWorld, MOON_DOOR, isHollow, moonStepTop, groundTop } from "./outside.js";
 import { playCutscene, updateCutscene, cutscenePlaying, fadeThrough } from "./cutscene.js";
 import { buildTunnels } from "./tunnels.js";
@@ -588,7 +589,7 @@ const loader = new GLTFLoader();
 
 // Thistle IS both the walking and the standing mouse — one brave body.
 {
-  const thistle = buildThistle({ pack: true });
+  const thistle = buildThistle({ pack: true, dress: dressPlayer });
   mouseRig.add(thistle);
   quadMouse = thistle;
   standMouse = thistle;
@@ -923,7 +924,7 @@ renderer.domElement.addEventListener("click", () => {
 });
 document.addEventListener("mousemove", (e) => {
   if (!isMouseLocked()) return;
-  mouseRig.rotation.y -= e.movementX * 0.0026;
+  mouseRig.rotation.y -= e.movementX * 0.0075; // (Minecraft-quick: a flick of the wrist turns you right round)
   lookPitch = Math.max(-0.55, Math.min(0.8, lookPitch - e.movementY * 0.002));
 });
 
@@ -4809,7 +4810,7 @@ function updatePlay(dt) {
       skatesTold = true;
       owlSay("⛸️ You're SKATING! W push off (again and again!) · A/D carve · S hockey stop · Space hop (twice = AXEL) · Shift spin · F spiral");
     }
-  } else moveVel += (move * speed - moveVel) * Math.min(1, dt * (onIce ? 1.1 : move ? 7 : 10));
+  } else moveVel += (move * speed * (move && strafe ? Math.SQRT1_2 : 1) - moveVel) * Math.min(1, dt * (onIce ? 1.1 : move ? 7 : 10));
   if (onIce && Math.abs(moveVel) > 4 && !skatedTold) {
     skatedTold = true;
     window.dispatchEvent(new CustomEvent("ww-stat", { detail: { k: "skated", n: 1 } }));
@@ -4837,12 +4838,16 @@ function updatePlay(dt) {
     }
     mouseRig.position.addScaledVector(forward, step);
   }
-  strafeVel += ((stand < 0.5 && !skateNow ? strafe : 0) * speed * 0.5 - strafeVel) * Math.min(1, dt * (strafe ? 6 : 10));
+  // 🖱 MINECRAFT-STYLE strafing (mouse look on): A steps left, D steps right,
+  // at walking speed — and W+A / W+D diagonals aren't any faster
+  const diag = strafe && move ? Math.SQRT1_2 : 1;
+  strafeVel += ((stand < 0.5 && !skateNow ? strafe : 0) * speed * diag - strafeVel) * Math.min(1, dt * (strafe ? 9 : 12));
   if (Math.abs(strafeVel) > 0.05) {
-    // sidestep (gently): D steps to the RIGHT of the screen, A to the left
-    // (the camera looks along forward, so screen-right is (-cos, 0, sin))
-    const right = new THREE.Vector3(-Math.cos(mouseRig.rotation.y), 0, Math.sin(mouseRig.rotation.y));
-    mouseRig.position.addScaledVector(right, strafeVel * dt);
+    // "right" straight from the camera's view, flattened onto the ground —
+    // so D always goes to the right of the SCREEN, whichever way you face
+    camera.getWorldDirection(_strafeLook);
+    _strafeRight.crossVectors(_strafeLook, _UP).setY(0);
+    if (_strafeRight.lengthSq() > 1e-6) mouseRig.position.addScaledVector(_strafeRight.normalize(), strafeVel * dt);
   }
 
   // Grab / drop / store with the teeth (a fresh 9 tap)
@@ -5381,6 +5386,9 @@ function updateRipple(dt) {
 let turnVel = 0; // eased turning speed (radians/second)
 let moveVel = 0; // eased forward speed
 let strafeVel = 0; // eased sidestep speed
+const _strafeLook = new THREE.Vector3();
+const _strafeRight = new THREE.Vector3();
+const _UP = new THREE.Vector3(0, 1, 0);
 function bumpColliders(dt = 0) {
   const bx = mouseRig.position.x;
   const bz = mouseRig.position.z;
@@ -5679,6 +5687,7 @@ function bumpMound() {
 function updateMousePose(dt, isWalking) {
   quadMouse.visible = true; // one body now — Thistle is always Thistle
   const u = quadMouse.userData;
+  breathe(u, clock.elapsedTime);
   if (flipT > 0) {
     // the double-jump somersault: one quick forward roll
     flipT = Math.max(0, flipT - dt * 2.4);
@@ -5751,18 +5760,7 @@ function updateMousePose(dt, isWalking) {
     idleTime = 0;
     quadMouse.rotation.y += (0 - quadMouse.rotation.y) * Math.min(1, dt * 8);
     walkPhase += dt * 11;
-    const sw = Math.sin(walkPhase);
-    quadMouse.position.y = quadBaseY + Math.abs(sw) * 0.03;
-    quadMouse.rotation.z = sw * 0.05;
-    if (u.legL) {
-      u.legL.rotation.x = sw * 0.75;
-      u.legR.rotation.x = -sw * 0.75;
-    }
-    if (u.armL) {
-      u.armL.rotation.x = -sw * 0.5;
-      u.armR.rotation.x = sw * 0.5;
-    }
-    if (u.tail) u.tail.rotation.y = sw * 0.3;
+    stride(quadMouse, walkPhase, quadBaseY);
   } else {
     quadMouse.position.y += (quadBaseY - quadMouse.position.y) * Math.min(1, dt * 10);
     quadMouse.rotation.z += (0 - quadMouse.rotation.z) * Math.min(1, dt * 10);
@@ -6532,8 +6530,9 @@ function updateCamera(dt) {
     .applyAxisAngle(new THREE.Vector3(0, 1, 0), mouseRig.rotation.y)
     .add(mouseRig.position);
 
-  // Glide smoothly toward that spot instead of snapping.
-  camera.position.lerp(desired, Math.min(1, dt * 6));
+  // Glide smoothly toward that spot instead of snapping (quicker with mouse
+  // look, so the view keeps up with your turns)
+  camera.position.lerp(desired, Math.min(1, dt * (isMouseLocked() ? 16 : 6)));
 
   // --- Inside the den, don't let the camera poke through the walls ---
   if (world === "den") {
