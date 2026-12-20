@@ -32,11 +32,39 @@ figcaption{color:#744520;bottom:1%}
 footer{bottom:2%}
 button{padding:9px 12px}
 @media(max-width:720px){footer{bottom:1%}button{padding:7px 9px}p{margin:3px auto}}
+
+#closet{position:fixed;left:4%;top:19%;width:210px;background:#fffaf0ed;border:1px solid #b3a88b;padding:16px;border-radius:18px;box-shadow:0 8px 32px #43331816;display:grid;gap:8px;font:600 12px system-ui}
+#closet[hidden]{display:none}
+#closet label{display:grid;gap:3px}
+#closet select{font:14px system-ui;width:100%;padding:6px;border-radius:8px;border:1px solid #c9bea5;background:#fffef8;color:#294331}
+#closet button{background:#e7e7d2}
+#closet{max-height:58vh;overflow:auto}
+body.dressing main{left:calc(50% + 115px);width:min(60vh,calc(100vw - 284px))}
+@media(max-width:760px){
+ #closet{left:2%;width:160px;padding:10px;gap:5px}
+ body.dressing main{left:calc(50% + 93px);width:calc(100vw - 200px)}
+ aside{top:11%;right:3%}
+ header{top:1%}
+}
+@media(max-width:500px){
+ #closet{top:61%;width:94%;box-sizing:border-box;grid-template-columns:1fr 1fr;max-height:18vh}
+ body.dressing main{top:39%;left:50%;width:98vw;height:43vh}
+ #closet label{min-width:0}
+}
+#closet>div{display:grid;grid-template-columns:minmax(0,1fr) 32px;align-items:end;gap:4px}
+#closet select[aria-label]{color:transparent;appearance:none;background:conic-gradient(#ed775c,#f8d57e,#83b76d,#87bdce,#bb83ce,#ed775c);border:5px solid #fff;border-radius:50%;height:30px;box-shadow:0 0 0 1px #c9bea5;cursor:pointer}
+#closet select[aria-label] option{color:#26392b}
+#closet select{min-width:0;font-size:13px}
+@media(min-width:501px) and (max-width:760px){
+ #closet{width:190px}
+ body.dressing main{left:calc(50% + 111px);width:calc(100vw - 240px)}
+}
+#closet label{min-width:0}
 </style>
 <main><figure><img src="./thistle-turnaround.png" alt="Hooded Mouse Adventurer turnaround"><figcaption>REFERENCE</figcaption></figure><figure id="stage"><figcaption>LIVE 3D</figcaption></figure></main>
 <header><small>WHISKERWOOD</small><h1>Thistle</h1></header>
-<aside><nav><button id="compare" class="active">Reference</button><button id="old">Original</button><button id="fresh" class="active">Updated</button></nav></aside>
-<footer><p>Drag to rotate · Scroll or pinch to zoom</p>
+<aside><nav><button id="tryon">Wardrobe</button><button id="compare" class="active">Reference</button><button id="old">Original</button><button id="fresh" class="active">Updated</button></nav></aside>
+<section id="closet" hidden aria-label="Try on clothes"></section><footer><p>Drag to rotate · Scroll or pinch to zoom</p>
 <nav><button id="idle" class="active">Stand</button><button id="walk">Walk</button><button id="slow">Slow walk</button></nav>
 <nav><button id="full" class="active">Front</button><button id="quarter">¾</button><button id="side">Side</button><button id="rear">Rear ¾</button><button id="back">Back</button><button id="face">Face</button><button id="eyes">Eyes</button><button id="ears">Ears</button><button id="hands">Hands</button><button id="boots">Boots</button></nav></footer>
 <script type="module">
@@ -44,6 +72,8 @@ import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {buildThistle} from './src/outside.js';
 import sheet from './src/mosswhisker.json';
+import {TINTS,tintKey} from './src/restock.js';
+import {WEAR,fitClothes,clearFittings} from './src/fitting.js';
 import {dressPlayer,breathe,stride} from './src/thistle.js';
 const scene=new T.Scene(), camera=new T.OrthographicCamera(-1,1,1,-1,.01,40);
 const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
@@ -108,13 +138,62 @@ window.onresize=()=>{
  camera.aspect=stage.clientWidth/stage.clientHeight;camera.updateProjectionMatrix();frame(view);
 };
 window.onresize();
-for(const button of document.querySelectorAll('button'))button.onclick=()=>{
+const closet=document.querySelector('#closet'),toggle=document.querySelector('#tryon');
+const outfit={},colors={};
+function change(){
+ clearFittings(model);
+ const chosen={};
+ for(const [slot,id] of Object.entries(outfit))if(id)chosen[slot]=colors[slot]?tintKey(id,Number(colors[slot])):id;
+ fitClothes(model,chosen);
+}
+for(const [slot,title] of Object.entries({head:'Headwear',ears:'Ears',neck:'Neck',body:'Sweater',wrist:'Wrist',feet:'Footwear',back:'Cape'})){
+ const label=document.createElement('label'),select=document.createElement('select');
+ label.textContent=title;
+ select.add(new Option('None',''));
+ for(const [key,item] of Object.entries(WEAR))if(item.slot===slot)select.add(new Option(item.name,key));
+ select.onchange=()=>{outfit[slot]=select.value;change()};
+ const row=document.createElement('div'),color=document.createElement('select');
+ color.setAttribute('aria-label',title+' color');
+ color.add(new Option('Original',''));
+ for(const [name,hex] of TINTS)color.add(new Option(name,hex));
+ color.title='Preview '+title.toLowerCase()+' colors';
+ color.onchange=()=>{
+   colors[slot]=color.value;
+   color.style.background=color.value?'#'+Number(color.value).toString(16).padStart(6,'0'):'';
+   change();
+ };
+ label.append(select);row.append(label,color);closet.append(row);
+}
+const reset=document.createElement('button');
+reset.textContent='Clear outfit';
+reset.onclick=()=>{
+ for(const select of closet.querySelectorAll('select')){select.selectedIndex=0;select.style.background=''}
+ for(const key in outfit)delete outfit[key];
+ for(const key in colors)delete colors[key];
+ change();
+};
+closet.append(reset);
+function dressing(open){
+ closet.hidden=!open;
+ document.body.classList.toggle('dressing',open);
+ toggle.classList.toggle('active',open);
+ if(open){
+  document.querySelector('#fresh').click();
+  layout.classList.add('solo');
+  document.querySelector('#compare').classList.remove('active');
+  document.querySelector('#full').click();
+ }
+ window.onresize();
+}
+toggle.onclick=()=>dressing(closet.hidden);
+for(const button of document.querySelectorAll('nav button:not(#tryon)'))button.onclick=()=>{
  const id=button.id;
+ if((id==='compare'||id==='old')&&!closet.hidden)dressing(false);
  if(id==='compare'){
   button.classList.toggle('active');
   layout.classList.toggle('solo');window.onresize();return;
  }
- for(const b of button.parentNode.children)if(b.id!=='compare')b.classList.toggle('active',button===b);
+ for(const b of button.parentNode.children)if(b.id!=='compare'&&b!==toggle)b.classList.toggle('active',button===b);
  if(['old','fresh'].includes(id)){model.visible=id==='fresh';original.visible=!model.visible}
  else if(id in angles){
   if(id==='hands')handAngle=view==='hands'?(handAngle+1)%hands.length:0;
@@ -122,6 +201,8 @@ for(const button of document.querySelectorAll('button'))button.onclick=()=>{
  }
  else speed={idle:0,walk:11,slow:3}[id];
 };
+if(location.hash==='#wardrobe')dressing(true);
+window.addEventListener('hashchange',()=>dressing(location.hash==='#wardrobe'));
 const clock=new T.Clock();
 renderer.setAnimationLoop(()=>{
  phase+=Math.min(.05,clock.getDelta())*speed;

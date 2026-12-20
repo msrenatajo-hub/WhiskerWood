@@ -20,13 +20,15 @@ import { cost, bought } from "./economy.js";
 import { fadeThrough } from "./cutscene.js";
 
 // ---------------------------------------------------------------- what's for sale
+import { WEAR, shopKeys } from './fitting.js';
+// Preserve already owned hats without offering their old models for sale.
 const EXPLORER_HATS = [
   { id: "hat_explorer", name: "The Explorer's Sun Hat", shape: "sunhat", color: 0xc8b080, trim: 0x6a4a2a, flower: "none", bow: false },
   { id: "hat_captain", name: "The Sea Captain's Hat", shape: "tophat", color: 0x1a2a4a, trim: 0xd8b040, flower: "none", bow: false },
   { id: "hat_ranger", name: "The Jungle Ranger's Beret", shape: "beret", color: 0x3a5a2a, trim: 0x8a6a3a, flower: "none", bow: false },
   { id: "hat_palm", name: "The Palm-Leaf Hat", shape: "sunhat", color: 0xb8a858, trim: 0x3a7a2a, flower: "none", bow: false },
 ];
-for (const h of EXPLORER_HATS) registerDesign({ ...h, kind: "hat", pattern: "plain" });
+for (const h of EXPLORER_HATS) if (cityState().owned?.[h.id]) registerDesign({ ...h, kind: "hat", pattern: "plain" });
 
 export const SHOP_STOCK = {
   llama: [
@@ -66,7 +68,11 @@ export const SHOP_STOCK = {
     { key: "stormlantern", icon: "🏮", name: "A Smuggler's Storm-Lantern", price: 50, desc: "it never goes out, whatever the weather" },
     { key: "night", icon: "🌌", name: "A Night in a Jar", price: 45, use: true, desc: "uncork it and night falls at once, every star out (one use)" },
   ],
-  hats: EXPLORER_HATS.map((h, i) => ({ key: h.id, icon: "🎩", name: h.name, price: 24 + i * 4, wear: true, desc: "WEAR IT: proper explorer's kit (wear it anywhere)" })),
+  hats: shopKeys.filter(key => WEAR[key].slot === "head").map(key => ({
+    key, icon: WEAR[key].icon, name: WEAR[key].name,
+    price: {reedhat:10, strawhat:10, sunbonnet:14, harvestcrown:26}[key],
+    wear: true, desc: "Wear it in Paradise or in its home city."
+  })),
 };
 const POW = {
   smugglermap: ["luck", 0.08], skeletonkey: ["luck", 0.06], dragonegg: ["warm", 0.4], thunderfeather: ["jump", 0.08], stormlantern: ["warm", 0.3],
@@ -227,8 +233,7 @@ export function initParadise(ctx) {
             m = `${it.icon} ${it.name} is YOURS! Press Caps Lock to ride. (Switch rides any time in your backpack.)`;
           }
           if (it.wear) {
-            toggleWear(it.key);
-            m = `You're wearing ${it.name}! 🎩`;
+            m = toggleWear(it.key) || `You're wearing ${it.name}! 🎩`;
           }
           if (powerText(it.key)) m += ` ${powerText(it.key)}!`;
         }

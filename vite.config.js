@@ -13,6 +13,7 @@ function readBody(req) {
 
 // Small dev-server add-ons so our editors can save things into the project.
 export default defineConfig({
+  build: { rollupOptions: { input: ["index.html", "thistle.html", "stall.html"] } },
   // 🌸 the Idea Book saves into catalog.html — don't reload the page when it does
   server: { watch: { ignored: ["**/catalog.html"] } },
   plugins: [

@@ -16,6 +16,7 @@
 //  this browser (ww.citylife.v1).
 // ------------------------------------------------------------
 import * as THREE from "three";
+import {buildNacreStall} from "./marketStall.js";
 import { playCutscene } from "./cutscene.js";
 import { buildThistle } from "./outside.js";
 import { registerRoom } from "./homes.js";
@@ -91,6 +92,8 @@ const MARKETS = {
         { key: "reedhat", icon: "👒", name: "Reed Hat", price: 10, keep: true, desc: "WEAR IT: woven from lagoon reeds" },
       ] },
       { vendor: "Jeweler Nacre", tunic: 0x8ac8c8, items: [
+        { key: "glassnecklace", ...WEAR.glassnecklace, price: 18, keep: true, desc: "WEAR IT: polished lagoon glass and a turquoise drop" },
+        { key: "acornpendant", ...WEAR.acornpendant, price: 22, keep: true, desc: "WEAR IT: a golden amber acorn with a little green leaf" },
         { key: "pearlpendant", icon: "⚪", name: "Pearl Pendant", price: 20, keep: true, desc: "WEAR IT: a lagoon pearl on a cord" },
         { key: "seaglassearring", icon: "💎", name: "Sea-Glass Earring", price: 12, keep: true, desc: "WEAR IT: green as the lagoon" },
         { key: "shellbracelet", icon: "🐚", name: "Shell Bracelet", price: 9, keep: true, desc: "WEAR IT: tiny shells that clink" },
@@ -188,7 +191,7 @@ const RESTOCK = {
  *  then brand-new keepsakes and treats, batch after batch) */
 function stockOf(stall) {
   const fixed = [stall.items, ...(RESTOCK[stall.vendor] || [])];
-  const wear = fixed.flat().filter((it) => it.keep && WEAR[it.key]);
+  const wear = fixed.flat().filter((it) => it.keep && shopKeys.includes(it.key));
   const theme = stall.theme || Object.keys(MARKETS).find((c) => MARKETS[c].stalls.includes(stall)) || "everbough";
   const cache = {};
   const batch = (i) => (cache[i] ||= i < fixed.length ? fixed[i] : moreStock(stall.vendor, i - fixed.length + 1, theme, wear));
@@ -684,26 +687,30 @@ export function initCityLife(city, api) {
     const g = new THREE.Group();
     g.position.set(x, H(x, z), z);
     g.rotation.y = Math.atan2(C.x - x, C.z - z);
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(4, 1.1, 1.4), M(0x8a5e36));
-    counter.position.set(0, 0.55, 0);
-    g.add(counter);
-    for (const sx of [-1.9, 1.9]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.4, 5), M(0x5a3e24));
-      post.position.set(sx, 1.7, -0.6);
-      g.add(post);
-    }
-    // striped awning
-    for (let k = 0; k < 6; k++) {
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(4.4 / 6, 0.1, 2.2), M(market.awning[k % 2]));
-      stripe.position.set(-2.2 + 4.4 / 12 + (k * 4.4) / 6, 3.3, 0.1);
-      stripe.rotation.x = -0.25;
-      g.add(stripe);
-    }
-    // goods on the counter
-    for (let k = 0; k < 5; k++) {
-      const good = new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 5), M(new THREE.Color().setHSL((i * 0.23 + k * 0.11) % 1, 0.6, 0.55).getHex()));
-      good.position.set(-1.4 + k * 0.7, 1.3, 0.2);
-      g.add(good);
+    if (stall.vendor === "Jeweler Nacre") {
+      g.add(buildNacreStall());
+    } else {
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(4, 1.1, 1.4), M(0x8a5e36));
+      counter.position.set(0, 0.55, 0);
+      g.add(counter);
+      for (const sx of [-1.9, 1.9]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.4, 5), M(0x5a3e24));
+        post.position.set(sx, 1.7, -0.6);
+        g.add(post);
+      }
+      // striped awning
+      for (let k = 0; k < 6; k++) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(4.4 / 6, 0.1, 2.2), M(market.awning[k % 2]));
+        stripe.position.set(-2.2 + 4.4 / 12 + (k * 4.4) / 6, 3.3, 0.1);
+        stripe.rotation.x = -0.25;
+        g.add(stripe);
+      }
+      // goods on the counter
+      for (let k = 0; k < 5; k++) {
+        const good = new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 5), M(new THREE.Color().setHSL((i * 0.23 + k * 0.11) % 1, 0.6, 0.55).getHex()));
+        good.position.set(-1.4 + k * 0.7, 1.3, 0.2);
+        g.add(good);
+      }
     }
     G.add(g);
     addCol(x, z, 2.2);
@@ -2421,7 +2428,7 @@ export function initCityLife(city, api) {
   for (const C of CHALLENGES[id] || []) extraShops.push(makeChallenge(C));
   // 🌱 Golden Hollow: buy your own plot of land and grow things on it
   if (id === "golden") extraShops.push(makeFarmPlot());
-  // 🎀 Reedmere: Madame Ribbon's Design Studio — make your own hats + clothes
+  // 🎀 Reedmere: Madame Ribbon’s Boutique
   if (id === "reedmere") {
     let at = null;
     for (let r = 56; r < 100 && !at; r += 4) for (let a = 2.2; a < 2.2 + Math.PI * 2 && !at; a += 0.25) {
@@ -2429,7 +2436,7 @@ export function initCityLife(city, api) {
       const z = Math.sin(a) * r;
       if (city.waterAt(x, z) === null && city.waterAt(x + 5, z) === null && city.waterAt(x, z + 5) === null && !city.colliders.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 7)) at = { x, z };
     }
-    if (at) extraShops.push(shopHouse(G, H, at, 0xf4c8d8, "Madame Ribbon's Design Studio", "Madame Ribbon", 0xd85a8a, () => openStudio(api), addCol));
+    if (at) extraShops.push(shopHouse(G, H, at, 0xf4c8d8, "Madame Ribbon’s Boutique", "Madame Ribbon", 0xd85a8a, () => openStudio(api), addCol));
   }
   // 🐄 Golden Hollow's dairy farm · 💎 Frostpine's crystal farm · 🌸 Reedmere's flower garden
   if (id === "golden") extraShops.push(makeDairy());
@@ -2824,27 +2831,11 @@ export function initMuseum(group, H, api) {
 //  One thing per slot: head, ears, neck, body, wrist, feet, back.
 //  Worn warm things keep you warm in Frostpine (see warmthBonus).
 // ======================================================================
-export const WEAR = {
-  reedhat: { slot: "head", icon: "👒", name: "Reed Hat" },
-  strawhat: { slot: "head", icon: "👒", name: "Straw Hat" },
-  sunbonnet: { slot: "head", icon: "🌻", name: "Sunflower Bonnet" },
-  harvestcrown: { slot: "head", icon: "👑", name: "Harvest Crown" },
-  earmuffs: { slot: "ears", icon: "🎧", name: "Woolly Earmuffs", warm: 0.4 },
-  seaglassearring: { slot: "ears", icon: "💎", name: "Sea-Glass Earring" },
-  scarf: { slot: "neck", icon: "🧣", name: "Wool Scarf", warm: 0.7 },
-  shellnecklace: { slot: "neck", icon: "🐚", name: "Shell Necklace" },
-  pearlpendant: { slot: "neck", icon: "⚪", name: "Pearl Pendant" },
-  snowsweater: { slot: "body", icon: "🧶", name: "Snowflake Sweater", warm: 0.6 },
-  shellbracelet: { slot: "wrist", icon: "🐚", name: "Shell Bracelet" },
-  boots: { slot: "feet", icon: "🥾", name: "Snow Boots", warm: 0.7 },
-  fursocks: { slot: "feet", icon: "🧦", name: "Fur-Lined Socks", warm: 0.4 },
-  scholarcape: { slot: "back", icon: "🧥", name: "Scholar's Cape" },
-  explorercape: { slot: "back", icon: "🧥", name: "Explorer's Cape" },
-  royalcape: { slot: "back", icon: "🧥", name: "Royal Cape" },
-};
+import {WEAR,shopKeys,clearFittings,fitClothes} from './fitting.js';
+export {WEAR};
 // each piece of clothing can ONLY be worn in the city that made it
 const WEAR_CITY = {
-  reedhat: "reedmere", seaglassearring: "reedmere", shellnecklace: "reedmere", pearlpendant: "reedmere", shellbracelet: "reedmere",
+  glassnecklace: "reedmere", acornpendant: "reedmere", reedhat: "reedmere", seaglassearring: "reedmere", shellnecklace: "reedmere", pearlpendant: "reedmere", shellbracelet: "reedmere",
   strawhat: "golden", sunbonnet: "golden", harvestcrown: "golden",
   earmuffs: "frostpine", scarf: "frostpine", snowsweater: "frostpine", boots: "frostpine", fursocks: "frostpine",
   scholarcape: "everbough", explorercape: "everbough", royalcape: "everbough",
@@ -2927,15 +2918,20 @@ if (new URLSearchParams(location.search).get("outfit")) {
 /** extra warmth from what you're wearing (0 = none) */
 export const warmthBonus = () => Object.values(wornNow()).reduce((a, k) => a + ((WEAR[k] && WEAR[k].warm) || 0), 0) + (S.owned.wardenlantern ? 3 : 0) + power("warm"); // (🏮 the Warden's Ember Lantern keeps you warm · ✨ powers)
 /** put something on (or take it off) — only in its own city. → a message if you can't */
+// The Paradise outfitter also carries the four regional hats.
+function wardrobeHome(k) {
+  return wardrobeCity === "paradise" && shopKeys.includes(k) && WEAR[k].slot === "head" ? "paradise" : WEAR_CITY[k];
+}
 export function toggleWear(k) {
   const w = WEAR[k];
   if (!w || !S.owned[k]) return null;
-  const home = WEAR_CITY[k];
+  const home = wardrobeHome(k);
   if (home !== "any" && home !== wardrobeCity) return `${w.icon} ${w.name} can only be worn in ${CITY_LABEL[home]}.`;
   const worn = (S.wornBy[home] ||= {});
   if (worn[w.slot] === k) delete worn[w.slot];
   else worn[w.slot] = k;
   save();
+  lookChanged();
   return null;
 }
 export function wardrobeList() {
@@ -2944,7 +2940,7 @@ export function wardrobeList() {
     .map((k) => ({
       key: k, ...WEAR[k], slotName: SLOT_NAMES[WEAR[k].slot],
       worn: wornNow()[WEAR[k].slot] === k,
-      here: WEAR_CITY[k] === wardrobeCity || WEAR_CITY[k] === "any",
+      here: wardrobeHome(k) === wardrobeCity || WEAR_CITY[k] === "any",
       cityName: CITY_LABEL[WEAR_CITY[k]],
     }));
 }
@@ -3115,6 +3111,7 @@ for (const d of S.designs || []) registerDesign(d);
 export function applyLook(model) {
   if (!model) return;
   const u = model.userData;
+  clearFittings(model);
   // dyes
   model.traverse((o) => {
     if (!o.isMesh || o.userData.wardrobe) return;
@@ -3141,16 +3138,19 @@ export function applyLook(model) {
     parent.add(mesh);
     addedNow.push(mesh);
   };
-  // 🎩 wearing a hat? the hood folds away, so the hat sits right ON your head
-  const hatOn = !!wornNow().head;
+  // Thistle wears hats over his hood. Legacy models fold theirs away.
+  const hatOn = !u.faceRig && !!wornNow().head;
   model.traverse((o) => o.userData && o.userData.isHood && (o.visible = !hatOn));
-  for (const [slot, kWorn] of Object.entries(wornNow())) {
+  const outfit=wornNow();
+  if(u.faceRig) fitClothes(model,outfit);
+  for (const [slot, kWorn] of Object.entries(outfit)) {
     const [k, tint] = splitTint(kWorn); // (a new color of the same thing)
     addedNow = [];
     if (WEAR[k] && WEAR[k].design) {
       buildDesign(WEAR[k].design, u, model, add, M);
       continue;
     }
+    if(u.faceRig) continue;
     const g = new THREE.Group();
     if (k === "reedhat" || k === "strawhat" || k === "sunbonnet") {
       const col = k === "reedhat" ? 0xb8a86a : k === "strawhat" ? 0xe8c878 : 0xf0d890;
@@ -3379,57 +3379,12 @@ let shopHouseEnter = null; // main.js: enterHome(roomId, back)
 export const setRoomEnter = (fn) => (shopHouseEnter = fn);
 /** a little shop building with a keeper — opens a dye shop or an outfit shop */
 // ======================================================================
-//  🎀 THE DESIGN STUDIO (Reedmere) — design your OWN hats and clothes:
-//  choose the shape, the colors, a ribbon, flowers, a pattern. Every
-//  design is yours to wear anywhere.
-// ======================================================================
-const STUDIO_COLS = [["Rose", 0xe86a8a], ["Sky", 0x6aa8e8], ["Sunshine", 0xf0c840], ["Meadow", 0x6ab84a], ["Lilac", 0xb88ae8], ["Cream", 0xf4ecd8], ["Cocoa", 0x7a4a2e], ["Midnight", 0x2a2a5a], ["Coral", 0xf07a5a], ["Teal", 0x2a9a9a], ["Ruby", 0xb82a3a], ["Snow", 0xffffff]];
+// Madame Ribbon stocks the same fitted pieces as the Reedmere market.
+// Old handmade outfits stay registered for existing saves.
 export function openStudio(api) {
-  const el = shopEl();
-  const d = { kind: "hat", shape: "sunhat", color: 0xe86a8a, trim: 0xffffff, flower: "daisy", bow: true, pattern: "stripes" };
-  const PRICE = { hat: 18, cape: 22, scarf: 12, sweater: 20 };
-  const swatches = (key) => `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:4px 0">${STUDIO_COLS.map(([nm, c]) => `<button title="${nm}" data-${key}="${c}" style="width:26px;height:26px;border-radius:50%;border:${d[key] === c ? "3px solid #3a2614" : "2px solid #fff"};background:#${c.toString(16).padStart(6, "0")}"></button>`).join("")}</div>`;
-  const opt = (key, list) => `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:4px 0">${list.map(([v, label]) => `<button data-${key}="${v}" style="${String(d[key]) === String(v) ? "background:#5a3a12;color:#fff" : ""}">${label}</button>`).join("")}</div>`;
-  const draw = (msg = "") => {
-    el.innerHTML = `<div class="card" style="width:min(520px,94vw);max-height:86vh;overflow:auto"><h3>🎀 Madame Ribbon's Design Studio</h3><div class="coins">🪙 ${S.coins} · design it yourself — wear it ANYWHERE</div>
-      <h4>What are you making?</h4>${opt("kind", [["hat", "🎩 hat"], ["cape", "🧥 cape"], ["scarf", "🧣 scarf"], ["sweater", "🧶 sweater"]])}
-      ${d.kind === "hat" ? `<h4>Shape</h4>${opt("shape", [["sunhat", "👒 sun hat"], ["tophat", "🎩 top hat"], ["beret", "🎨 beret"], ["bonnet", "🌸 bonnet"]])}` : ""}
-      <h4>Main color</h4>${swatches("color")}
-      <h4>${d.kind === "hat" ? "Ribbon" : "Trim / pattern"} color</h4>${swatches("trim")}
-      ${d.kind === "hat" ? `<h4>Flowers</h4>${opt("flower", [["none", "none"], ["daisy", "🌼 daisies"], ["rose", "🌹 roses"], ["sunflower", "🌻 sunflowers"], ["violet", "💜 violets"]])}<h4>A bow at the back?</h4>${opt("bow", [[true, "🎀 yes"], [false, "no"]])}` : ""}
-      ${d.kind === "scarf" || d.kind === "sweater" ? `<h4>Pattern</h4>${opt("pattern", [["plain", "plain"], ["stripes", "stripes"], ["dots", "polka dots"]])}` : ""}
-      <div style="text-align:center;margin-top:10px"><button id="dmake" style="font:bold 16px system-ui;padding:8px 18px" ${S.coins < cost(PRICE[d.kind], "design") ? "disabled" : ""}>✂️ Make it! (🪙 ${cost(PRICE[d.kind], "design")})</button></div>
-      ${sellClothesHTML()}
-      <div class="msg">${msg}</div><div class="close">Esc — leave · your designs are in your backpack (B → Clothing)</div></div>`;
-    bindSellClothes(el, draw, api);
-    for (const key of ["kind", "shape", "flower", "bow", "pattern", "color", "trim"]) {
-      el.querySelectorAll(`button[data-${key}]`).forEach((b) => (b.onclick = () => {
-        const v = b.dataset[key];
-        d[key] = key === "color" || key === "trim" ? +v : key === "bow" ? v === "true" : v;
-        draw();
-      }));
-    }
-    el.querySelector("#dmake").onclick = () => {
-      const dPrice = cost(PRICE[d.kind], "design");
-      if (S.coins < dPrice) return;
-      const nm = (prompt("Give your design a name!", `My ${d.kind === "hat" ? { sunhat: "Sun Hat", tophat: "Top Hat", beret: "Beret", bonnet: "Bonnet" }[d.shape] : d.kind[0].toUpperCase() + d.kind.slice(1)}`) || "").trim().slice(0, 30);
-      if (!nm) return;
-      S.coins -= dPrice;
-      bought("design");
-      const spec = { ...d, id: "design_" + Date.now(), name: nm };
-      (S.designs ||= []).push(spec);
-      registerDesign(spec);
-      S.owned[spec.id] = true;
-      (S.wornBy.any ||= {})[WEAR[spec.id].slot] = spec.id; // (put it straight on)
-      save();
-      lookChanged();
-      api.chime();
-      draw(`✂️ “${nm}” is finished — and you're wearing it! ${powerText(spec.id)} (Wear it anywhere · swap it in your backpack)`);
-    };
-  };
-  draw();
-  el.classList.add("open");
-  shopOpenNow = true;
+  const items = MARKETS.reedmere.stalls.flatMap(stall => stall.items)
+    .filter(item => shopKeys.includes(item.key));
+  openOutfitShop({vendor: "Madame Ribbon’s Boutique", theme: "reedmere", items}, api);
 }
 export function shopHouse(group, H, at, color, label, keeperName, keeperTunic, onOpen, addCol) {
   const y = H(at.x, at.z);
