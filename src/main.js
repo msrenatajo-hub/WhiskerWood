@@ -584,7 +584,7 @@ let standMouse = null; // the standing model
 let quadBaseY = 0; // resting feet height of the walking model
 let quadScale = 1; // the walking mouse's normal size (used to shrink it for sleeping)
 let standBaseY = 0; // resting feet height of the standing model
-let walkPhase = 0, hopLaunch = 0, landingTime = 0;
+let walkPhase = 0, gaitPace = 0, hopLaunch = 0, landingTime = 0;
 let idleTime = 0; // how long Thistle has been standing still
 let stand = 0; // 0 = on all fours, 1 = fully standing (eases smoothly)
 let jumpVel = 0; // up/down speed while jumping (0 when on the ground)
@@ -4871,11 +4871,12 @@ function updateMousePose(dt, isWalking, travel = isWalking ? WALK_SPEED * dt : 0
     hopPose(quadMouse, jumpVel / hopLaunch, quadBaseY);
     return;
   }
-  if (pace > .01 || landingTime > 0) {
+  gaitPace += (pace - gaitPace) * (1 - Math.exp(-14 * dt));
+  if (pace > .01 || gaitPace > .02 || landingTime > 0) {
     idleTime = 0;
     quadMouse.rotation.y += (0 - quadMouse.rotation.y) * Math.min(1, dt * 8);
     walkPhase += stepPhase(travel / WALK_SPEED, pace);
-    stride(quadMouse, walkPhase, quadBaseY, pace, Math.sin(Math.PI * landingTime / .16));
+    stride(quadMouse, walkPhase, quadBaseY, gaitPace, Math.sin(Math.PI * landingTime / .16));
   } else {
     quadMouse.position.y += (quadBaseY - quadMouse.position.y) * Math.min(1, dt * 10);
     quadMouse.rotation.z += (0 - quadMouse.rotation.z) * Math.min(1, dt * 10);

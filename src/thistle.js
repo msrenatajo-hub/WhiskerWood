@@ -181,10 +181,11 @@ export function dressPlayer(root,head,legs,arms,tunic,hood,withPack,resident=fal
     }
     return group;
   }
-  attach('body',root,origin);
+  const body=attach('body',root,origin);
   attach('head',root,[0,323,0],head);
   attach('hood',head,[0,323,0]).userData.isHood=true;
-  if(withPack || !resident)attach('pack',root,[0,370,-70]).visible=withPack;
+  const pack=(withPack || !resident) && attach('pack',root,[0,370,-70]);
+  if(pack)pack.visible=withPack;
   root.userData.tail=attach('tail',root,[0,534,-68]);
   const nose=attach('nose',head,[7,300,132]);
   const eyes=[];
@@ -198,11 +199,29 @@ export function dressPlayer(root,head,legs,arms,tunic,hood,withPack,resident=fal
     Object.assign(hip.userData,{knee,ankle,elbow});
     legs.push(hip); arms.push(arm);
   }
+  if(!resident){
+    // Keep clothing in turnaround coordinates, rotating the upper body about the belt.
+    const waist=new T.Group(), torso=new T.Group(), pelvis=new T.Group();
+    waist.position.y=233*unit;
+    torso.position.y=-waist.position.y;
+    root.add(waist,pelvis);
+    waist.add(torso);
+    torso.add(body,head,pack,...arms);
+    pelvis.add(...legs,root.userData.tail);
+    Object.assign(root.userData,{waist,torso,pelvis,pack});
+  }
   root.userData.faceRig={eyes,nose,rest:nose.position.y};
   return materials;
 }
 
 export function breathe(u,time){
+  if(u.waist){
+    u.waist.rotation.set(0,0,0);
+    u.pelvis.rotation.y=u.pelvis.position.x=u.waist.position.x=0;
+    u.pack.rotation.x=u.tail.rotation.x=0;
+    u.head.rotation.set(0,0,0);
+    for(const arm of [u.armL,u.armR])arm.rotation.y=arm.rotation.z=0;
+  }
   const {eyes,nose,rest}=u.faceRig;
   const blink=Math.max(0,1-Math.abs(time%4.3-3.6)/.105);
   for(const eye of eyes)eye.scale.y=1-.95*blink;
@@ -216,40 +235,7 @@ export function breathe(u,time){
   }
 }
 
-// Distance in normal-walk seconds. Longer running strides keep the leg
-// motion readable at 3x speed, even on slower displays.
-export function stepPhase(distance,pace){
-  const walk=T.MathUtils.smoothstep(pace,.5,1);
-  const run=T.MathUtils.smoothstep(pace,1,3);
-  return distance*2*Math.PI/(.42+.14*walk+.44*run);
-}
-
-export function stride(mouse,phase,base=0,pace=1,landing=0){
-  const u=mouse.userData;
-  const walk=T.MathUtils.smoothstep(pace,.5,1);
-  const run=T.MathUtils.smoothstep(pace,1,3);
-  const weight=T.MathUtils.smoothstep(pace,0,.45);
-  const reach=weight*(.29+.22*walk+.29*run);
-  let support=0;
-  for(const s of [1,-1]){
-    const hip=s===1?u.legL:u.legR;
-    const arm=s===1?u.armL:u.armR;
-    const {knee,ankle,elbow}=hip.userData;
-    const lift=Math.max(0,-s*Math.cos(phase));
-    const swing=s*Math.sin(phase);
-    knee.rotation.x=weight*(.1+(.54+.52*walk+.53*run)*lift*lift)+.68*landing;
-    hip.rotation.x=reach*swing-knee.rotation.x*.54;
-    ankle.rotation.x=-hip.rotation.x-knee.rotation.x+.28*weight*lift;
-    support=Math.max(support,80*Math.cos(hip.rotation.x)+93*Math.cos(hip.rotation.x+knee.rotation.x));
-    if(arm.userData.carry)continue;
-    arm.rotation.x=-s*reach*Math.sin(phase-.13)+.25*run-.22*landing;
-    elbow.rotation.x=-weight*(.13+.14*walk+.62*run+.18*swing);
-  }
-  mouse.position.y=base+(support-173)*unit+.069*run*Math.sin(phase)**2;
-  mouse.rotation.x+=.14*run+.09*landing;
-  mouse.rotation.z=weight*(.018+.01*walk+.016*run)*Math.cos(phase);
-  u.tail.rotation.y=weight*(.13+.09*walk+.12*run)*Math.sin(phase-.4);
-}
+export {stride,stepPhase} from './thistleGaits.js';
 
 // Vertical velocity is positive at launch, zero at the apex and negative
 // on descent. Extend the legs again before contact, even after a boosted hop.

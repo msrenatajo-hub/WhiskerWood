@@ -157,7 +157,7 @@ export function fitClothes(model,outfit){
     }else if(k==='snowsweater'){
       const colors={coat:0xe3eeff,hem:0x4369a6,shade:0x253d70};
       for(const part of [model.getObjectByName('body'),u.armL,u.armR,u.legL.userData.elbow,u.legR.userData.elbow])fabric(part,colors);
-      const g=group(model);
+      const g=group(u.torso??model);
       for(const s of [-1,1]){
         const patch=new T.Group();
         g.add(patch);
@@ -169,7 +169,7 @@ export function fitClothes(model,outfit){
         }
       }
     }else if(k==='scarf'){
-      const g=group(model);
+      const g=group(u.torso??model);
       for(let i=0;i<2;i++){
         const wrap=hoop(g,0xb52b35,0,397-i*14,0,83,20);
         wrap.rotation.set(Math.PI/2,.12*(i?1:-1),0);
@@ -178,7 +178,7 @@ export function fitClothes(model,outfit){
       tail.rotation.z=.21;
       for(let i=0;i<3;i++)piece(g,new T.BoxGeometry(43,6,3),ivory,49-i*3,295+i*14,94).rotation.z=.21;
     }else if(WEAR[k].slot==='neck'){
-      const g=group(model);
+      const g=group(u.torso??model);
       cord(g,k==='frostpendant'?0xe0efff:gold,[[-69,403,22],[-63,377,70],[0,341,94],[63,377,70],[69,403,22]],3);
       if(k==='moonpendant'){
         hoop(g,gold,0,337,96,6,2);
@@ -225,7 +225,7 @@ export function fitClothes(model,outfit){
     }else if(WEAR[k].slot==='back'){
       const pack=model.getObjectByName('pack');
       if(pack)set(pack,'visible',false);
-      const g=group(model),col={scholarcape:0x33457b,explorercape:0x46643c,royalcape:0x702a76}[k];
+      const g=group(u.torso??model),col={scholarcape:0x33457b,explorercape:0x46643c,royalcape:0x702a76}[k];
       const trim=k==='royalcape'?gold:k==='scholarcape'?0xa3bdd7:0xc6ac6a;
       const v=[],idx=[],hem=[];
       for(let j=0;j<=12;j++)for(let i=0;i<=32;i++){
