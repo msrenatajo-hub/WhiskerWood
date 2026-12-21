@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Everbough · City of Branches</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(#a6c7c5,#f4e6c7 68%,#dbc399);color:#ffefc6;font:13px system-ui;overflow:hidden}canvas{display:block;cursor:grab}canvas:active{cursor:grabbing}header,footer,aside{position:fixed;z-index:2}header{left:18px;top:18px;padding:12px 21px;background:#18392deb;border:1px solid #f5d592;border-radius:4px 21px;box-shadow:0 5px 22px #27210d44;pointer-events:none}h1{margin:0;font:34px Georgia;letter-spacing:1px}small{letter-spacing:2.7px;font-size:10px;font-weight:bold;color:#f9d688}aside{right:18px;top:18px}footer{text-align:center;width:100%;bottom:14px;pointer-events:none}nav,aside{pointer-events:auto;display:inline-flex;gap:2px;background:#143328eb;border:1px solid #ffe1a07a;border-radius:16px;padding:5px;flex-wrap:wrap;justify-content:center;max-width:96vw}button{font:600 12px system-ui;border:0;padding:9px 10px;background:transparent;cursor:pointer;color:inherit;border-radius:11px}button:hover,button.active{background:#f2d39a;color:#17382a}p{margin:6px;text-shadow:0 1px 4px black;font-weight:600} @media(max-width:720px){header{left:6px;top:6px;padding:8px}h1{font-size:20px}small{font-size:8px;letter-spacing:1px}aside{right:6px;top:6px}button{padding:6px;font-size:11px}footer{bottom:5px}}
+</style>
+<header><small>CITY OF BRANCHES</small><h1>Everbough</h1></header>
+<aside><button id="all" class="active">Overview</button><button id="top">Map</button><button id="night">Dusk</button></aside>
+<footer><p>Drag to orbit  ·  Scroll to zoom  ·  Right-drag to pan</p><nav></nav></footer>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {buildEverbough,districts} from './src/everboughModel.js';
+const scene=new T.Scene(),camera=new T.OrthographicCamera(-50,50,40,-40,.1,440),r=new T.WebGLRenderer({alpha:true,antialias:true});
+r.setPixelRatio(Math.min(1.65,devicePixelRatio));document.body.append(r.domElement);
+const city=buildEverbough();scene.add(city);
+const sky=new T.HemisphereLight(0xfff6e0,0xb0a187,1.55),sun=new T.DirectionalLight(0xffe4b1,2.49);
+sun.position.set(47,83,44);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-60,right:60,top:60,bottom:-60,near:.1,far:210});
+sun.shadow.normalBias=.078;sun.shadow.bias=-.00028;
+scene.add(sky,sun);r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;
+const ctl=new OrbitControls(camera,r.domElement);ctl.maxPolarAngle=1.49;ctl.minZoom=.44;ctl.maxZoom=21;
+const $=id=>document.getElementById(id);
+let mode=-1,dirty=true,dusk=false;
+function frame(i){
+ mode=i;const [name,x,y,z,size]=districts[i]||['Everbough',-2,6,9,30];
+ const aspect=innerWidth/innerHeight;
+ const half=i===-2?Math.max(62,62/aspect):i===-1?Math.max(36,49/aspect):Math.max(size*1.27,9,size*1.6/aspect);
+ Object.assign(camera,{left:-half*aspect,right:half*aspect,top:half,bottom:-half,zoom:1});camera.updateProjectionMatrix();
+ ctl.target.set(x,y+(i<0?0:i===0?5:2),z);
+ if(i===-2)ctl.target.set(-3,0,5);
+ camera.position.copy(ctl.target).add(new T.Vector3(i<0?0:24,i===-2?155:i<0?79:62,i===-2?.3:136));
+ ctl.update();dirty=true;
+ document.querySelectorAll('button:not(#night)').forEach(b=>b.classList.toggle('active',b===buttons[i]));
+}
+const buttons=districts.map(([n],i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>frame(i);document.querySelector('nav').append(b);return b});
+buttons[-1]=$('all');buttons[-2]=$('top');$('all').onclick=()=>frame(-1);$('top').onclick=()=>frame(-2);
+$('night').onclick=()=>{dusk=!dusk;$('night').classList.toggle('active',dusk);sky.color.set(dusk?0x98b5ff:0xfff6e0);sky.intensity=dusk?1.02:1.55;sun.color.set(dusk?0xff9d61:0xffe4b1);sun.intensity=dusk?1.18:2.49;document.body.style.background=dusk?'linear-gradient(#282b53,#986a70)':'';dirty=true};
+ctl.addEventListener('change',()=>dirty=true);
+onresize=()=>{r.setSize(innerWidth,innerHeight);frame(mode)};onresize();
+r.setAnimationLoop(()=>{if(dirty){r.render(scene,camera);dirty=false}});
+</script></html>

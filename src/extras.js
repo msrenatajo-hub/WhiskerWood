@@ -1,3 +1,5 @@
+import {cloverGarden} from './cloverGarden.js';
+import {addresses} from './everboughWalk.js';
 // ------------------------------------------------------------
 //  ✨  EXTRAS — the living world after (and around) the story.
 //
@@ -21,7 +23,8 @@ import { inflate, bought } from "./economy.js";
 import { playCutscene } from "./cutscene.js";
 import { glowTexture } from "./phase2.js";
 import { buildThistle } from "./outside.js";
-import { cityState, saveCity, openCard, closeCard, shopHouse } from "./cityLife.js";
+import { homeMiniatures } from "./homeMiniatures.js";
+import { miniatureCatalog, cityState, saveCity, openCard, closeCard, shopHouse } from "./cityLife.js";
 import { genBatch, splitTint, tintKey, nthTint, tintMeshes } from "./restock.js";
 import { bagFood } from "./food.js";
 import { powerText } from "./powers.js";
@@ -188,7 +191,7 @@ export function initExtras(ctx) {
     FEST.items = [];
     for (let k = 0; k < 14; k++) {
       const a = k * 2.39;
-      const r = 6 + (k % 5) * 5;
+      const r = 12 + (k % 5) * 2.3;
       const g = new THREE.Group();
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
@@ -351,7 +354,7 @@ export function initExtras(ctx) {
   let furnShop = null;
   function furnShopBuild() {
     if (furnShop || !ctx.cityBuilt()) return;
-    furnShop = shopHouse(ctx.cityGroup, ctx.cityHeight, { x: -40, z: 30 }, 0xc8a878, "Hearth & Home Furnishings", "Upholsterer Tuft", 0x8a6a4a, openFurnShop, (x, z, r) => ctx.addCityCol(x, z, r));
+    furnShop = shopHouse(ctx.cityGroup, ctx.cityHeight, addresses.tuft, 0xc8a878, "Hearth & Home Furnishings", "Upholsterer Tuft", 0x8a6a4a, openFurnShop, (x, z, r) => ctx.addCityCol(x, z, r));
   }
   // ♾️ bought one of every piece? → three pieces arrive in brand-new colors
   const FURN_BASE = FURNITURE.slice();
@@ -453,6 +456,7 @@ export function initExtras(ctx) {
     return g;
   }
   // the furniture inside the house you're in
+  const decor=homeMiniatures(S,miniatureCatalog,ctx.mouseRig,save,ctx.chime);
   let furnShown = null;
   function syncFurniture() {
     const h = ctx.homeNow();
@@ -488,6 +492,9 @@ export function initExtras(ctx) {
     syncFurniture();
     const c = h.group.userData.chest;
     const list = (S.homes[h.id].furn ||= []);
+    if (!placing && c && near(c.x,c.z,1.6)) return {label:"open your furniture chest",act:openChest};
+    const pickup=!placing && decor.pickup();
+    if(pickup)return pickup;
     for (let i = 0; i < list.length; i++) {
       if (near(list[i].x, list[i].z, 1.2)) {
         return { label: `pick up the ${FURNITURE.find((f) => f.key === list[i].k).name} (back to the chest)`, act: () => {
@@ -497,25 +504,6 @@ export function initExtras(ctx) {
           syncFurniture();
         } };
       }
-    }
-    if (c && near(c.x, c.z, 1.6)) {
-      return { label: "open your furniture chest", act: () => {
-        S.furnOwned ||= {};
-        const have = FURNITURE.filter((f) => S.furnOwned[f.key] > 0);
-        openCard(
-          `<div class="card"><h3>📦 Your Furniture Chest</h3><div class="coins">Pick something — it goes down right where you're standing (walk away first, then come back to the chest!)</div>
-          ${have.length ? have.map((f) => `<div class="item"><span class="ic">${f.icon}</span><span class="nm">${f.name} ×${S.furnOwned[f.key]}</span><button data-k="${f.key}">place it</button></div>`).join("") : `<div class="empty">Empty! Buy furniture at Hearth & Home Furnishings in Everbough.</div>`}
-          <div class="close">Esc — close · placed things: stand on them + E to pick up</div></div>`,
-          (el) =>
-            el.querySelectorAll("button[data-k]").forEach((b) => {
-              b.onclick = () => {
-                closeCard();
-                placing = b.dataset.k;
-                ctx.say(`🛋️ Walk to where you want it, then press E to put it down. (Esc cancels)`, true);
-              };
-            })
-        );
-      } };
     }
     if (placing) {
       return { label: `put the ${FURNITURE.find((f) => f.key === placing).name} down here`, act: () => {
@@ -529,8 +517,40 @@ export function initExtras(ctx) {
     }
     return null;
   }
+  function openChest(){
+    S.furnOwned ||= {};
+    const have=FURNITURE.filter(f=>S.furnOwned[f.key]>0);
+    const minis=decor.chest();
+    openCard(`<div class="card"><h3>📦 Your Furniture Chest</h3>
+      <div class="coins">Walk to a spot and press E to place. Esc cancels.</div>
+      ${minis}
+      <h4>Furniture</h4>
+      ${have.map(f=>`<div class="item"><span class="ic">${f.icon}</span><span class="nm">${f.name} ×${S.furnOwned[f.key]}</span><button data-k="${f.key}">Place</button></div>`).join("")}
+      ${have.length?"":'<div class="empty">Find furniture at Hearth & Home.</div>'}
+      ${minis?"":'<div class="empty">Buy miniatures at Quill & Ink, the Garden Shop and other Everbough shops.</div>'}
+      <div class="close">Esc — close · E near a decoration to store it</div></div>`,el=>{
+      el.querySelectorAll("button[data-store]").forEach(b=>b.onclick=()=>{
+        decor.store(b.dataset.store);
+        openChest();
+      });
+      el.querySelectorAll("button[data-mini]").forEach(b=>b.onclick=()=>{
+        closeCard();
+        decor.begin(b.dataset.mini);
+        ctx.say("R rotates · [ ] adjust height · backslash restores automatic height · − and + change reach",true);
+      });
+      el.querySelectorAll("button[data-k]").forEach(b=>b.onclick=()=>{
+        closeCard();
+        placing=b.dataset.k;
+        ctx.say("🛋️ Walk to where you want it, then press E to put it down. (Esc cancels)",true);
+      });
+    });
+  }
   let placing = null;
   window.addEventListener("keydown", (e) => {
+    if (decor.keydown(e.code)) {
+      e.preventDefault();
+      return;
+    }
     if (e.code === "Escape" && placing) {
       placing = null;
       ctx.say("🛋️ Never mind.");
@@ -1039,7 +1059,7 @@ export function initExtras(ctx) {
   const SHARDS = [
     { key: "hollow", where: "forest", label: "the star shard by the reading rock", at: () => ({ x: ctx.journalPos.x + 2, z: ctx.journalPos.z - 2 }) },
     { key: "pine", where: "roothaven", label: "the star shard at the World Pine's roots", at: () => ({ x: 0, z: 12 }) },
-    { key: "canopy", where: "everbough", label: "the star shard atop the Highcanopy", at: () => ({ x: 92, z: 26 }), high: true },
+    { key: "canopy", where: "everbough", label: "the star shard atop the Highcanopy", at: () => ({ x: 47, z: -85 }), high: true },
   ];
   const shardMeshes = {};
   const shardsUnlocked = () => !!(ctx.storyPhase && ctx.storyPhase() >= 14); // (Phase 14: the Road to Silverveil)
@@ -1338,11 +1358,14 @@ export function initExtras(ctx) {
   }
 
   // ================================================================ hooks
+  let garden;
   function interactable() {
     if (PH.on) return null;
     const p = me();
     const w = where();
     if (w === "everbough") {
+      const plot=garden?.(p);
+      if(plot)return plot;
       if (festHost && near(festHost.x, festHost.z, 2.6) && !FEST.on) return { label: `talk to the Festival Host — the ${season().fest}`, act: startFestival };
       if (furnShop) {
         const f = furnShop.interactable(p);
@@ -1381,6 +1404,8 @@ export function initExtras(ctx) {
     }
     // everything that lives in Everbough
     if (ctx.cityBuilt()) {
+      garden ||= cloverGarden(S,ctx.cityGroup,{openCard,closeCard,save,chime:ctx.chime,say:ctx.say,harvest:ctx.harvest});
+      if(ctx.world()==="everbough")garden.update();
       festHostBuild();
       furnShopBuild();
       guildBuild();
@@ -1405,6 +1430,7 @@ export function initExtras(ctx) {
     shardsUpdate(t);
     silverUpdate();
     if (ctx.homeNow()) syncFurniture();
+    decor.sync(ctx.homeNow());
   }
 
   // (test views)
@@ -1419,6 +1445,7 @@ export function initExtras(ctx) {
   return {
     update,
     interactable,
+    placement: () => decor.placement(),
     photoCamera,
     photoOn: () => PH.on,
     silverveilOpen,

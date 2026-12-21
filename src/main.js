@@ -1,3 +1,4 @@
+import {addresses,createBough,visits} from './everboughWalk.js';
 // ============================================================
 //  WhiskerWood — a low-poly mouse life simulator 🐭
 //  This file builds the den and lets you control the mouse.
@@ -31,6 +32,7 @@ import { FOOD, setFoodAdder, bagFood } from "./food.js";
 import { power, powerText, powerSummaryHTML, CRAFT_FOOD } from "./powers.js";
 import { chitter, speakerOf } from "./chitter.js";
 import { initGameEditor, toggleEditor, updateEditor } from "./gameEditor.js";
+import { initEverFolk } from "./everFolk.js";
 import { initFriends } from "./friends.js";
 import { initMore } from "./more.js";
 import { initMore2 } from "./more2.js";
@@ -1584,607 +1586,41 @@ const cityGroup = new THREE.Group();
 cityGroup.visible = false;
 scene.add(cityGroup);
 cityGroup.userData.editKey = "everbough";
-const CITY_R = 260; // roughly half the main world's playable heart
-const cityGate = new THREE.Vector3(40, 0, CITY_R * 0.55); // the Root Entrance home (SE edge)
-let cityBuilt = false;
-let cityFireflies = null;
-
-// gentle rolling forest floor that flattens at the plaza and climbs into a
-// ring of forest at the rim (so you can't wander off the edge of the world)
-function cityHeight(x, z) {
-  const d = Math.hypot(x, z);
-  // dead flat across the whole Market Circle, easing into GENTLE hills
-  const plaza = 1 - Math.min(1, Math.max(0, d - 38) / 75);
-  let h = (Math.sin(x * 0.02) * 1.3 + Math.cos(z * 0.023) * 1.4) * (1 - plaza);
-  const rim = Math.max(0, (d - CITY_R * 0.8) / (CITY_R * 0.22));
-  h += rim * rim * 80; // the forest wall rises at the edge
-  return h;
+const cityGate = addresses.gate;
+let cityBuilt = false, cityFireflies = null, bough;
+const outsideCityCol = [];
+// The story places characters before the first visit.
+function cityFloor(x,z) {
+  bough ||= createBough();
+  return bough.floor(x,z) ?? 0;
 }
-
-// What you actually WALK on in Everbough: the ground — or, inside the
-// Market Circle, the top of its stone plaza slab (0.4 thick).
-function cityFloor(x, z) {
-  return cityHeight(x, z) + (Math.hypot(x, z) < 33.8 ? 0.4 : 0);
-}
-
-function buildEverbough() {
-  cityBuilt = true;
-  const F = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true, ...e });
-  const bark = F(0x6b4a2c);
-  const barkDark = F(0x4e3620);
-  const leaf = F(0x3f6a34);
-  const leafHi = F(0x5a8a42);
-  const plank = F(0x8a6238);
-  const stone = F(0x9a978c);
-  const roofCols = [0xa8524a, 0x4a7a8a, 0x6a8a4a, 0xc9a04a, 0x7a5a9a, 0xb0703a];
-  const glassWarm = F(0xffe6a8, { emissive: 0xffbe52, emissiveIntensity: 1.8 });
-
-  // ---- the forest floor + surrounding tree wall ----
-  // (many rings, so the ground follows the hills everywhere — a plain circle
-  // has no points between its middle and its rim, and the rising forest wall
-  // turned it into a huge cone floating OVER the whole city)
-  const floorGeo = new THREE.RingGeometry(0.001, CITY_R, 96, 90);
-  const fp = floorGeo.attributes.position;
-  const fc = new Float32Array(fp.count * 3);
-  const gLo = new THREE.Color(0x3f5a2e), gHi = new THREE.Color(0x6a944a), tmp = new THREE.Color();
-  for (let i = 0; i < fp.count; i++) {
-    const x = fp.getX(i), y = fp.getY(i);
-    tmp.copy(gLo).lerp(gHi, Math.min(1, (Math.sin(x * 0.05) + Math.cos(y * 0.05) + 2) / 4));
-    fc[i * 3] = tmp.r; fc[i * 3 + 1] = tmp.g; fc[i * 3 + 2] = tmp.b;
+function buildEverbough(){
+  bough ||= createBough();
+  cityBuilt=true;
+  cityGroup.add(bough.model);
+  outsideCityCol.push(...bough.solids);
+  window.__plazaFloor=bough.model.getObjectByName("Market Circle");
+  // A sign at the start of each route, facing the plaza.
+  for (const [label,x,z] of [
+    ["Grand Library",-16,-25],["Highcanopy & Tailor",22,-20],
+    ["Dye Salon & Millroot",-28,-9],["Hearth & Home",30,-2],
+    ["Clover Rise · House",-12,88],["Greenhollow & Docks",-7,29],["Root Entrance",-24,15]
+  ]){
+    const sign=signBoard(label,{w:4,h:.83,style:"wood"});
+    const y=cityFloor(x,z);
+    sign.position.set(x,y+1.98,z);
+    sign.rotation.y=Math.atan2(-x,-z);
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(.088,.12,2,7),new THREE.MeshStandardMaterial({color:0x68412a}));
+    post.position.set(x,y+1,z);
+    cityGroup.add(post,sign);
   }
-  floorGeo.setAttribute("color", new THREE.BufferAttribute(fc, 3));
-  // displace the floor to the SAME hills everything stands on — the walk
-  // floor, the buildings and the visual ground must all agree
-  for (let i = 0; i < fp.count; i++) {
-    fp.setZ(i, cityHeight(fp.getX(i), -fp.getY(i)));
-  }
-  floorGeo.computeVertexNormals();
-  const floor = new THREE.Mesh(floorGeo, F(0xffffff, { vertexColors: true }));
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  cityGroup.add(floor);
-
-  // a ring of tall forest pines walling the city in
-  const pine = (px, pz, scale, dark) => {
-    const g = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5 * scale, 0.9 * scale, 6 * scale, 6), barkDark);
-    trunk.position.y = 3 * scale;
-    g.add(trunk);
-    for (let t = 0; t < 3; t++) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry((4 - t) * scale, 5 * scale, 7), dark ? leaf : leafHi);
-      cone.position.y = (5 + t * 3) * scale;
-      g.add(cone);
-    }
-    g.position.set(px, cityHeight(px, pz) - 1, pz);
-    g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    cityGroup.add(g);
-  };
-  for (let ring = 0; ring < 2; ring++) {
-    const rr = CITY_R * (0.9 + ring * 0.07), count = 54 - ring * 8;
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + ring * 0.3;
-      pine(Math.cos(a) * rr, Math.sin(a) * rr, 3 + (i % 3) * 0.9, i % 2 === 0);
-    }
-  }
-
-  // ---- a little cluster of homes on a platform (a "district") ----
-  const homeCluster = (n) => {
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      const hx = Math.cos(a) * (2.6 + (i % 2) * 1.2), hz = Math.sin(a) * (2.6 + (i % 2) * 1.2);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.4, 1.5), F(0xd8c49a));
-      body.position.set(hx, 0.7, hz);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.35, 1.1, 4), F(roofCols[i % roofCols.length]));
-      roof.rotation.y = Math.PI / 4;
-      roof.position.set(hx, 1.95, hz);
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.4, 0.05), glassWarm);
-      win.position.set(hx, 0.8, hz + 0.78);
-      const g = new THREE.Group();
-      g.add(body, roof, win);
-      g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-      return_g_push(g);
-    }
-  };
-  // (helper closure needs the deck group; defined per-tree below)
-
-  // ---- ONE great tree with a deck, homes, and a climbable trunk ----
-  const platforms = []; // {x,z,r,y} decks you can stand on
-  const trunks = []; // climbable trunk stacks
-  function greatTree(tx, tz, trunkH, deckR, opts = {}) {
-    const gy = cityHeight(tx, tz);
-    // the massive trunk
-    const seg = 8;
-    for (let i = 0; i < seg; i++) {
-      const r0 = (deckR * 0.55) * (1 - i / seg * 0.4);
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(r0 * 0.86, r0, trunkH / seg + 0.4, 9), i % 2 ? bark : barkDark);
-      trunk.position.set(tx, gy + (i + 0.5) * (trunkH / seg), tz);
-      trunk.castShadow = true;
-      cityGroup.add(trunk);
-    }
-    // spreading roots at the base
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const root = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.4, deckR * 0.9, 6), barkDark);
-      root.rotation.z = 0.9; root.rotation.y = -a;
-      root.position.set(tx + Math.cos(a) * deckR * 0.4, gy + 0.6, tz + Math.sin(a) * deckR * 0.4);
-      root.castShadow = true;
-      cityGroup.add(root);
-    }
-    // the round wooden DECK
-    const deckY = gy + trunkH;
-    const deck = new THREE.Mesh(new THREE.CylinderGeometry(deckR, deckR, 0.6, 20), plank);
-    deck.position.set(tx, deckY, tz);
-    deck.castShadow = true; deck.receiveShadow = true;
-    cityGroup.add(deck);
-    const rail = new THREE.Mesh(new THREE.TorusGeometry(deckR - 0.2, 0.12, 6, 24), bark);
-    rail.rotation.x = Math.PI / 2; rail.position.set(tx, deckY + 0.9, tz);
-    cityGroup.add(rail);
-    // the leafy canopy above the deck (not on the Highcanopy — open to the stars)
-    for (let i = 0; i < 0; i++) { // (no leaves on the great trees — bare bark, open to the sky)
-      const a = i * 1.7;
-      const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(deckR * (0.7 + (i % 2) * 0.3), 0), i % 2 ? leaf : leafHi);
-      ball.position.set(tx + Math.cos(a) * deckR * 0.5, deckY + trunkH * 0.45 + (i % 3) * 4, tz + Math.sin(a) * deckR * 0.5);
-      ball.castShadow = true;
-      cityGroup.add(ball);
-    }
-    // homes + warm lantern-posts on the deck
-    const deckG = new THREE.Group();
-    deckG.position.set(tx, deckY + 0.3, tz);
-    cityGroup.add(deckG);
-    const push = (g2) => deckG.add(g2);
-    const homes = opts.homes ?? 4;
-    for (let i = 0; i < homes; i++) {
-      const a = (i / homes) * Math.PI * 2 + 0.4;
-      const rr = deckR * 0.55;
-      const hx = Math.cos(a) * rr, hz = Math.sin(a) * rr;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.5, 1.6), F(0xd8c49a));
-      body.position.set(hx, 0.75, hz);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.45, 1.2, 4), F(roofCols[(i + opts.roofOff | 0) % roofCols.length]));
-      roof.rotation.y = Math.PI / 4; roof.position.set(hx, 2.1, hz);
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.45, 0.06), glassWarm);
-      win.position.set(hx, 0.85, hz + 0.84);
-      body.castShadow = roof.castShadow = true;
-      push(body); push(roof); push(win);
-    }
-    // a lantern post
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.8, 6), bark);
-    post.position.set(0, 0.9, 0);
-    const lant = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.4), glassWarm);
-    lant.position.set(0, 1.9, 0);
-    push(post); push(lant);
-    const deckLight = new THREE.PointLight(0xffc46a, 26, deckR * 2.4, 1.7);
-    deckLight.position.set(tx, deckY + 3, tz);
-    cityGroup.add(deckLight);
-
-    // register the deck as a floor + the trunk as climbable
-    platforms.push({ x: tx, z: tz, r: deckR - 0.4, y: deckY + 0.6 });
-    const samples = [];
-    for (let y = 0; y <= trunkH; y += 5) {
-      const r0 = (deckR * 0.55) * (1 - (y / trunkH) * 0.4);
-      samples.push({ y: gy + y, x: tx, z: tz, r: r0 });
-    }
-    trunks.push({ type: "trunk", samples });
-    return { tx, tz, deckY, deckR, gy };
-  }
-
-  // ---- lay out the five great trees around the Market Circle ----
-  const heart = greatTree(0, -60, 46, 24, { homes: 0, roofOff: 0 }); // The Heartwood (Grand Library)
-  const canopy = greatTree(90, 30, 60, 13, { homes: 1, roofOff: 1, noLeaves: true }); // The Highcanopy (observatory)
-
-  // a reusable parchment name-plaque, just like the map's little banners
-  // (🪧 big, crisp, unlit and readable from both sides — see signs.js)
-  const makePlaque = (title, sub, w = 6.4) => signBoard(sub ? title + "\n" + sub : title, { w, h: w * 0.3, style: "gold" });
-
-  // ================================================================
-  //  🔭  THE HIGHCANOPY — the observatory and lookout, to the map:
-  //  a stone-and-cream tower crowned with a slitted dome, the great
-  //  telescope poking at the sky, a crow's-nest lookout with its own
-  //  spyglass, pennants, and the name-plaque facing the bridges.
-  // ================================================================
-  {
-    const ox = canopy.tx - 2.5, oz = canopy.tz - 2.5;
-    const dy = canopy.deckY + 0.3;
-    // stone base drum + cream tower with a doorway and windows
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.5, 2.2, 12), stone);
-    drum.position.set(ox, dy + 1.1, oz);
-    drum.castShadow = true;
-    cityGroup.add(drum);
-    const towerBody = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.9, 6, 12), F(0xe2d6b8));
-    towerBody.position.set(ox, dy + 5.2, oz);
-    towerBody.castShadow = true;
-    cityGroup.add(towerBody);
-    const doorway = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.9, 0.3), barkDark);
-    doorway.position.set(ox, dy + 1.5, oz + 3.35);
-    cityGroup.add(doorway);
-    for (let w = 0; w < 4; w++) {
-      const wa = 0.8 + w * 1.55;
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.9, 0.12), glassWarm);
-      win.position.set(ox + Math.sin(wa) * 2.75, dy + 4.6 + (w % 2) * 1.6, oz + Math.cos(wa) * 2.75);
-      win.rotation.y = wa;
-      cityGroup.add(win);
-    }
-    // the DOME, split with an observing slit
-    const domeMat2 = F(0x4a7a8a, { roughness: 0.6 });
-    for (const sx of [-1, 1]) {
-      const half = new THREE.Mesh(
-        new THREE.SphereGeometry(3.1, 12, 8, sx > 0 ? 0.22 : Math.PI + 0.22, Math.PI - 0.44, 0, Math.PI / 2),
-        domeMat2
-      );
-      half.position.set(ox, dy + 8.2, oz);
-      half.castShadow = true;
-      cityGroup.add(half);
-    }
-    // the great telescope, aimed through the slit at the sky
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 7, 10), F(0x6a5a48, { roughness: 0.5, metalness: 0.3 }));
-    tube.rotation.x = -0.75;
-    tube.position.set(ox, dy + 10.3, oz + 1.8);
-    cityGroup.add(tube);
-    const tubeRim = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.12, 6, 12), F(0xc9a04a, { metalness: 0.5, roughness: 0.4 }));
-    tubeRim.rotation.x = -0.75 + Math.PI / 2;
-    tubeRim.position.set(ox, dy + 12.6, oz + 4.15);
-    cityGroup.add(tubeRim);
-    const eyepiece = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 1.1, 8), F(0x3a3430));
-    eyepiece.rotation.x = -0.75;
-    eyepiece.position.set(ox, dy + 7.6, oz - 0.9);
-    cityGroup.add(eyepiece);
-
-    // the crow's-nest LOOKOUT: a small high ring off the deck's edge
-    const lx = canopy.tx + 6.5, lz = canopy.tz + 5.5;
-    const nest = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 0.5, 12), plank);
-    nest.position.set(lx, dy + 4, lz);
-    nest.castShadow = true;
-    cityGroup.add(nest);
-    const nestRail = new THREE.Mesh(new THREE.TorusGeometry(2.75, 0.12, 6, 18), bark);
-    nestRail.rotation.x = Math.PI / 2;
-    nestRail.position.set(lx, dy + 5.1, lz);
-    cityGroup.add(nestRail);
-    for (let i = 0; i < 3; i++) {
-      const pa = (i / 3) * Math.PI * 2;
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 4.2, 6), bark);
-      leg.position.set(lx + Math.cos(pa) * 2, dy + 1.9, lz + Math.sin(pa) * 2);
-      cityGroup.add(leg);
-    }
-    // steps up to the crow's nest
-    for (let st = 0; st < 4; st++) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.25, 1.1), plank);
-      step.position.set(lx - 3.6 + st * 0.6, dy + 0.9 + st * 0.95, lz - 3.6 + st * 0.7);
-      cityGroup.add(step);
-      platforms.push({ x: step.position.x, z: step.position.z, r: 1.1, y: step.position.y + 0.15 });
-    }
-    platforms.push({ x: lx, z: lz, r: 2.8, y: dy + 4.3 }); // the nest is a floor
-    // the little brass spyglass on its tripod
-    const spy = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 1.6, 8), F(0xc9a04a, { metalness: 0.6, roughness: 0.35 }));
-    spy.rotation.x = -0.6;
-    spy.rotation.y = 0.4;
-    spy.position.set(lx, dy + 5.6, lz);
-    cityGroup.add(spy);
-    for (let i = 0; i < 3; i++) {
-      const pa = 0.6 + (i / 3) * Math.PI * 2;
-      const tleg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 4), barkDark);
-      tleg.rotation.z = Math.cos(pa) * 0.35;
-      tleg.rotation.x = Math.sin(pa) * 0.35;
-      tleg.position.set(lx + Math.cos(pa) * 0.3, dy + 4.9, lz + Math.sin(pa) * 0.3);
-      cityGroup.add(tleg);
-    }
-
-    // pennants strung from the dome to the tea-blue watchtower
-    const startP = new THREE.Vector3(ox, dy + 10.6, oz);
-    const endP = new THREE.Vector3(canopy.tx - 5, dy + 8.5, canopy.tz - 3);
-    for (let i = 1; i < 7; i++) {
-      const t = i / 7;
-      const px2 = startP.x + (endP.x - startP.x) * t;
-      const py2 = startP.y + (endP.y - startP.y) * t - Math.sin(t * Math.PI) * 1.1;
-      const pz2 = startP.z + (endP.z - startP.z) * t;
-      const flag = new THREE.Mesh(
-        new THREE.ConeGeometry(0.32, 0.75, 3),
-        F(roofCols[i % roofCols.length])
-      );
-      flag.rotation.x = Math.PI; // little triangle hanging point-down
-      flag.position.set(px2, py2 - 0.4, pz2);
-      cityGroup.add(flag);
-    }
-
-    // the name-plaque, facing the bridge from the Heartwood
-    const hcPlaque = makePlaque("THE HIGHCANOPY", "Watch and learn");
-    hcPlaque.position.set(canopy.tx - 8, dy + 3.2, canopy.tz - 6.5);
-    hcPlaque.lookAt(heart.tx, dy + 2, heart.tz);
-    cityGroup.add(hcPlaque);
-
-    // a warm observatory light
-    const obsLight = new THREE.PointLight(0xffc46a, 30, 22, 1.7);
-    obsLight.position.set(ox, dy + 6, oz + 3);
-    cityGroup.add(obsLight);
-  }
-  const leaves = greatTree(-95, 20, 40, 14, { homes: 0, roofOff: 2 }); // The Learning Leaves (school)
-
-  // ================================================================
-  //  📚  THE LEARNING LEAVES — the school in the branches, to the map:
-  //  a peaked schoolhouse hall, twin purple-spired towers joined by a
-  //  little bridge, the school bell, purple banners, and the plaque.
-  // ================================================================
-  {
-    const dy = leaves.deckY + 0.3;
-    const sx = leaves.tx, sz = leaves.tz;
-    // the schoolhouse hall: peaked roof, big double door, round window
-    const hall = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.2, 4.6), F(0xd8c49a));
-    hall.position.set(sx + 1.5, dy + 1.6, sz + 2.5);
-    hall.castShadow = true;
-    cityGroup.add(hall);
-    const hallRoof = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 3.9, 2.6, 4), F(0x7a5a9a));
-    hallRoof.rotation.y = Math.PI / 4;
-    hallRoof.scale.z = 0.72;
-    hallRoof.position.set(sx + 1.5, dy + 4.5, sz + 2.5);
-    hallRoof.castShadow = true;
-    cityGroup.add(hallRoof);
-    for (const ddx of [-0.55, 0.55]) {
-      const door = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.1, 0.14), barkDark);
-      door.position.set(sx + 1.5 + ddx, dy + 1.05, sz + 4.85);
-      cityGroup.add(door);
-    }
-    const roundWin = new THREE.Mesh(new THREE.CircleGeometry(0.66, 14), glassWarm);
-    roundWin.position.set(sx + 1.5, dy + 3.6, sz + 4.83);
-    cityGroup.add(roundWin);
-    for (const wx of [-2.2, 2.2]) {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.0, 0.9), glassWarm);
-      win.position.set(sx + 1.5 + (wx > 0 ? 3.2 : -3.2), dy + 1.8, sz + 2.5);
-      cityGroup.add(win);
-    }
-    // the twin purple towers, one taller, joined by a tiny plank bridge
-    const twin = (tx3, tz3, h3) => {
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.6, h3, 9), F(0xd8c49a));
-      body.position.set(tx3, dy + h3 / 2, tz3);
-      body.castShadow = true;
-      cityGroup.add(body);
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(1.9, h3 * 0.75, 9), F(0x7a5a9a));
-      spire.position.set(tx3, dy + h3 + h3 * 0.37, tz3);
-      spire.castShadow = true;
-      cityGroup.add(spire);
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.75, 0.12), glassWarm);
-      win.position.set(tx3, dy + h3 * 0.62, tz3 + 1.62);
-      cityGroup.add(win);
-      return { tx3, tz3, h3 };
-    };
-    const t1 = twin(sx - 4.2, sz - 2.6, 7.5);
-    const t2 = twin(sx - 0.6, sz - 4.4, 5.4);
-    // the little bridge between the twins
-    const span = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.22, 1.0), plank);
-    span.position.set((t1.tx3 + t2.tx3) / 2, dy + 4.7, (t1.tz3 + t2.tz3) / 2);
-    span.lookAt(t2.tx3, dy + 4.7, t2.tz3);
-    span.rotation.y += Math.PI / 2;
-    cityGroup.add(span);
-    // the school bell on its post by the doors
-    const bellPost = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 2.8, 6), bark);
-    bellPost.position.set(sx + 5.6, dy + 1.4, sz + 4.2);
-    const bellArm = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 0.12), bark);
-    bellArm.position.set(sx + 5.9, dy + 2.75, sz + 4.2);
-    const bell2 = new THREE.Mesh(
-      new THREE.ConeGeometry(0.3, 0.42, 8),
-      F(0xc8a03a, { roughness: 0.4, metalness: 0.4 })
-    );
-    bell2.position.set(sx + 6.25, dy + 2.5, sz + 4.2);
-    cityGroup.add(bellPost, bellArm, bell2);
-    // purple banners hanging off the deck rim
-    for (let i = 0; i < 3; i++) {
-      const ba = Math.PI * 0.9 + i * 0.5;
-      const banner = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.4, 0.08), F(i % 2 ? 0x7a5a9a : 0x9a7ab8));
-      banner.position.set(sx + Math.cos(ba) * 13.4, dy - 1.4, sz + Math.sin(ba) * 13.4);
-      banner.lookAt(sx, dy - 1.4, sz);
-      cityGroup.add(banner);
-      const bannerTip = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.7, 4), F(i % 2 ? 0x7a5a9a : 0x9a7ab8));
-      bannerTip.rotation.x = Math.PI;
-      bannerTip.position.set(sx + Math.cos(ba) * 13.4, dy - 2.9, sz + Math.sin(ba) * 13.4);
-      cityGroup.add(bannerTip);
-    }
-    // the name-plaque facing the Heartwood bridge
-    const llPlaque = makePlaque("THE LEARNING LEAVES", "Knowledge grows here", 7.4);
-    llPlaque.position.set(sx + 9, dy + 3, sz - 3);
-    llPlaque.lookAt(heart.tx, dy + 2.4, heart.tz);
-    cityGroup.add(llPlaque);
-    const llLight = new THREE.PointLight(0xffc46a, 26, 20, 1.7);
-    llLight.position.set(sx + 1.5, dy + 3.4, sz + 4);
-    cityGroup.add(llLight);
-  }
-  const mill = greatTree(-70, 100, 30, 13, { homes: 3, roofOff: 3 }); // The Millroot
-  const green = greatTree(70, 105, 28, 15, { homes: 5, roofOff: 4 }); // The Greenhollow
-
-  // ---- the Market Circle: a stone plaza + fountain at the very heart ----
-  const plazaFloor = new THREE.Mesh(new THREE.CylinderGeometry(34, 34, 0.4, 32), F(0xbdae94));
-  window.__plazaFloor = plazaFloor;
-  plazaFloor.position.set(0, cityHeight(0, 0) + 0.2, 0);
-  plazaFloor.receiveShadow = true;
-  cityGroup.add(plazaFloor);
-  for (let i = 0; i < 3; i++) {
-    const ringM = new THREE.Mesh(new THREE.TorusGeometry(10 + i * 8, 0.25, 5, 40), stone);
-    ringM.rotation.x = Math.PI / 2; ringM.position.set(0, cityHeight(0, 0) + 0.42, 0);
-    cityGroup.add(ringM);
-  }
-  const fBase = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.6, 1.2, 16), stone);
-  fBase.position.set(0, cityHeight(0, 0) + 0.6, 0);
-  cityGroup.add(fBase);
-  const fWater = new THREE.Mesh(new THREE.CircleGeometry(3.6, 20), F(0x4aa3c0, { emissive: 0x2a6a8a, emissiveIntensity: 0.4, roughness: 0.15 }));
-  fWater.rotation.x = -Math.PI / 2; fWater.position.set(0, cityHeight(0, 0) + 1.25, 0);
-  cityGroup.add(fWater);
-  const fSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 2.4, 8), stone);
-  fSpout.position.set(0, cityHeight(0, 0) + 2.4, 0);
-  cityGroup.add(fSpout);
-  // ================================================================
-  //  🛍  MARKET CIRCLE — trade and gather, to the map: striped awning
-  //  stalls with goods on the counters, the fountain monument, and
-  //  strings of festival lights criss-crossing the plaza.
-  // ================================================================
-  // initEverboughMarket places each display with its vendor and collider.
-  // the fountain monument: a slender stone spire rising from the water
-  const monu = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 4.2, 8), stone);
-  monu.position.set(0, cityHeight(0, 0) + 3.2, 0);
-  cityGroup.add(monu);
-  const monuTop = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.4, 8), stone);
-  monuTop.position.set(0, cityHeight(0, 0) + 5.9, 0);
-  cityGroup.add(monuTop);
-  const monuGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), F(0x9fd8ff, { emissive: 0x5fb8f0, emissiveIntensity: 1.2 }));
-  monuGem.position.set(0, cityHeight(0, 0) + 7, 0);
-  cityGroup.add(monuGem);
-  // festival light-strings criss-crossing the plaza on four posts
-  {
-    const postR = 30;
-    const posts = [];
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const px2 = Math.cos(a) * postR, pz2 = Math.sin(a) * postR;
-      const py2 = cityHeight(px2, pz2);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 5, 6), bark);
-      post.position.set(px2, py2 + 2.5, pz2);
-      cityGroup.add(post);
-      posts.push(new THREE.Vector3(px2, py2 + 5, pz2));
-    }
-    const pairs = [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 3]];
-    for (const [a2, b2] of pairs) {
-      for (let i = 1; i < 8; i++) {
-        const t = i / 8;
-        const px2 = posts[a2].x + (posts[b2].x - posts[a2].x) * t;
-        const py2 = posts[a2].y + (posts[b2].y - posts[a2].y) * t - Math.sin(t * Math.PI) * 1.6;
-        const pz2 = posts[a2].z + (posts[b2].z - posts[a2].z) * t;
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), glassWarm);
-        bulb.position.set(px2, py2, pz2);
-        cityGroup.add(bulb);
-      }
-    }
-  }
-  // the plaza's plaque on the fountain rim
-  const mcPlaque = makePlaque("MARKET CIRCLE", "Trade and gather", 5.6);
-  mcPlaque.position.set(0, cityHeight(0, 0) + 2.2, 6.2);
-  cityGroup.add(mcPlaque);
-
-  // ---- wooden BRIDGES arcing between the great trees ----
-  const bridge = (A, B) => {
-    const steps = Math.ceil(Math.hypot(B.tx - A.tx, B.tz - A.tz) / 2.1); // planks nearly touch
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const x = A.tx + (B.tx - A.tx) * t;
-      const z = A.tz + (B.tz - A.tz) * t;
-      const y = A.deckY + (B.deckY - A.deckY) * t + Math.sin(t * Math.PI) * 4; // gentle arc
-      const plankM = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.2, 1.6), plank);
-      plankM.position.set(x, y, z);
-      plankM.lookAt(B.tx, y, B.tz);
-      plankM.castShadow = true;
-      cityGroup.add(plankM);
-      platforms.push({ x, z, r: 1.6, y: y + 0.12 }); // you can WALK the bridges
-      // little lanterns strung along the way
-      if (i % 4 === 2) {
-        const bl = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), glassWarm);
-        bl.position.set(x, y + 1.6, z);
-        cityGroup.add(bl);
-      }
-    }
-  };
-  bridge(heart, canopy);
-  bridge(heart, leaves);
-  bridge(heart, mill);
-  bridge(heart, green);
-
-  // ---- the Millroot waterwheel + a stream with a little waterfall ----
-  const wheel = new THREE.Group();
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 8), barkDark);
-  hub.rotation.z = Math.PI / 2; wheel.add(hub);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5, 0.2), bark);
-    spoke.rotation.x = a; wheel.add(spoke);
-    const paddle = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 0.15), plank);
-    paddle.position.set(0, Math.cos(a) * 2.5, Math.sin(a) * 2.5); wheel.add(paddle);
-  }
-  wheel.position.set(mill.tx + 15, cityHeight(mill.tx + 15, mill.tz + 6) + 2.4, mill.tz + 6);
-  cityGroup.add(wheel);
-  cityWheel = wheel;
-
-  // ================================================================
-  //  ⚙️  THE MILLROOT — work and craft, to the map: the green-roofed
-  //  mill workshop driving the wheel, a smoking chimney, crates and
-  //  barrels and a lumber pile, and the name-plaque out front.
-  // ================================================================
-  {
-    const mx = mill.tx - 1, mz = mill.tz + 19; // beside the wheel & pond
-    const my = cityHeight(mx, mz);
-    // the workshop: cream walls, deep-green pyramid roof
-    const shed = new THREE.Mesh(new THREE.BoxGeometry(7.5, 4.2, 5.6), F(0xd8c49a));
-    shed.position.set(mx, my + 2.1, mz);
-    shed.castShadow = true;
-    cityGroup.add(shed);
-    const shedRoof = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 5.4, 3, 4), F(0x4a7a4a));
-    shedRoof.rotation.y = Math.PI / 4;
-    shedRoof.scale.z = 0.8;
-    shedRoof.position.set(mx, my + 5.6, mz);
-    shedRoof.castShadow = true;
-    cityGroup.add(shedRoof);
-    const shedDoor = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.6, 0.16), barkDark);
-    shedDoor.position.set(mx + 3.8, my + 1.3, mz - 1);
-    shedDoor.rotation.y = Math.PI / 2;
-    cityGroup.add(shedDoor);
-    for (const wz2 of [-1.6, 1.6]) {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 0.14), glassWarm);
-      win.position.set(mx + wz2, my + 2.4, mz + 2.86);
-      cityGroup.add(win);
-    }
-    // the stone chimney with lazy smoke puffs
-    const chim = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.4, 1.1), stone);
-    chim.position.set(mx - 2.4, my + 6.4, mz - 1.4);
-    cityGroup.add(chim);
-    const smokeMat = new THREE.MeshBasicMaterial({ color: 0xd8d8d4, transparent: true, opacity: 0.4, depthWrite: false });
-    for (let i = 0; i < 3; i++) {
-      const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5 + i * 0.3, 0), smokeMat);
-      puff.position.set(mx - 2.4 + i * 0.4, my + 8.6 + i * 1.3, mz - 1.4 - i * 0.2);
-      cityGroup.add(puff);
-    }
-    // the axle from the shed wall out to the waterwheel hub
-    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 12, 7), barkDark);
-    axle.rotation.z = Math.PI / 2;
-    axle.rotation.y = 0.35;
-    axle.position.set((mx + mill.tx + 15) / 2 + 1.5, my + 3, (mz + mill.tz + 6) / 2);
-    cityGroup.add(axle);
-    // crates, barrels, and the lumber pile
-    for (const [cx2, cz2, cs] of [[mx - 5.2, mz + 1.2, 1.3], [mx - 5.4, mz - 1.0, 1.0], [mx - 4.6, mz + 0.2, 0.9]]) {
-      const crate = new THREE.Mesh(new THREE.BoxGeometry(cs, cs, cs), plank);
-      crate.position.set(cx2, my + cs / 2, cz2);
-      crate.rotation.y = cx2 * 1.7;
-      crate.castShadow = true;
-      cityGroup.add(crate);
-    }
-    for (const bx2 of [0, 1.4]) {
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, 1.35, 9), F(0x8a6238));
-      barrel.position.set(mx - 5 + bx2, my + 0.68, mz + 3.4);
-      barrel.castShadow = true;
-      cityGroup.add(barrel);
-    }
-    for (let i = 0; i < 5; i++) {
-      const row = i < 3 ? 0 : 1;
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 4.6, 7), bark);
-      log.rotation.x = Math.PI / 2;
-      log.position.set(mx + 2 + (row ? 0.4 : 0), my + 0.4 + row * 0.72, mz - 3.6 - (i % 3) * 0.85 + row * 0.4);
-      log.rotation.z = Math.PI / 2;
-      cityGroup.add(log);
-    }
-    // the plaque out front
-    const mrPlaque = makePlaque("THE MILLROOT", "Work and craft");
-    mrPlaque.position.set(mx + 1, my + 4.6, mz + 3.1);
-    cityGroup.add(mrPlaque);
-    const mrLight = new THREE.PointLight(0xffc46a, 24, 18, 1.7);
-    mrLight.position.set(mx + 2, my + 3, mz + 3.5);
-    cityGroup.add(mrLight);
-    // solid things
-    outsideCityCol.push({ x: mx, z: mz, r: 4.4 }, { x: mx - 5, z: mz + 0.5, r: 1.6 }, { x: mx - 5, z: mz + 3.4, r: 1.2 });
-  }
-  // the millpond + stream
-  const pondY = cityHeight(mill.tx + 18, mill.tz + 10);
-  const pond = new THREE.Mesh(new THREE.CircleGeometry(9, 24), F(0x4aa3c0, { emissive: 0x2a6a8a, emissiveIntensity: 0.35, roughness: 0.12 }));
-  pond.rotation.x = -Math.PI / 2; pond.position.set(mill.tx + 18, pondY + 0.45, mill.tz + 10);
-  cityGroup.add(pond);
-
   // fireflies + pollen motes drifting through the golden air
   {
     const N = 220;
     const sp = new Float32Array(N * 3), ss = new Float32Array(N);
     for (let i = 0; i < N; i++) {
-      const a = Math.random() * Math.PI * 2, r = Math.random() * CITY_R * 0.8;
-      sp[i * 3] = Math.cos(a) * r; sp[i * 3 + 1] = 2 + Math.random() * 30; sp[i * 3 + 2] = Math.sin(a) * r;
+      const a = Math.random() * Math.PI * 2, r = Math.random() * 156;
+      sp[i * 3] = Math.cos(a) * r; sp[i * 3 + 1] = 12 + Math.random() * 36; sp[i * 3 + 2] = Math.sin(a) * r;
       ss[i] = Math.random();
     }
     const geo = new THREE.BufferGeometry();
@@ -2205,422 +1641,24 @@ function buildEverbough() {
     cityFireflies = mat;
   }
 
-  // 🌱 THE ROOT ENTRANCE home: a glowing archway back to the meadow
-  const ggy = cityHeight(cityGate.x, cityGate.z);
-  const arch = new THREE.Mesh(new THREE.TorusGeometry(3, 0.7, 8, 20, Math.PI), F(0x7a6a4a));
-  arch.position.set(cityGate.x, ggy + 0.4, cityGate.z);
-  cityGroup.add(arch);
-  for (const sx of [-1, 1]) {
-    const jamb = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 3.4, 8), stone);
-    jamb.position.set(cityGate.x + sx * 3, ggy + 1.7, cityGate.z);
-    cityGroup.add(jamb);
-  }
-  const warm = new THREE.Mesh(new THREE.CircleGeometry(2.6, 20),
-    new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
-  warm.position.set(cityGate.x, ggy + 2.4, cityGate.z);
-  cityGroup.add(warm);
-  const gateLight = new THREE.PointLight(0xffc46a, 60, 46, 1.6);
-  gateLight.position.set(cityGate.x, ggy + 3, cityGate.z);
-  cityGroup.add(gateLight);
-
-  // ================================================================
-  //  THE PICTURE PASS — everything the concept map shows:
-  //  spiral ramps, the Grand Library arch, spired towers, waterfalls,
-  //  the river + Hollowbrook Docks, Greenhollow gardens, deep forest.
-  // ================================================================
-
-  // ---- winding plank ramps spiraling up the great trunks (walkable!) ----
-  const spiralRamp = (tree, turns = 1.7, phase = Math.PI * 0.5) => {
-    const rise = tree.deckY - tree.gy;
-    const n = Math.ceil(rise / 1.9);
-    for (let i = 0; i <= n; i++) {
-      const t = i / n;
-      const a = phase + t * Math.PI * 2 * turns;
-      const trunkR = tree.deckR * 0.55 * (1 - t * 0.4);
-      const rr = trunkR + 2.4;
-      const x = tree.tx + Math.cos(a) * rr;
-      const z = tree.tz + Math.sin(a) * rr;
-      const y = tree.gy + t * rise;
-      const step = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.35, 2.8), plank);
-      step.position.set(x, y, z);
-      step.rotation.y = -a;
-      step.castShadow = true;
-      step.receiveShadow = true;
-      cityGroup.add(step);
-      platforms.push({ x, z, r: 2.0, y: y + 0.2 });
-      if (i % 3 === 0) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.3, 5), bark);
-        post.position.set(tree.tx + Math.cos(a) * (rr + 1.5), y + 0.65, tree.tz + Math.sin(a) * (rr + 1.5));
-        cityGroup.add(post);
-      }
-    }
-  };
-  spiralRamp(heart, 1.9, Math.PI * 0.6); // the grand ramp of the Heartwood
-  spiralRamp(green, 1.3, 0.4);
-  spiralRamp(leaves, 1.4, 2.2);
-
-  // ================================================================
-  //  🏛  THE HEARTWOOD — matched to the map, piece by piece:
-  //  a grand terrace partway up the trunk, the huge glowing arch of
-  //  the GRAND LIBRARY with book-lined walls inside, lanterns, the
-  //  name plaque, a crown of canopy bigger than any other tree,
-  //  shelf-fungi, hanging vines, and windows spiraling the bark.
-  // ================================================================
-  {
-    const trunkRAt = (y) => 24 * 0.55 * (1 - (y / 46) * 0.4); // heart's taper
-    const ty = heart.gy + 15; // the terrace level
-    const faceR = trunkRAt(15);
-    const faceZ = heart.tz + faceR; // south face of the trunk
-
-    // --- the broad terrace jutting out over the plaza ---
-    const terrace = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 0.7, 22, 1, false, Math.PI * 1.5, Math.PI), plank);
-    terrace.position.set(heart.tx, ty, faceZ - 1);
-    terrace.castShadow = true;
-    terrace.receiveShadow = true;
-    cityGroup.add(terrace);
-    // full disc underneath so it reads solid from below
-    const terraceUnder = new THREE.Mesh(new THREE.CylinderGeometry(10.6, 8.5, 0.5, 22), barkDark);
-    terraceUnder.position.set(heart.tx, ty - 0.5, faceZ - 1);
-    cityGroup.add(terraceUnder);
-    // railing arc around the terrace lip
-    const railArc = new THREE.Mesh(new THREE.TorusGeometry(10.3, 0.16, 6, 24, Math.PI), bark);
-    railArc.rotation.x = Math.PI / 2;
-    railArc.rotation.z = Math.PI; // the open side hugs the trunk
-    railArc.position.set(heart.tx, ty + 1.15, faceZ - 1);
-    cityGroup.add(railArc);
-    for (let i = 0; i <= 8; i++) {
-      const a = Math.PI + (i / 8) * Math.PI;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.2, 5), bark);
-      post.position.set(heart.tx + Math.cos(a) * 10.3, ty + 0.6, faceZ - 1 - Math.sin(a) * 10.3);
-      cityGroup.add(post);
-    }
-    // two great root-struts propping the terrace from below
-    for (const sx of [-1, 1]) {
-      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.3, 15, 7), barkDark);
-      strut.position.set(heart.tx + sx * 6.5, ty - 7.2, faceZ + 2.4);
-      strut.rotation.x = 0.42;
-      strut.rotation.z = -sx * 0.22;
-      strut.castShadow = true;
-      cityGroup.add(strut);
-    }
-    // the terrace is a real floor (the spiral ramp passes right by it)
-    platforms.push({ x: heart.tx, z: faceZ - 1, r: 10.4, y: ty + 0.55 });
-
-    // --- THE GRAND ARCH: the library's glowing doorway in the trunk ---
-    const archR = 5.6;
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(archR, 1.15, 9, 22, Math.PI), barkDark);
-    arch.position.set(heart.tx, ty + 0.4, faceZ + 0.9); // proud of the bark
-    cityGroup.add(arch);
-    // carved rings around the arch, like grown wood
-    const arch2 = new THREE.Mesh(new THREE.TorusGeometry(archR + 1.35, 0.45, 7, 22, Math.PI), bark);
-    arch2.position.set(heart.tx, ty + 0.4, faceZ + 0.75);
-    cityGroup.add(arch2);
-    // the dark hall mouth
-    // the dark of the hall sits BEHIND the bookshelves, so the arch
-    // frames lamplit books on darkness — like looking into the library
-    const mouth = new THREE.Mesh(
-      new THREE.CircleGeometry(archR + 0.6, 22, 0, Math.PI),
-      new THREE.MeshBasicMaterial({ color: 0x140b06 })
-    );
-    mouth.position.set(heart.tx, ty + 0.4, faceZ - 0.1); // the dark of the hall
-    cityGroup.add(mouth);
-    const mouthBase = new THREE.Mesh(
-      new THREE.PlaneGeometry(archR * 2 + 1.2, 1.4),
-      new THREE.MeshBasicMaterial({ color: 0x140b06 })
-    );
-    mouthBase.position.set(heart.tx, ty + 0.2, faceZ - 0.1);
-    cityGroup.add(mouthBase);
-    // a wooden hall floor between the door and the shelves
-    const hallFloor = new THREE.Mesh(new THREE.BoxGeometry(archR * 2 + 1, 0.3, 2.2), plank);
-    hallFloor.position.set(heart.tx, ty + 0.35, faceZ + 0.45);
-    cityGroup.add(hallFloor);
-
-    // --- inside: the BOOK WALL, rows of little colored spines, lamplit ---
-    const spineCols = [0xa8434f, 0x3f6fa8, 0x4a8a4f, 0xc9a04a, 0x7a4fa8, 0x9a5a3a, 0xb0703a, 0x4a7a8a];
-    for (let row = 0; row < 3; row++) {
-      const shelfY = ty + 0.9 + row * 1.55;
-      const board = new THREE.Mesh(new THREE.BoxGeometry(8.4 - row * 1.2, 0.18, 0.9), bark);
-      board.position.set(heart.tx, shelfY - 0.62, faceZ + 0.2);
-      cityGroup.add(board);
-      const count = 11 - row * 2;
-      for (let b = 0; b < count; b++) {
-        const w2 = 0.55 + ((b * 7 + row * 3) % 3) * 0.1;
-        const h2 = 1.0 + ((b * 5 + row) % 3) * 0.12;
-        const spineM = new THREE.Mesh(
-          new THREE.BoxGeometry(w2, h2, 0.42),
-          F(spineCols[(b + row * 3) % spineCols.length], { roughness: 0.8 })
-        );
-        const rowW = 8.0 - row * 1.2;
-        spineM.position.set(heart.tx - rowW / 2 + (b + 0.5) * (rowW / count), shelfY + h2 / 2 - 0.55, faceZ + 0.35);
-        spineM.rotation.z = (((b * 13 + row * 7) % 5) - 2) * 0.02;
-        cityGroup.add(spineM);
-      }
-    }
-    // the warm lamplight spilling out of the hall
-    const hall = new THREE.PointLight(0xffbe52, 60, 30, 1.6);
-    hall.position.set(heart.tx, ty + 4, faceZ + 1.6);
-    cityGroup.add(hall);
-
-    // --- lanterns flanking the door + one hanging in the arch peak ---
-    for (const sx of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 2.6, 6), bark);
-      post.position.set(heart.tx + sx * (archR + 2.2), ty + 1.3, faceZ - 1.6);
-      const cage = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.65, 0.55), glassWarm);
-      cage.position.set(heart.tx + sx * (archR + 2.2), ty + 2.9, faceZ - 1.6);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.35, 4), barkDark);
-      cap.position.set(heart.tx + sx * (archR + 2.2), ty + 3.4, faceZ - 1.6);
-      cityGroup.add(post, cage, cap);
-    }
-    const hangCord = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.4, 4), barkDark);
-    hangCord.position.set(heart.tx, ty + archR - 0.4, faceZ + 0.9);
-    const hangLant = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.5), glassWarm);
-    hangLant.position.set(heart.tx, ty + archR - 1.3, faceZ + 0.9);
-    cityGroup.add(hangCord, hangLant);
-
-    // --- the name plaque above the arch, just like the map's banner ---
-    const plaque = signBoard("THE HEARTWOOD\nThe Great Heartwood", { w: 7.2, h: 2.1, style: "gold" });
-    plaque.position.set(heart.tx, ty + archR + 3.4, faceZ - 1.5);
-    plaque.rotation.x = -0.06;
-    cityGroup.add(plaque);
-
-    // --- glowing windows spiraling up the bark above the library ---
-    for (let i = 0; i < 5; i++) {
-      const t = 0.48 + i * 0.1;
-      const wy = heart.gy + t * 46;
-      const wa = -0.7 + i * 0.5;
-      const wr = trunkRAt(t * 46) + 0.25;
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.4, 0.3), barkDark);
-      frame.position.set(heart.tx + Math.sin(wa) * wr, wy, heart.tz + Math.cos(wa) * wr);
-      frame.lookAt(heart.tx + Math.sin(wa) * (wr + 8), wy, heart.tz + Math.cos(wa) * (wr + 8));
-      cityGroup.add(frame);
-      const glow = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.9, 0.34), glassWarm);
-      glow.position.copy(frame.position);
-      glow.quaternion.copy(frame.quaternion);
-      cityGroup.add(glow);
-    }
-
-    // --- shelf-fungi brackets on the bark ---
-    for (let i = 0; i < 4; i++) {
-      const fa = 2.2 + i * 0.9;
-      const fy = heart.gy + 6 + i * 7;
-      const fr = trunkRAt(fy - heart.gy) + 0.3;
-      const fungus = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.4 - i * 0.15, 1.7 - i * 0.15, 0.4, 10, 1, false, 0, Math.PI),
-        F(0xc9a878, { roughness: 0.9 })
-      );
-      fungus.position.set(heart.tx + Math.sin(fa) * fr, fy, heart.tz + Math.cos(fa) * fr);
-      fungus.rotation.y = fa + Math.PI / 2;
-      cityGroup.add(fungus);
-    }
-
-    // --- hanging vines trailing off the terrace lip and the arch ---
-    const vineMat = F(0x4a7a3a, { roughness: 1 });
-    for (let v = 0; v < 7; v++) {
-      const va = Math.PI + (v / 6) * Math.PI;
-      const vx = heart.tx + Math.cos(va) * 10.2;
-      const vz = faceZ - 1 - Math.sin(va) * 10.2;
-      const len = 2.5 + (v % 3) * 1.4;
-      for (let li = 0; li < 5; li++) {
-        const leafy = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22 + (li % 2) * 0.08, 0), vineMat);
-        leafy.position.set(vx + Math.sin(li * 2 + v) * 0.2, ty - 0.3 - (li / 4) * len, vz + Math.cos(li * 1.6 + v) * 0.2);
-        leafy.scale.set(1, 0.6, 0.5);
-        void leafy; // (no green leaves on the vines either)
-      }
-    }
-
-    // --- the CROWN: (removed — the great trees have no leaves) ---
-    for (let i = 0; i < 0; i++) {
-      const ca = i * 2.399;
-      const cr2 = 6 + (i % 4) * 7;
-      const ball = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(13 + (i % 3) * 6, 0),
-        i % 3 === 1 ? leafHi : leaf
-      );
-      ball.position.set(
-        heart.tx + Math.cos(ca) * cr2,
-        heart.deckY + 14 + (i % 3) * 9,
-        heart.tz + Math.sin(ca) * cr2
-      );
-      ball.castShadow = true;
-      cityGroup.add(ball);
-    }
-  }
-
-  // ---- spired TOWERS, like the map's castle turrets ----
-  const towerAt = (tx2, tz2, baseY, h, spireCol) => {
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.0, h, 9), F(0xd8c49a));
-    body.position.set(tx2, baseY + h / 2, tz2);
-    body.castShadow = true;
-    cityGroup.add(body);
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(2.3, h * 0.8, 9), F(spireCol));
-    spire.position.set(tx2, baseY + h + h * 0.4, tz2);
-    spire.castShadow = true;
-    cityGroup.add(spire);
-    for (let w = 0; w < 3; w++) {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 0.1), glassWarm);
-      const wa = w * 2.1;
-      win.position.set(tx2 + Math.sin(wa) * 1.85, baseY + h * 0.3 + w * h * 0.25, tz2 + Math.cos(wa) * 1.85);
-      win.rotation.y = wa;
-      cityGroup.add(win);
-    }
-    // a little pennant flag on the spire tip
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.6, 4), bark);
-    pole.position.set(tx2, baseY + h + h * 0.8 + 0.8, tz2);
-    cityGroup.add(pole);
-    const flag = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 0.05), F(spireCol));
-    flag.position.set(tx2 + 0.6, baseY + h + h * 0.8 + 1.2, tz2);
-    cityGroup.add(flag);
-  };
-  // Learning Leaves: the purple school towers…
-  towerAt(leaves.tx - 5, leaves.tz + 3, leaves.deckY + 0.3, 7, 0x7a5a9a);
-  towerAt(leaves.tx + 5.5, leaves.tz - 3, leaves.deckY + 0.3, 5, 0x9a7ab8);
-  // …the Highcanopy's teal watchtower…
-  towerAt(canopy.tx - 5, canopy.tz - 3, canopy.deckY + 0.3, 6, 0x4a7a8a);
-  // …and the Millroot's green work-tower
-  towerAt(mill.tx + 5, mill.tz - 4, mill.deckY + 0.3, 5, 0x6a8a4a);
-
-  // ---- WATERFALLS pouring off the platforms, like the map ----
-  const fallsMat2 = F(0xbfe8f0, { emissive: 0x5aa8c0, emissiveIntensity: 0.5, roughness: 0.15, transparent: true, opacity: 0.85 });
-  const cityFall = (fx, fz, topY, botY, w = 4) => {
-    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, topY - botY), fallsMat2);
-    sheet.position.set(fx, (topY + botY) / 2, fz);
-    sheet.material.side = THREE.DoubleSide;
-    cityGroup.add(sheet);
-    const splash = new THREE.Mesh(new THREE.CircleGeometry(w * 0.9, 14), fallsMat2);
-    splash.rotation.x = -Math.PI / 2;
-    splash.position.set(fx, botY + 0.25, fz);
-    cityGroup.add(splash);
-  };
-  cityFall(leaves.tx + 12, leaves.tz + 6, leaves.deckY - 0.5, leaves.gy, 4.5); // Learning Leaves falls
-  cityFall(mill.tx + 12.5, mill.tz + 7, mill.deckY - 0.5, mill.gy + 0.3, 3.5); // Millroot falls into the pond
-
-  // ---- THE RIVER, arcing around the south to the Hollowbrook Docks ----
-  const riverMat = F(0x4aa3c0, { emissive: 0x2a6a8a, emissiveIntensity: 0.4, roughness: 0.12 });
-  {
-    const segs = 40;
-    const verts = [];
-    const idx = [];
-    for (let i = 0; i <= segs; i++) {
-      const t = 0.15 + (i / segs) * (Math.PI - 0.3); // a southern arc, west to east
-      const rr = 118 + Math.sin(t * 5) * 8;
-      const cx = Math.cos(Math.PI - t) * rr;
-      const cz = 20 + Math.sin(t) * rr * 0.85;
-      const dirx = Math.sin(Math.PI - t), dirz = Math.cos(t) * 0.85;
-      const len = Math.hypot(dirx, dirz) || 1;
-      const nx = -dirz / len, nz = dirx / len;
-      for (const sd of [-1, 1]) {
-        const px = cx + nx * sd * 5.5;
-        const pz = cz + nz * sd * 5.5;
-        verts.push(px, cityHeight(px, pz) + 0.22, pz);
-      }
-      if (i < segs) {
-        const a2 = i * 2;
-        idx.push(a2, a2 + 1, a2 + 2, a2 + 1, a2 + 3, a2 + 2);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    cityGroup.add(new THREE.Mesh(geo, riverMat));
-  }
-
-  // ---- THE HOLLOWBROOK DOCKS: pier, posts, and a little boat ----
-  {
-    const dx = 96, dz = 92; // where the river runs, south-east
-    const dy = cityHeight(dx, dz);
-    for (let i = 0; i < 5; i++) {
-      const plankD = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.25, 1.6), plank);
-      plankD.position.set(dx - 6 + i * 1.7, dy + 0.9, dz - i * 0.9);
-      plankD.rotation.y = 0.5;
-      cityGroup.add(plankD);
-      platforms.push({ x: plankD.position.x, z: plankD.position.z, r: 1.3, y: dy + 1.05 });
-    }
-    for (const [px2, pz2] of [[dx - 5, dz + 1], [dx + 1, dz - 3.6]]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 2.2, 6), barkDark);
-      post.position.set(px2, dy + 1, pz2);
-      cityGroup.add(post);
-    }
-    // the boat, moored and bobbing-still
-    const hull = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 0.9, 4.6, 7), barkDark);
-    hull.rotation.z = Math.PI / 2;
-    hull.rotation.y = 0.45;
-    hull.scale.y = 0.62;
-    hull.position.set(dx + 4.5, dy + 0.7, dz - 4.5);
-    cityGroup.add(hull);
-    const boatLant = new THREE.Mesh(new THREE.SphereGeometry(0.3, 6, 5), glassWarm);
-    boatLant.position.set(dx + 4.5, dy + 1.7, dz - 4.5);
-    cityGroup.add(boatLant);
-    const dockLight = new THREE.PointLight(0xffc46a, 30, 24, 1.7);
-    dockLight.position.set(dx, dy + 2.5, dz);
-    cityGroup.add(dockLight);
-  }
-
-  // ---- THE GREENHOLLOW gardens: blue-roofed homes + fenced veg plots ----
-  {
-    const gx = green.tx - 4, gz = green.tz + 26;
-    for (let i = 0; i < 3; i++) {
-      const hx = gx - 8 + i * 8, hz = gz + (i % 2) * 5;
-      const hy = cityHeight(hx, hz);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.6, 3.4), F(0xd8c49a));
-      body.position.set(hx, hy + 1.3, hz);
-      body.castShadow = true;
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(3, 2.2, 4), F(0x4a7a9a));
-      roof.rotation.y = Math.PI / 4;
-      roof.position.set(hx, hy + 3.7, hz);
-      roof.castShadow = true;
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 0.1), glassWarm);
-      win.position.set(hx, hy + 1.4, hz + 1.75);
-      cityGroup.add(body, roof, win);
-      outsideCityCol.push({ x: hx, z: hz, r: 2.4 });
-    }
-    // the garden: fence posts + tidy sprout rows + a pumpkin
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1, 5), bark);
-      post.position.set(gx + 12 + Math.cos(a) * 5, cityHeight(gx + 12, gz) + 0.5, gz + Math.sin(a) * 4);
-      cityGroup.add(post);
-    }
-    for (let i = 0; i < 8; i++) {
-      const sx2 = gx + 9.5 + (i % 4) * 1.7, sz2 = gz - 1.5 + Math.floor(i / 4) * 3;
-      const sprout = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.9, 5), leafHi);
-      sprout.position.set(sx2, cityHeight(sx2, sz2) + 0.45, sz2);
-      cityGroup.add(sprout);
-    }
-    const pk = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 6), F(0xd8792a));
-    pk.scale.y = 0.75;
-    pk.position.set(gx + 14, cityHeight(gx + 14, gz + 2) + 0.5, gz + 2);
-    cityGroup.add(pk);
-  }
-
-  // ---- deeper forest inside the walls, so the city sits IN a wood ----
-  for (let i = 0; i < 34; i++) {
-    const a = i * 2.399 + 0.7;
-    const r = CITY_R * (0.42 + ((i * 29) % 40) / 100);
-    const px2 = Math.cos(a) * r, pz2 = Math.sin(a) * r;
-    // keep clear of the plaza, decks, river-south and the gate
-    if (Math.hypot(px2, pz2) < 80) continue;
-    let nearDeck = false;
-    for (const tt of [heart, canopy, leaves, mill, green]) {
-      if (Math.hypot(px2 - tt.tx, pz2 - tt.tz) < 26) nearDeck = true;
-    }
-    if (nearDeck) continue;
-    if (Math.hypot(px2 - cityGate.x, pz2 - cityGate.z) < 22) continue;
-    pine(px2, pz2, 1.6 + (i % 3) * 0.7, i % 2 === 0);
-  }
-
-  // merge the deck floors + trunk climbers into the live collider set
-  cityPlatforms = platforms;
-  cityTrunks = trunks;
 }
-let cityWheel = null;
-let cityPlatforms = [];
-let cityTrunks = [];
-const outsideCityCol = []; // solid stalls etc. in the city
-
-// homeCluster's push helper (unused placeholder kept simple)
-function return_g_push() {}
-
+const tour = new URLSearchParams(location.search).get("city")==="1" ? document.createElement("select") : null;
+if(tour){
+  const style=document.createElement("style");
+  style.textContent="body.looking-around-everbough :is(#hud,#lessons){display:none!important}";
+  document.head.append(style);
+  tour.setAttribute("aria-label","Visit an Everbough landmark");
+  tour.style.cssText="position:fixed;bottom:52px;right:12px;z-index:40;background:#18392d;color:#fff4cd;border:1px solid #deb670;border-radius:14px;padding:9px;font:bold 13px system-ui";
+  tour.add(new Option("🌳 Visit a district…",""));
+  visits.forEach(([name],i)=>tour.add(new Option(name,i)));
+  tour.onchange=()=>{
+    const v=visits[tour.value];
+    if(v&&world==="everbough"&&!cutscenePlaying())placePlayer(v[1],v[2],v[3]);
+    tour.selectedIndex=0;tour.blur();
+  };
+  tour.hidden=true;document.body.append(tour);
+}
+let everFolk = null; // 🐭 Everbough's townsfolk (everFolk.js)
 let museum = null; // 🏛️ the Museum & Gallery of the Alliance (cityLife.js)
 function goEverbough() {
   world = "everbough";
@@ -2636,6 +1674,8 @@ function goEverbough() {
     });
     // ✨ the Fur Dye Salon + Tailor Bobbin's capes
     const shops = initEverboughShops(cityGroup, cityFloor, {
+      doors: bough.doors,
+      visit: (...v) => { if(tour) tour.add(new Option(v[0],visits.push(v)-1)); },
       chime: () => story && story.chime(),
       // (the Market Circle stalls buy from your pack too)
       packList: () => Object.entries(inventory),
@@ -2650,8 +1690,10 @@ function goEverbough() {
       addCollider: (x, z, r) => outsideCityCol.push({ x, z, r }),
       enterHome: (id, back) => enterHome(id, back),
     });
+    // 🐭 the folk of Everbough, with routines and lives of their own (everFolk.js)
+    everFolk = initEverFolk(cityGroup, bough, { say: owlSay });
     const m0 = museum;
-    museum = { interactable: (p) => m0.interactable(p) || shops.interactable(p) };
+    museum = { interactable: (p) => m0.interactable(p) || shops.interactable(p) || everFolk.interactable(p) };
   }
   denGroup.visible = false;
   outsideGroup.visible = false;
@@ -2673,9 +1715,9 @@ function goEverbough() {
   setSunShadowRange(70);
   // wake at the south of the Market Circle, looking north across the
   // fountain to the Heartwood — the whole city of branches ahead of you
-  const sx = 0, sz = 52;
+  const [,sx,sz,facing] = visits[0];
   mouseRig.position.set(sx, cityFloor(sx, sz), sz);
-  mouseRig.rotation.y = Math.PI; // face north across the fountain to the city
+  mouseRig.rotation.y = facing;
   jumpVel = 0;
   stand = 0;
   if (cityDuskOn) applyCityDusk();
@@ -3717,7 +2759,7 @@ function currentInteract() {
   const life = world === "city" && cityState.current && cityState.current.life;
   if (life && life.eventRunning()) return life.interactable(); // (racing — nothing else)
   const museumHere = world === "everbough" && museum && museum.interactable(mouseRig.position);
-  const homeHere = homeInteract() || rhHouseInteract();
+  const homeHere = (world === "home" && extras?.placement()) || homeInteract() || rhHouseInteract();
   if (homeHere) return homeHere;
   return travelInteract() || (secrets && secrets.priority()) || (paradise && paradise.interactable()) || (itemUses && itemUses.interactable()) || (signatures && signatures.interactable()) || (animals && animals.interactable()) || (story && story.interactable()) || (quests && quests.interactable()) || (balloons && balloons.interactable()) || (extras && extras.interactable()) || museumHere || (life && life.interactable()) || (cooking && cooking.interactable()) || (friends && friends.interactable()) || (rink && rink.interactable()) || (trophies && trophies.interactable()) || (secrets && secrets.interactable()) || (more2 && more2.interactable()) || (more3 && more3.interactable()) || (more && more.interactable()) || tunnelInteract() || journalInteract() || gatherInteract();
 }
@@ -4511,7 +3553,11 @@ function animate() {
     tunnels.update(clock.elapsedTime, mouseRig.position, story ? story.hasLantern() : false, ability("lantern"));
   } else if (world === "everbough") {
     if (cityFireflies) cityFireflies.uniforms.uTime.value = clock.elapsedTime;
-    if (cityWheel) cityWheel.rotation.x = clock.elapsedTime * 0.4; // the mill turns
+    bough.wheel.rotation.z = clock.elapsedTime * .38; // the mill turns
+  }
+  if(tour){
+    document.body.classList.toggle("looking-around-everbough",world==="everbough");
+    tour.hidden=world!=="everbough"||shopIsOpen()||cutscenePlaying();
   }
   // The map follows you everywhere (and hides itself inside the den).
   // the golden trail: a material or marker you asked for wins over the story's
@@ -4659,6 +3705,14 @@ function animate() {
   // the eye (the sun crawls, the mouse barely moves in 1/30s).
   shadowTick = !shadowTick;
   if (shadowTick) renderer.shadowMap.needsUpdate = true;
+  if (world === "home" && homeState.current && homeState.current.update) homeState.current.update(clock.elapsedTime);
+  if (everFolk && world === "everbough") {
+    try {
+      everFolk.update(dt, dayTime, clock.elapsedTime, mouseRig.position);
+    } catch (err) {
+      gameError(err);
+    }
+  }
   updateEditor(edDt()); // 🛠️ (the game editor's camera, and edits following their places)
   renderer.render(scene, camera);
 }
@@ -4959,15 +4013,9 @@ function updatePlay(dt) {
       owlSay(`✨ Discovered: ${tunnels.rooms[room].name}`);
     }
   } else if (world === "everbough") {
-    // stay within the ring of forest
-    const dc = Math.hypot(mouseRig.position.x, mouseRig.position.z);
-    const lim = CITY_R * 0.88;
-    if (dc > lim) {
-      mouseRig.position.x *= lim / dc;
-      mouseRig.position.z *= lim / dc;
-    }
-    bumpCity(dt); // great-tree trunks (climbable) + market stalls are solid
-    climbTrunks(trunksFor("everbough", cityGroup), dt, cityHeight); // 🌳 …and every pine round the edge
+    bough.move(mouseRig.position,prevX,prevZ,outsideCityCol);
+    // Follow the grade on descents without detaching from the planks.
+    if(onGround&&jumpVel<=0&&!hopLaunch&&!flipT)mouseRig.position.y=cityFloor(mouseRig.position.x,mouseRig.position.z);
     // step through the glowing Root Entrance to wake back home
     if (Math.hypot(mouseRig.position.x - cityGate.x, mouseRig.position.z - cityGate.z) < 3) {
       goOutside();
@@ -5060,6 +4108,7 @@ function updatePlay(dt) {
   if (world === "outside") floorY = groundTop(mouseRig.position.x, mouseRig.position.z); // (never below the ground you can SEE)
   else if (world === "everbough") floorY = cityFloor(mouseRig.position.x, mouseRig.position.z);
   else if (world === "roothaven") floorY = roothaven.height(mouseRig.position.x, mouseRig.position.z);
+  else if (world === "home" && homeState.current && homeState.current.floorAt) floorY = homeState.current.floorAt(mouseRig.position.x, mouseRig.position.z, mouseRig.position.y); // (rooms with galleries and stairs — the Grand Library)
   else if (world === "city") {
     const c = cityState.current;
     floorY = c.height(mouseRig.position.x, mouseRig.position.z, mouseRig.position.y); // (some zones only count floors you can step up to)
@@ -5077,11 +4126,6 @@ function updatePlay(dt) {
     if (stepTop !== null && stepTop > floorY && mouseRig.position.y > stepTop - 1.2) floorY = stepTop;
     for (const c of outsideColliders) {
       if (c.type !== "platform") continue;
-      const d = Math.hypot(mouseRig.position.x - c.x, mouseRig.position.z - c.z);
-      if (d < c.r && mouseRig.position.y > c.y - 3 && floorY < c.y) floorY = c.y;
-    }
-  } else if (world === "everbough") {
-    for (const c of cityPlatforms) {
       const d = Math.hypot(mouseRig.position.x - c.x, mouseRig.position.z - c.z);
       if (d < c.r && mouseRig.position.y > c.y - 3 && floorY < c.y) floorY = c.y;
     }
@@ -5259,44 +4303,6 @@ function climbTrunks(list, dt, heightAt) {
   }
 }
 
-// --- Push the mouse out of Everbough's solid things: the great-tree
-//     trunks (climbable!) and the market stalls. ---
-function bumpCity(dt = 0) {
-  const bx = mouseRig.position.x;
-  const bz = mouseRig.position.z;
-  const gripping = isHeld("KeyW", "ArrowUp");
-  const fwdX = Math.sin(mouseRig.rotation.y);
-  const fwdZ = Math.cos(mouseRig.rotation.y);
-  for (const t of cityTrunks) {
-    let best = t.samples[0];
-    let bd = Infinity;
-    for (const seg of t.samples) {
-      const dd = Math.abs(seg.y - mouseRig.position.y);
-      if (dd < bd) { bd = dd; best = seg; }
-    }
-    const dx = bx - best.x, dz = bz - best.z, d = Math.hypot(dx, dz);
-    const minD = best.r + MOUSE_BODY_RADIUS;
-    if (d < minD && d > 0.0001) {
-      if (gripping && dt > 0 && (-dx * fwdX - dz * fwdZ) / d > (stillClimbing() ? -0.6 : 0.3)) {
-        faceBark(dx, dz, dt); // square-on to the bark, so she climbs straight up
-        climbUp(dt);
-        jumpVel = 0;
-        climbingNow = true;
-      }
-      mouseRig.position.x = best.x + (dx / d) * minD;
-      mouseRig.position.z = best.z + (dz / d) * minD;
-    }
-  }
-  for (const c of outsideCityCol) {
-    const dx = bx - c.x, dz = bz - c.z, d = Math.hypot(dx, dz);
-    const minD = c.r + MOUSE_BODY_RADIUS;
-    if (d < minD && d > 0.0001) {
-      mouseRig.position.x = c.x + (dx / d) * minD;
-      mouseRig.position.z = c.z + (dz / d) * minD;
-    }
-  }
-}
-
 // --- Push the mouse out of solid world things (trees, rocks, bushes…).
 //     Tube colliders (the hollow log) keep the tunnel open but make the
 //     bark walls solid from both sides. ---
@@ -5330,7 +4336,7 @@ function colliderTop(c) {
 /** Climb a little: 🧗 Climbing Spikes = faster. A tree with a known top can be
  *  climbed all the way up by anyone; the slip limit is for cliffs and giants. */
 function climbUp(dt, groundY = null, topY = Infinity) {
-  const ground = groundY ?? (world === "everbough" ? cityHeight(mouseRig.position.x, mouseRig.position.z) : terrainHeight(mouseRig.position.x, mouseRig.position.z));
+  const ground = groundY ?? (world === "everbough" ? cityFloor(mouseRig.position.x, mouseRig.position.z) : terrainHeight(mouseRig.position.x, mouseRig.position.z));
   if (mouseRig.position.y >= topY - 0.35) return; // (the top of the trunk — cling here among the leaves)
   if (!ability("spikes") && topY === Infinity && mouseRig.position.y - ground > CLAW_LIMIT) {
     if (clock.elapsedTime - slipWarned > 6) {
@@ -6574,8 +5580,8 @@ function updateCamera(dt) {
   // SKY LOOK: the camera swings down close behind and aims way up high.
   camOffset.set(
     0,
-    mix(1.8, 0.9, skyLook) - lookPitch * 0.9, // mouse-look tilts the camera
-    mix(-3.0, -1.8, skyLook)
+    mix(world==="everbough"?3.25:1.8, 0.9, skyLook) - lookPitch * 0.9, // mouse-look tilts the camera
+    mix(world==="everbough"?-5.65:-3, -1.8, skyLook)
   );
 
   const desired = camOffset
@@ -6587,6 +5593,12 @@ function updateCamera(dt) {
   // look, so the view keeps up with your turns)
   camera.position.lerp(desired, Math.min(1, dt * (isMouseLocked() ? 16 : 6)));
 
+  if (world === "everbough") {
+    const h=bough.floor(camera.position.x,camera.position.z);
+    if(h!=null)camera.position.y=Math.max(camera.position.y,h+1.08);
+    bough.guardCamera(camera.position,mouseRig.position);
+  }
+  if (world === "home") homeState.current?.constrainCamera?.(camera.position);
   // --- Inside the den, don't let the camera poke through the walls ---
   if (world === "den") {
     const camR = Math.hypot(camera.position.x, camera.position.z);
@@ -6940,8 +5952,15 @@ function loadGame() {
   else if (s.world === "everbough") goEverbough();
   else if (s.world === "city" && s.cityId && CITY_INFO[s.cityId]) goCity(s.cityId);
   if (s.world && s.world !== "den") {
-    mouseRig.position.set(x, y, z);
-    mouseRig.rotation.y = s.ry || 0;
+    if(s.world==="everbough"){
+      if(bough.floor(x,z)!=null&&!outsideCityCol.some(c=>Math.hypot(x-c.x,z-c.z)<c.r+.3)){
+        mouseRig.position.set(x,cityFloor(x,z),z);
+        mouseRig.rotation.y=s.ry||0;
+      }
+    }else{
+      mouseRig.position.set(x,y,z);
+      mouseRig.rotation.y=s.ry||0;
+    }
   }
   snapCamera();
 }
@@ -6957,6 +5976,7 @@ packEl.id = "backpack";
 keepScrollOnRedraw(packEl); // (putting something on doesn't jump the backpack back to the top)
 document.body.appendChild(packEl);
 const ITEM_ICON = {
+  tulip:"🌷", rose:"🌹", apple:"🍎", pear:"🍐", lemon:"🍋", radish:"🔴", tomato:"🍅",
   twig: "🪵", stick: "🪵", "pine needle": "🌲", "large leave": "🍂", moss: "🌿", "glowing moss": "✨",
   "bark strip": "🪵", "bark fiber": "🧵", "bark sheet": "📜", "root fiber": "🧶", "grass fiber": "🌾",
   "dry grass": "🌾", "tall grass": "🌾", "clover seed": "☘️", "oat grain": "🌾", "flower petal": "🌸",
@@ -7205,11 +6225,7 @@ story = initStory({
   cityGroup,
   cityDusk,
   // the height of a great tree's deck in Everbough (Infinity until it's built)
-  deckY: (k) => {
-    const at = { canopy: [90, 30], heart: [0, -60], leaves: [-95, 20], mill: [-70, 100], green: [70, 105] }[k];
-    const p = at && cityPlatforms.find((c) => Math.hypot(c.x - at[0], c.z - at[1]) < 1);
-    return p ? p.y : Infinity;
-  },
+  deckY: (k) => bough?.heights[k] ?? Infinity,
   isHollow,
   hole: EVERBOUGH_HOLE,
   playing: () => cutscenePlaying(),
@@ -7247,6 +6263,13 @@ initControls({
 // ✨ seasons, festivals, furniture, the Collection Book, guilds, rescues,
 // the Night Market, photo mode, and Silverveil (extras.js)
 extras = initExtras({
+  harvest: (name,count) => {
+    const available=packLimit()-(inventory[keyOf(name)]||0);
+    if(available<count)return false;
+    if(addToPack(name,count,true)===false)return false;
+    saveGame();
+    return true;
+  },
   mouseRig,
   world: () => world,
   city: () => (world === "city" ? cityState.current : null),
@@ -7270,11 +6293,7 @@ extras = initExtras({
   school: () => schoolPos,
   isWater,
   addToPack: (it, n) => addToPack(it, n, true),
-  deckY: (k) => {
-    const at = { canopy: [90, 30], heart: [0, -60] }[k];
-    const p = at && cityPlatforms.find((c) => Math.hypot(c.x - at[0], c.z - at[1]) < 1);
-    return p ? p.y : Infinity;
-  },
+  deckY: (k) => bough?.heights[k] ?? Infinity,
   camera,
   renderer,
   renderNow: () => renderer.render(scene, camera),
@@ -7292,13 +6311,9 @@ quests = initQuests({
   terrainHeight,
   cityHeight: cityFloor,
   cityBuilt: () => cityBuilt,
-  cityPlatforms: () => cityPlatforms || [],
+  cityPlatforms: () => bough?.decks || [],
   cityCols: () => outsideCityCol,
-  deckY: (k) => {
-    const at = { canopy: [90, 30] }[k];
-    const p = at && cityPlatforms.find((c) => Math.hypot(c.x - at[0], c.z - at[1]) < 1);
-    return p ? p.y : Infinity;
-  },
+  deckY: (k) => bough?.heights[k] ?? Infinity,
   say: owlSay,
   chime: () => story && story.chime(),
   bite: () => (biteTimer = BITE_TIME),
@@ -7428,6 +6443,17 @@ skating = initSkating({
 });
 initItemPictures(); // 🖼️ real pictures of items (instead of emoji) in every shop and list
 window.__wwTeleport = (x, z, f = 0) => placePlayer(x, z, f); // (for tests)
+window.__wwRoom = (id) => enterHome(id, { x: 0, z: 0, face: 0 }); // (for tests: step into any room)
+window.__wwRig = mouseRig;
+window.__wwFolk = {
+  list: () => (everFolk ? everFolk.folk.map((p) => ({ n: p.name, x: +p.x.toFixed(1), z: +p.z.toFixed(1), v: p.m.visible, what: p.plan && p.plan.what, at: p.place, path: p.path.length })) : null),
+  time: (t) => (t == null ? dayTime : (dayTime = t)),
+  step: (n = 20) => {
+    for (let i = 0; i < n; i++) everFolk.update(0.05, dayTime, clock.elapsedTime, mouseRig.position);
+    const p = everFolk.folk[1];
+    return JSON.stringify({ x: p.x, z: p.z, path: p.path.slice(0, 3), pause: p.pause, talk: p.talkT, stuck: p.stuck, vis: p.m.visible });
+  },
+};
 initGameEditor({
   scene,
   camera,

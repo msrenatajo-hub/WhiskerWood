@@ -1,3 +1,4 @@
+import {addresses} from './everboughWalk.js';
 // ------------------------------------------------------------
 //  🌿  PHASE 11 — "Restoring the Great Canopy Alliance"
 //
@@ -65,7 +66,7 @@ export function initPhase11(api) {
   function giver(P) {
     if (where() !== P.where) return null;
     if (P.where === "everbough") {
-      const at = P.key === "library" ? { x: 0, z: -40 } : { x: -58, z: 90 };
+      const at = P.key === "library" ? addresses.quill : addresses.joist;
       return { ...at, y: ctx.cityHeight(at.x, at.z) };
     }
     if (P.where === "roothaven") {
@@ -193,7 +194,7 @@ export function initPhase11(api) {
     built.students = true;
     const clover = buildThistle({ tunicColor: 0x8a5a68, hoodColor: 0x8a5a68, pack: true });
     clover.scale.setScalar(0.82);
-    clover.position.set(14, ctx.cityHeight(14, -36), -36);
+    clover.position.set(-95, ctx.cityHeight(-95, -44), -44);
     clover.rotation.y = Math.PI;
     ctx.cityGroup.add(clover);
     const s = ctx.school();
@@ -211,8 +212,8 @@ export function initPhase11(api) {
   function buildShelf() {
     if (built.shelf) return;
     built.shelf = true;
-    const x = -9;
-    const z = -34;
+    const x = -42;
+    const z = -61;
     const y = ctx.cityHeight(x, z);
     const g = new THREE.Group();
     g.position.set(x, y, z);

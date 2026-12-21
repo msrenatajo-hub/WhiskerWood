@@ -203,7 +203,7 @@ export function initPhase10(api) {
   let ceremonyFolk = null;
   function ceremony() {
     const H = ctx.cityHeight;
-    const C = { x: 0, z: -30 };
+    const C = { x: -34, z: -58 };
     if (!ceremonyFolk) {
       ceremonyFolk = [];
       const guests = [
@@ -329,7 +329,7 @@ export function initPhase10(api) {
       return null;
     }
     if (!p10.done.ceremony) {
-      if (ctx.world() === "everbough" && near(0, -40, 7)) return { label: "climb the steps of the Grand Library", act: ceremony };
+      if (ctx.world() === "everbough" && near(-34, -60, 7)) return { label: "climb the steps of the Grand Library", act: ceremony };
       return null;
     }
     return dutyInteract();
@@ -351,7 +351,7 @@ export function initPhase10(api) {
       if (w === "outside") return ctx.isHollow(me().x, me().z) ? { ...ctx.journalPos, here: true } : { ...ctx.hollowDoor.outside, here: true };
       return { travel: true };
     }
-    if (!p10.done.ceremony) return w === "everbough" ? { x: 0, z: -36, here: true } : { travel: true };
+    if (!p10.done.ceremony) return w === "everbough" ? { x: -34, z: -60, here: true } : { travel: true };
     const open = DUTY.filter(([k]) => dutyOpen(k));
     if (!open.length) return null;
     const hereStep = open.find(([, c]) => c === w);

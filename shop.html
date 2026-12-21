@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Copper Acorn · WhiskerWood</title>
+<style>
+body{margin:0;overflow:hidden;background:radial-gradient(ellipse at 52% 47%,#fff5d9,#efdcbb 66%,#c5b08f);color:#352821;font:14px system-ui;text-align:center}
+canvas{display:block;cursor:grab;touch-action:none}
+header,footer{position:fixed;left:0;right:0;pointer-events:none}header{top:3%}aside{position:fixed;top:1.2%;left:0;right:0;display:flex;justify-content:center;gap:4px}aside a{font-weight:650;color:#164d49;background:#fff6dfea;border-radius:24px;text-decoration:none;padding:7px 12px}aside a.active{background:#164d49;color:white}header{top:7%}small{font:bold 11px system-ui;letter-spacing:3px;color:#18504b}h1{font:clamp(26px,4.6vw,45px) Georgia;margin:5px}
+footer{bottom:3%}nav,p{display:inline-flex;align-items:center;background:#fff6dfed;border-radius:25px;padding:4px;margin:4px auto;box-shadow:0 4px 22px #40260d18}nav{pointer-events:auto}
+p{padding:5px 14px;font-size:12px}button{color:#21443f;font:600 13px system-ui;border:none;background:none;cursor:pointer;padding:10px clamp(7px,1.6vw,18px);border-radius:22px}
+button:hover{background:#ebdbbd}button.on{background:#164d49;color:white}
+</style>
+<aside></aside><header><small>WHISKERWOOD  /  GENERAL STORE</small><h1>The Copper Acorn</h1></header>
+<footer><nav><button>Exterior</button><button>Counter</button><button>Roof off</button><button>Walk in</button><button>Night</button></nav><br><p></p></footer>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {trades} from './src/everboughShops.js';
+const key=new URLSearchParams(location.search).get('shop');
+const id=Object.hasOwn(trades,key)?key:null;
+for(const [k,label] of [['acorn','General'],['velvet','Dyes'],['bobbin','Tailor'],['tuft','Furniture']]){
+ const a=document.createElement('a');a.href='?shop='+k;a.textContent=label;
+ if(k===(id??'acorn'))a.className='active';
+ document.querySelector('aside').append(a);
+}
+if(id){
+ document.querySelector('small').textContent='EVERBOUGH  /  '+trades[id].subtitle.toUpperCase();
+ document.title=document.querySelector('h1').textContent=trades[id].title;
+}
+import {copperAcorn} from './src/copperAcorn.js';
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(36,1,.04,120),renderer=new T.WebGLRenderer({alpha:true,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));document.body.append(renderer.domElement);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+const ctl=new OrbitControls(camera,renderer.domElement),{shop,roof}=copperAcorn(id);
+scene.add(shop);
+const sky=new T.HemisphereLight(0xfff5e1,0xf7bc91,1.65),sun=new T.DirectionalLight(0xffe0b3,2.36);
+sun.position.set(7,12,6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10,near:.1,far:40});sun.shadow.normalBias=.018;
+scene.add(sky,sun);
+const lights=[];
+for(const [x,y,z] of [[0,2.74,-.6],[-1.22,2.29,3.85],[1.22,2.29,3.85]]){
+ const l=new T.PointLight(0xffae55,x?1.6:8,7,1.6);l.position.set(x,y,z);lights.push(l);scene.add(l);
+}
+function ground(g,c,x,y,z){
+ const m=new T.Mesh(g,new T.MeshStandardMaterial({color:c,flatShading:true}));m.position.set(x,y,z);scene.add(m);m.receiveShadow=true;return m;
+}
+ground(new T.CylinderGeometry(6.72,6.35,.58,36),0x875334,0,-.76,0);
+ground(new T.CylinderGeometry(6.67,6.75,.17,36),0x91a54b,0,-.49,0);
+for(let i=0;i<4;i++)for(let j=-1;j<=1;j++)ground(new T.CylinderGeometry(.47,.48,.07,7),i%2?0xd4b689:0xc4a980,j*.79,-.393,4.45+i*.56).scale.z=.69;
+for(let i=0;i<66;i++){
+ const a=i*2.4,r=5.45+.77*Math.sin(i*9)**2,x=r*Math.sin(a),z=r*Math.cos(a);
+ if(z>0&&Math.abs(x)<2.55)continue;
+ const m=ground(new T.DodecahedronGeometry(.4+.17*Math.sin(i)),[0x567641,0x799943,0x94ad49][i%3],x,-.29,z);
+ m.scale.y=1+.44*Math.cos(i*5);
+}
+const shadow=new T.Mesh(new T.PlaneGeometry(40,40),new T.ShadowMaterial({opacity:.21}));shadow.rotation.x=-Math.PI/2;shadow.position.y=-1.06;scene.add(shadow);
+const buttons=[...document.querySelectorAll('button')],hint=document.querySelector('p'),header=document.querySelector('header');
+let mode=0,night=false,yaw=0,pitch=0,drag=null,dirty=true;
+const keys=new Set();
+function view(n){
+ if(n===4){
+  night=!night;buttons[4].classList.toggle('on',night);
+  document.body.style.background=night?'radial-gradient(#405674,#11182c)':'';
+  header.style.filter=night?'brightness(0) invert(1)':'';
+  sky.intensity=night?.38:1.65;sun.intensity=night?.65:2.36;sun.color.set(night?0xabcaff:0xffe0b3);
+  lights.slice(1).forEach(l=>l.intensity=night?4:1.6);dirty=true;return;
+ }
+ mode=n;dirty=true;keys.clear();buttons.slice(0,4).forEach((b,i)=>b.classList.toggle('on',i===n));
+ header.hidden=n===1||n===3;roof.visible=n!==2;ctl.enabled=n!==3;
+ camera.fov=n===1||n===3?72:36;camera.updateProjectionMatrix();
+ const k=Math.max(1,1.16/camera.aspect);
+ ctl.minDistance=.25;ctl.maxDistance=60;ctl.maxPolarAngle=Math.PI*.493;
+ if(n===0){ctl.target.set(0,2.84,0);camera.position.set(7*k,2.84+5.7*k,21*k)}
+ if(n===1){ctl.target.set(0,1.28,-1.64);camera.position.set(.07,1.56,2.63)}
+ if(n===2){ctl.target.set(0,1.12,0);camera.position.set(3*k,1.12+17*k,5*k)}
+ if(n===3){yaw=pitch=0;camera.position.set(0,.83,5.64);camera.rotation.set(0,0,0,'YXZ')}
+ else ctl.update();
+ hint.textContent=n===3?'WASD to walk · Drag to look · Esc to exit':'Drag to orbit · Scroll or pinch to zoom';
+}
+buttons.forEach((b,i)=>b.onclick=()=>view(i));
+ctl.addEventListener('change',()=>dirty=true);
+onresize=()=>{camera.aspect=innerWidth/innerHeight;renderer.setSize(innerWidth,innerHeight);view(mode)};onresize();
+onkeydown=e=>{keys.add(e.code);if(e.code==='Escape')view(0)};
+onkeyup=e=>keys.delete(e.code);onblur=()=>keys.clear();
+renderer.domElement.onpointerdown=e=>{if(mode===3){drag=[e.clientX,e.clientY];renderer.domElement.setPointerCapture(e.pointerId)}};
+onpointerup=onpointercancel=()=>drag=null;
+onpointermove=e=>{
+ if(!drag||mode!==3)return;
+ yaw-=(e.clientX-drag[0])*.005;pitch=T.MathUtils.clamp(pitch-(e.clientY-drag[1])*.005,-1.28,1.28);
+ drag=[e.clientX,e.clientY];dirty=true;
+};
+const clock=new T.Clock();
+function free(x,z){
+ if(z>2.76&&z<3.42)return Math.abs(x)<.81;
+ if(z>=3.42)return Math.abs(x)<2.65&&z<5.91;
+ return Math.abs(x)<(id==="tuft"?1.73:id?2.12:3.02)&&z>-.13&&(z<1.62||Math.abs(x)<.81||Math.abs(x)>1.35);
+}
+renderer.setAnimationLoop(()=>{
+ const dt=Math.min(clock.getDelta(),.05);
+ if(mode===3){
+  if(keys.size){
+   const v=new T.Vector3(keys.has('KeyD')-keys.has('KeyA'),0,keys.has('KeyS')-keys.has('KeyW')).normalize().applyAxisAngle(new T.Vector3(0,1,0),yaw).multiplyScalar(dt*2.4);
+   const p=camera.position;
+   if(free(p.x+v.x,p.z))p.x+=v.x;
+   if(free(p.x,p.z+v.z))p.z+=v.z;
+   p.y=.83+.38*T.MathUtils.smoothstep(4.65-p.z,0,1.5);dirty=true;
+  }
+  camera.rotation.set(pitch,yaw,0,'YXZ');
+ }
+ if(dirty){renderer.render(scene,camera);dirty=false}
+});
+</script>
+</html>

@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Everbough · City plan</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#293b2e;background:#f7eed9;font:15px/1.5 system-ui}main{max-width:1250px;margin:auto;padding:3vw}header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}h1,h2,h3{font:normal 34px Georgia;margin:5px 0}h1{font-size:clamp(32px,4vw,54px)}small{font:bold 11px system-ui;letter-spacing:2px;color:#81502a}button{border:1px solid #afa481;background:none;color:inherit;font:600 14px system-ui;padding:10px 16px;border-radius:30px;cursor:pointer}button[aria-pressed=true]{background:#254a3c;color:white}article{display:grid;grid-template-columns: 2fr 1fr;gap:24px;margin-top:20px}svg{display:block;width:100%;background:#e9e3c3;border-radius:18px;border:1px solid #ab9c73}aside{background:#fff9ec;border:1px solid #d5c49c;border-radius:18px;padding:22px}p{margin:10px 0 18px}h2{font-size:28px}h3{font-size:21px}hr{border:none;border-top:1px solid #dfd2b3;margin:16px 0}.key{display:flex;gap:17px;flex-wrap:wrap;font-size:13px;margin:9px 0}i{display:inline-block;width:25px;border-top:4px solid #81502a;vertical-align:middle}svg text{font:bold 16px Georgia;fill:#243928;text-anchor:middle;paint-order:stroke;stroke:#fff4d9;stroke-width:5;stroke-linejoin:round}.node{cursor:pointer}.node:hover circle,.node:focus circle{stroke:white;stroke-width:5}svg .num{fill:white;stroke:none;font-size:23px}#list{display:flex;flex-wrap:wrap;gap:6px}#list button{font-size:12px;padding:6px 10px}footer{border-top:1px solid #baaf8a;margin-top:14px;padding-top:12px;color:#665c44;font-size:13px}@media(max-width:850px){article{display:block}aside{margin-top:14px}main{padding:14px}}
+</style>
+<main><header><div><small>WHISKERWOOD  /  CITY OF BRANCHES</small><h1>Everbough</h1></div><div><button id="live">Current game</button> <button id="plan">Proposed plan</button></div></header>
+<article><div><svg viewBox="0 0 760 650" id="map" aria-label="North-up plan of Everbough"></svg>
+<div class="key"><span><i></i> Raised bridge</span><span><i style="border-top:4px dotted #ad6a22"></i> Path or ramp</span><span><i style="border-color:#438d94"></i> Water</span><span>◆ Supporting buildings</span></div><div id="list"></div></div>
+<aside><small id="state"></small><h2 id="title"></h2><p id="desc"></p><h3>Location</h3><p id="pos"></p><h3>Connections</h3><p id="routes"></p><hr><h3 id="change"></h3><p id="summary"></p></aside></article>
+<footer>Design study · Select a numbered district to inspect it. Coordinates use game units, with +X east and +Z south. Heights are approximate above local ground. Water and paths are schematic. The proposed layout leaves the playable city unchanged.</footer></main>
+<script>
+const names=['The Great Heartwood','The Highcanopy','The Learning Leaves','The Millroot','Market Circle','The Greenhollow','Hollowbrook Docks','Root Entrance'];
+const notes=[
+'Carve the Grand Library into the trunk. Face the reading hall and its lantern-lit stair toward the market. Keep the crown visible from the entrance.',
+'Give the telescope a clear skyline above the northeast canopy. Put Bird Landing on the outer edge, away from the footbridge.',
+'Group the purple-roofed school, classrooms and museum on a common terrace. A waterfall under the school feeds the mill below.',
+'Set the wheel beside the lower waterfall. Place the mill and workshops around a loading yard with a direct route to the market.',
+'Keep the fountain, eight plaza stalls and a clear walking ring. Put Velvet’s dye salon on the west approach, Bobbin’s tailor shop and cape stall on the northeast branch, and Hearth & Home on the east branch.',
+'Arrange blue-roofed homes, vegetable gardens and a community kitchen around a sheltered green. Leave a quieter route down to the water.',
+'Build a fishing pier and boat landing on the southeast bend. Use switchbacks from the gardens so the return climb stays gentle.',
+'Frame the first view of the library between the roots. Fork the path toward the waterwheel and the lantern-lined market ramp.'];
+const current=[[0,-60,46],[90,30,60],[-95,20,40],[-70,100,30],[0,0,0],[70,105,28],[96,92,0],[40,143,0]];
+const proposal=[[-34,-96,46],[74,-100,60],[-120,-58,40],[-150,26,24],[0,0,22],[0,76,14],[104,132,0],[-86,130,0]];
+const $=id=>document.getElementById(id);
+let next=true,selected=4;
+const colors=['#40562c','#265570','#69466c','#976023','#ae5b18','#36634a','#265962','#554630'];
+const projected=([x,z])=>[421+x*2.16,297+z*2.16];
+function render(){
+ const pts=next?proposal:current,xy=pts.map(projected);
+ const bridges=next?[[0,1],[0,2],[0,4],[2,3],[3,4],[4,1],[4,5]]:[[0,1],[0,2],[0,3],[0,5]];
+ const paths=next?[[7,3],[7,4],[5,6],[3,5]]:[];
+ let html='<text x="714" y="39">N</text><path d="M714 49L704 87L714 80L724 87Z" fill="#304739"/>';
+ for(let i=0;i<164;i++){
+ const x=(i*173)%760,y=i*267%651;
+ if(x>48&&x<700&&y>65&&y<606)continue;
+ html+='<circle cx="'+x+'" cy="'+y+'" r="'+(13+i%19)+'" opacity=".2" fill="'+(i%2?'#5b7a42':'#899948')+'"/>';
+ }
+ const river=next?'M124 128 Q199 238 146 337 C79 442 256 431 279 514 S492 640 645 582 L800 528':'M254 494 Q370 619 621 497 L780 460';
+ for(const [c,w] of [['#438d94',18],['#86c2bc',11]])html+='<path d="'+river+'" fill="none" stroke="'+c+'" stroke-width="'+w+'"/>';
+ function line(a,b,path=false){
+ const [x,y]=a,[u,v]=b;
+ return '<path d="M'+x+' '+y+' L'+u+' '+v+'" stroke="'+(path?'#ad6a22':'#81502a')+'" stroke-width="'+(path?5:10)+'" '+(path?'stroke-dasharray="3 8" stroke-linecap="round"':'')+'/>'+(path?'':'<path d="M'+x+' '+y+' L'+u+' '+v+'" stroke="#e6bd80" stroke-width="6" stroke-dasharray="5 2"/>');
+ }
+ for(const [a,b] of bridges)html+=line(xy[a],xy[b]);
+ for(const [a,b] of paths)html+=line(xy[a],xy[b],true);
+ const side=next?[[-54,-1],[48,-38],[88,3],[-106,-25]]:[[-42,-50],[40,-62],[-40,30],[46,-36]];
+ side.forEach((p,i)=>{
+ const [x,y]=projected(p);
+ if(next)html+=line(xy[i===3?2:4],[x,y],true);
+ html+='<path d="M'+x+' '+y+'l10 -10 10 10 -10 10Z" fill="'+['#a43e68','#254c84','#995229','#634887'][i]+'"/><text x="'+(x+10)+'" y="'+(y+28)+'">'+['Velvet','Bobbin','Hearth &amp; Home','Museum'][i]+'</text>';
+ });
+ xy.forEach(([x,y],i)=>{
+ const r=(next?[48,33,37,34,62,41,25,23]:[44,33,37,34,58,27,21,20])[i];
+ html+='<g class="node" data-i="'+i+'" tabindex="0" role="button" aria-label="'+names[i]+'" transform="translate('+x+' '+y+')">';
+ if(i<6&&i!==4)for(let n=0;n<9;n++)html+='<circle cx="'+Math.sin(n*.698)*r*.78+'" cy="'+Math.cos(n*.698)*r*.78+'" r="'+r*.53+'" fill="#739053" opacity=".52"/>';
+ html+='<circle r="'+r+'" fill="#f7d797" stroke="'+(i===selected?'#fffcf2':'#947245')+'" stroke-width="'+(i===selected?8:3)+'"/>';
+ if(i===4)for(let j=0;j<8;j++)html+='<rect transform="rotate('+j*45+')" x="-10" y="-54" width="20" height="15" rx="3" fill="'+colors[j]+'"/>';
+ html+='<circle r="21" fill="'+colors[i]+'"/><text class="num" y="8">'+(i+1)+'</text><text y="' +(!next&&i===6?-38:r+21)+'">'+names[i]+'</text></g>';
+ });
+ $('map').innerHTML=html;
+ $('list').innerHTML=names.map((n,i)=>'<button data-i="'+i+'" aria-pressed="'+(selected===i)+'">'+(i+1)+' · '+n+'</button>').join('');
+ document.querySelectorAll('[data-i]').forEach(e=>{e.onclick=()=>{selected=+e.dataset.i;render()};if(e.tagName==='g')e.onkeydown=a=>{if(a.key==='Enter'||a.key===' ')e.onclick()}});
+ $('plan').setAttribute('aria-pressed',next);$('live').setAttribute('aria-pressed',!next);
+ $('state').textContent=(next?'PROPOSED':'CURRENT')+'  /  '+(selected+1)+' OF 8';
+ $('title').textContent=names[selected];
+ $('desc').textContent=next?notes[selected]:['Library tree north of the plaza. The four main skybridges meet here.','Observatory on the east side of town.','School west of the plaza. The museum stands across town.','Waterwheel and workshops southwest of the plaza.','Ground-level fountain plaza. The three permanent shops are scattered around it.','Residential tree and gardens southeast of the plaza.','Pier and boat near the residential tree.','The meadow gate is southeast of the market.'][selected];
+ const [x,z,h]=pts[selected];
+ $('pos').textContent='X '+x+' · Z '+z+' · '+(h?h+' units up':'Ground level');
+ $('routes').textContent=[...bridges,...paths].filter(r=>r.includes(selected)).map(r=>names[r.find(i=>i!==selected)]).join(' · ')||(next?'Local paths':'Ground paths and ramps');
+ $('change').textContent=next?'Build order':'Current layout';
+ $('summary').textContent=next?'Test the gate-to-market climb first. Build the library bridge and the school–mill loop next. Finish with the residential path, river and docks.':'The four bridges form a hub at the library. Switch to Proposed plan to see the second hub at Market Circle.';
+}
+$('plan').onclick=()=>{next=true;render()};$('live').onclick=()=>{next=false;render()};render();
+</script></html>

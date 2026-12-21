@@ -1,3 +1,4 @@
+import {addresses} from './everboughWalk.js';
 // ------------------------------------------------------------
 //  ⚔️  QUESTS — daring adventures across the five cities (and beyond).
 //  Q opens the Quest Log. Givers wear a golden ❗ until you've helped.
@@ -77,7 +78,7 @@ const QUESTS = [
   },
   {
     id: "canopy", icon: "🦉", name: "The Canopy Crossing", city: "everbough", stars: 4,
-    giver: { name: "Owl-Warden Fern", at: { x: 68, z: 54 }, tunic: 0x5a7a4a }, // (outside the owl garden)
+    giver: { name: "Owl-Warden Fern", at: { x: 51, z: -38 }, tunic: 0x5a7a4a }, // (outside the owl garden)
     story: "The Highcanopy is watched by the great barn owl. Her fallen feathers lie in the garden round the foot of her tree — but anyone caught in her searching gaze gets swept right out! Sneak in, gather four feathers, and she'll let you climb to the top.",
     steps: ["Sneak round the owl's garden and gather 4 feathers — stay out of her light!", "Climb the great trunk to the Highcanopy deck"],
     reward: { coins: 40, key: "owlcloak", icon: "🪶", name: "Owl-Feather Cloak" },
@@ -141,7 +142,7 @@ registerVolume(1);
 const KINDS = ["collect", "sequence", "chase", "catch", "delivery", "stealth"];
 // city → kind → [name, icon, what you're after, color, the giver's plea]
 const GEN = {
-  everbough: { giverAt: [{ x: 32, z: -30 }, { x: -34, z: -32 }], givers: [["Archivist Thimble", 0x6a4a8a], ["Courier Larkspur", 0x3a7a8a], ["Professor Burdock", 0x6a5a3a], ["Lamplighter Ember", 0xc87a3a]], kinds: {
+  everbough: { giverAt: [{ x: 14, z: -19 }, { x: -17, z: -14 }], givers: [["Archivist Thimble", 0x6a4a8a], ["Courier Larkspur", 0x3a7a8a], ["Professor Burdock", 0x6a5a3a], ["Lamplighter Ember", 0xc87a3a]], kinds: {
     collect: ["Pages on the Wind", "📜", "pages", 0xfff0c0, "A gust tore the Grand Library's oldest book apart — its pages are blowing all over the city! Catch every one before they blow away for good."],
     sequence: ["The Library Bells", "🔔", "bells", 0xffd86a, "The Library's bells must be rung in the ancient order, or the doors stay shut. I'll show you the order once — only once!"],
     chase: ["Follow the Messenger Wren", "🐦", "the wren", 0xd8a86a, "The Messenger Wren knows the secret way to the Archive — but she won't wait for slowpokes. Keep up!"],
@@ -369,7 +370,7 @@ export function initQuests(ctx) {
       for (let a = 0; a < Math.PI * 2; a += 0.6) {
         const px = x + Math.cos(a) * r;
         const pz = z + Math.sin(a) * r;
-        if (!cols.some((k) => Math.hypot(px - k.x, pz - k.z) < k.r + 1.4)) return { x: px, z: pz };
+        if (ctx.cityHeight(px,pz)>0 && !cols.some((k) => Math.hypot(px - k.x, pz - k.z) < k.r + 1.4)) return { x: px, z: pz };
       }
     }
     return { x, z };
@@ -1269,7 +1270,7 @@ export function initQuests(ctx) {
   // Sneak round the owl's garden at the foot of the Highcanopy for four of
   // her feathers — stay OUT of her searching gaze — then she lets you climb.
   {
-    const TREE = { x: 90, z: 30 };
+    const TREE = addresses.canopy;
     let feathers = [];
     let built = false;
     let gaze = null;
@@ -1693,13 +1694,13 @@ export function initQuests(ctx) {
       return {
         group: ctx.cityGroup,
         H: ctx.cityHeight,
-        R: 100,
-        free: (x, z) => Math.hypot(x, z) < 100 && !cols.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 1.3),
+        R: 32,
+        free: (x, z) => Math.hypot(x, z) < 32 && !cols.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 1.3),
         constrain: (p) => {
           const d = Math.hypot(p.x, p.z);
-          if (d > 100) {
-            p.x *= 100 / d;
-            p.z *= 100 / d;
+          if (d > 32) {
+            p.x *= 32 / d;
+            p.z *= 32 / d;
           }
         },
       };

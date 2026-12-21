@@ -102,7 +102,7 @@ export function initBalloons(ctx) {
       group = ctx.cityGroup;
       H = ctx.cityHeight;
       const cols = ctx.cityCols();
-      at = free((x, z) => !cols.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 4))(-44, 44);
+      at = free((x, z) => !cols.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 4))(-14, 24);
       cols.push({ x: at.x, z: at.z, r: 1.3 });
     } else {
       const c = ctx.world() === "city" ? ctx.city() : null;

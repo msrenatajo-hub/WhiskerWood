@@ -60,7 +60,7 @@ export function initMore3(ctx) {
   function free(x, z, r = 2) {
     const w = here();
     if (w === "forest") return !ctx.isWater(x, z) && ctx.isClear(x, z, r);
-    if (w === "everbough") return Math.hypot(x, z) < 100 && !ctx.cityCols().some((k) => Math.hypot(x - k.x, z - k.z) < k.r + r);
+    if (w === "everbough") return Math.hypot(x, z) < 100 && ctx.cityHeight(x,z)>0 && !ctx.cityCols().some((k) => Math.hypot(x - k.x, z - k.z) < k.r + r);
     const c = ctx.city();
     return Math.hypot(x, z) < c.R * 0.8 && (!c.waterAt || c.waterAt(x, z) === null) && !c.colliders.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + r);
   }

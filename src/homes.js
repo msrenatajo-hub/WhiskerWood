@@ -8,6 +8,7 @@
 //  makeWallSlots(...) puts the same kind of hooks on any round wall
 //  (the den uses it too).
 // ------------------------------------------------------------
+import { furnishClover } from "./cloverInterior.js";
 import * as THREE from "three";
 import { livingPainting } from "./livingArt.js";
 import { signTexture } from "./signs.js";
@@ -103,9 +104,11 @@ export function registerRoom(id, opts) {
   ROOMS[id] = opts;
 }
 export function buildHomeInterior(id) {
+  if (ROOMS[id]?.build) return ROOMS[id].build();
   if (ROOMS[id]) return buildRoom(id, ROOMS[id]);
   const T = THEMES[id];
-  const R = 6.5;
+  const clover = id === "everbough";
+  const R = clover ? 9.25 : 6.5;
   const group = new THREE.Group();
   group.visible = false;
   const M = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true, ...e });
@@ -160,7 +163,13 @@ export function buildHomeInterior(id) {
   group.add(lamp, light);
   const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.14, 0.5), M(0x6a4a2c));
   shelf.position.set(0, 1.6, -R + 0.35);
-  group.add(shelf);
+  if (clover) {
+    bed.position.set(-5.32,0,-3.54);
+    bed.scale.setScalar(1.37);
+    solid[0]={x:-5.32,z:-3.54,r:2.06};
+    light.intensity=25;
+    furnishClover(group,R,solid,bed,rug);
+  } else group.add(shelf);
   // the hooks: round the wall, skipping the door
   const angles = [];
   for (let k = 0; k < 8; k++) {
@@ -175,7 +184,12 @@ export function buildHomeInterior(id) {
     group,
     slots,
     door: { x: 0, z: R - 1 },
-    spawn: { x: 0, z: R - 2, face: Math.PI },
+    spawn: { x: 0, z: R - (clover ? 3.8 : 2), face: Math.PI },
+    constrainCamera: clover ? (p) => {
+      const d=Math.hypot(p.x,p.z);
+      if(d>R-.65){p.x*=(R-.65)/d;p.z*=(R-.65)/d}
+      p.y=Math.min(4.03,p.y);
+    } : undefined,
     constrain(p) {
       const d = Math.hypot(p.x, p.z);
       if (d > R - 0.6) {
@@ -203,7 +217,7 @@ export function buildHomeInterior(id) {
 //          portrait: () => bool, buildThistle }
 // ------------------------------------------------------------
 function buildRoom(id, o) {
-  const R = o.kind === "museum" ? 9 : 6.5;
+  const R = o.radius ?? (o.kind === "museum" ? 9 : 6.5);
   const group = new THREE.Group();
   group.visible = false;
   const M = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true, ...e });
@@ -246,7 +260,7 @@ function buildRoom(id, o) {
       group.add(k);
     }
     // shelves of wares behind
-    for (const sx of [-3, 3]) {
+    if (!o.decorate) for (const sx of [-3, 3]) {
       const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.6, 0.5), M(0x6a4a2c));
       shelf.position.set(sx, 1.3, -R + 0.6);
       group.add(shelf);
@@ -279,6 +293,7 @@ function buildRoom(id, o) {
     group.add(hearth, fire, fl);
   }
   // the museum: glowing pedestals for the relics + the portrait
+  o.decorate?.(group, solid);
   const pedestals = [];
   let portrait = null;
   if (o.kind === "museum") {
@@ -320,6 +335,7 @@ function buildRoom(id, o) {
     group.add(portrait);
   }
   function refresh() {
+    o.onRefresh?.();
     if (o.relics) {
       const list = o.relics();
       pedestals.forEach((p, i) => {
@@ -334,12 +350,19 @@ function buildRoom(id, o) {
   return {
     id,
     name: o.name,
+    constrainCamera(p) {
+      const d = Math.hypot(p.x,p.z);
+      if (d > R-.28) { p.x *= (R-.28)/d; p.z *= (R-.28)/d; }
+      p.y = Math.min(4.65,p.y);
+    },
     group,
     slots: [],
     door: { x: 0, z: R - 1 },
-    spawn: { x: 0, z: R - 2, face: Math.PI },
+    spawn: { x: 0, z: o.decorate ? 2.75 : R - 2, face: Math.PI },
     refresh,
     interact(p) {
+      const display=o.inspect?.(p);
+      if(display)return display;
       if (o.onUse && Math.hypot(p.x - keeperAt.x, p.z - (keeperAt.z + 2.2)) < 2) return { label: o.useLabel || "talk to the keeper", act: o.onUse };
       return null;
     },

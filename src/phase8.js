@@ -1,3 +1,4 @@
+import {addresses} from './everboughWalk.js';
 // ------------------------------------------------------------
 //  🌳  PHASE 8 — "Everbough"
 //
@@ -32,23 +33,23 @@ const STEPS = [
 ];
 // where everything is (city coordinates — see buildEverbough in main.js)
 const P = {
-  arrive: { x: 8, z: 58 }, // just south of the Market Circle (dry ground)
-  quill: { x: 0, z: -40 },
-  thyme: { x: -82, z: 24 },
-  herbs: [{ x: -66, z: 34 }, { x: -46, z: -26 }, { x: 22, z: 64 }],
-  vane: { x: 78, z: 28 },
-  telescope: { x: 90, z: 30, r: 11 }, // anywhere up on the Highcanopy deck
-  joist: { x: -58, z: 90 },
-  rails: [{ x: -60, z: 76 }, { x: -86, z: 86 }, { x: -78, z: 116 }],
+  arrive: { x: 6, z: 18 }, // just south of the Market Circle (dry ground)
+  quill: addresses.quill,
+  thyme: { x: -98, z: -43 },
+  herbs: [{ x: -94, z: -48 }, { x: -51, z: -5 }, { x: 2, z: 75 }],
+  vane: { x: 52, z: -51 },
+  telescope: { ...addresses.canopy, r: 13 }, // anywhere up on the Highcanopy deck
+  joist: addresses.joist,
+  rails: [{ x: -112, z: 10 }, { x: -124, z: 21 }, { x: -137, z: 14 }],
   fennick: { x: -24, z: 10 },
   guildMap: { x: -29, z: 4 },
   sage: { x: 9, z: -14 },
   thorn: { x: -9, z: -14 },
-  folk: [{ x: 34, z: 20 }, { x: -34, z: 44 }, { x: 58, z: 92 }],
+  folk: [{ x: 17, z: 19 }, { x: -16, z: 15 }, { x: 4, z: 76 }],
   pim: { x: 0, z: 30 },
   posts: [0, 1, 2, 3, 4].map((i) => {
     const a = (i / 5) * Math.PI * 2 + 0.3;
-    return { x: Math.cos(a) * 24, z: Math.sin(a) * 24 };
+    return { x: Math.cos(a) * 19, z: Math.sin(a) * 19 };
   }),
 };
 
@@ -281,9 +282,9 @@ export function initPhase8(api) {
           ctx.goEverbough();
           ctx.placePlayer(P.arrive.x, P.arrive.z, Math.atan2(-P.arrive.x, -P.arrive.z));
         } },
-      { dur: 4.5, fadeIn: true, from: [P.arrive.x + 6, H(P.arrive.x, P.arrive.z) + 4, P.arrive.z + 8], to: [10, 70, 70], lookFrom: [P.arrive.x - 10, 6, P.arrive.z - 20], lookTo: [0, 40, -40],
+      { dur: 4.5, fadeIn: true, from: [P.arrive.x + 6, H(P.arrive.x, P.arrive.z) + 4, P.arrive.z + 8], to: [10, 70, 70], lookFrom: [P.arrive.x - 10, 24, P.arrive.z - 20], lookTo: [0, 40, -40],
         text: "EVERBOUGH. Five great trees, a city woven through their branches — bridges, towers, a thousand windows." },
-      { dur: 4, from: [10, 70, 70], to: [0, 30, -6], look: [0, 18, -55], text: "And at its heart, in the Heartwood, the glowing arch of the Grand Library." },
+      { dur: 4, from: [10, 70, 70], to: [-30, 42, -40], look: [-34, 39, -80], text: "And at its heart, in the Heartwood, the glowing arch of the Grand Library." },
       { dur: 3.2, from: () => [me().x - 1.6, me().y + 1.1, me().z - 1.2], look: () => [me().x, me().y + 0.6, me().z], who: "Thistle",
         text: "It's real. It's really, really real." },
       { dur: 0.4, gameCam: true,

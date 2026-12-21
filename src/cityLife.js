@@ -1,3 +1,9 @@
+import {gardenStock} from './gardenCrops.js';
+import {branchDoors} from './branchRooms.js';
+import { buildGrandLibrary } from "./grandLibrary.js";
+import {addresses} from './everboughWalk.js';
+import {copperAcorn} from './copperAcorn.js';
+import {trades} from './everboughShops.js';
 import {silverShops} from './silverMarket.js';
 import {rootShops} from './rootMarket.js';
 // ------------------------------------------------------------
@@ -207,6 +213,7 @@ function moreStock(vendor, n, theme, wear) {
 
 // ---------- selling: what your gathered things are worth ----------
 const SELL_PRICE = {
+  tulip:3, rose:5, apple:4, pear:4, lemon:3, radish:2, tomato:3, wildflower:2, berry:2,
   fish: 4, "ice crystal shard": 5, "crystal fragment": 5, "glowing moss": 4, "moon petal": 5, "cheese chunk": 8, "owl feather": 6,
   "ancient seed": 8, "sap droplet": 3, feather: 2, "beetle shell": 2, "glowing mushroom": 3, "medicinal mushroom": 3,
   "honey drop": 4, "bee wax": 4, nectar: 2, "lavender flower": 2, egg: 2, carrot: 2, beet: 2, squash: 2,
@@ -1781,6 +1788,7 @@ export function initCityLife(city, api) {
       const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 0.8, 10), M(0xd8d4cc));
       plinth.position.y = 0.4;
       const statue = buildThistle({ tunicColor: 0xe8f0ff, hoodColor: 0xe8f0ff, pack: true });
+      statue.userData.statue = true; // (statues stay still — everFolk.js)
       statue.traverse((o) => o.isMesh && (o.material = new THREE.MeshStandardMaterial({ color: 0xdfe8f4, emissive: 0x3a4a6a, emissiveIntensity: 0.4, roughness: 0.6, flatShading: true })));
       statue.scale.setScalar(1.6);
       statue.position.y = 0.8;
@@ -2732,7 +2740,7 @@ const RELICS = [
   ["frostpine", "💎", "the Heart of Frostpine", "from Frostpine's ice cave"],
 ];
 export function initMuseum(group, H, api) {
-  const at = { x: 46, z: -36 };
+  const at = addresses.museum;
   const y = H(at.x, at.z);
   const M = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true, ...e });
   const face = Math.atan2(-at.x, -at.z);
@@ -3403,6 +3411,40 @@ export function openStudio(api) {
 export function shopHouse(group, H, at, color, label, keeperName, keeperTunic, onOpen, addCol) {
   const y = H(at.x, at.z);
   const face = Math.atan2(-at.x, -at.z);
+  const trade=Object.keys(trades).find(key=>trades[key].name===label);
+  if(trade){
+    const {shop}=copperAcorn(trade);
+    shop.position.set(at.x,y+.29,at.z);
+    shop.rotation.y=face;
+    shop.scale.setScalar(.86);
+    group.add(shop);
+    const sin=Math.sin(face),cos=Math.cos(face);
+    for(const side of [-1,1])addCol(at.x+side*cos*1.51,at.z-side*sin*1.51,2.65);
+    const dx=at.x+sin*4.16,dz=at.z+cos*4.16;
+    const roomId="room:"+label;
+    registerRoom(roomId,{name:label,build:()=>{
+      const {shop:interior}=copperAcorn(trade,true);
+      interior.visible=false;
+      const limits=trade==="tuft"?2.71:3.28;
+      return {id:roomId,name:label,group:interior,slots:[],door:{x:0,z:4.81},
+        spawn:{x:0,z:2.64,face:Math.PI},
+        interact(p){
+          return Math.abs(p.x)<2.55&&p.z<1.41 ? {label:"talk to "+keeperName,act:onOpen}:null;
+        },
+        constrain(p){
+          p.x=THREE.MathUtils.clamp(p.x,-limits,limits);
+          p.z=THREE.MathUtils.clamp(p.z,-.14,4.65);
+          if(p.z>3.06&&Math.abs(p.x)>1.18)p.z=3.06;
+        },
+        constrainCamera(p){
+          p.x=THREE.MathUtils.clamp(p.x,-3.48,3.48);
+          p.z=THREE.MathUtils.clamp(p.z,-1.93,5.21);
+          p.y=Math.min(p.y,3.88);
+        }};
+    }});
+    return {interactable:p=>Math.hypot(p.x-dx,p.z-dz)<2.42?
+      {label:"go inside "+label,act:()=>shopHouseEnter?shopHouseEnter(roomId,{x:dx,z:dz,face}):onOpen()}:null};
+  }
   const g = new THREE.Group();
   g.position.set(at.x, y, at.z);
   g.rotation.y = face;
@@ -3437,7 +3479,10 @@ export function shopHouse(group, H, at, color, label, keeperName, keeperTunic, o
 
 /** Everbough's fashion street: the Fur Dye Salon + the Tailor (capes) */
 export function initEverboughShops(group, H, api) {
-  const salon = shopHouse(group, H, { x: -42, z: -50 }, 0xe8b8d8, "Fur Dye Salon", "Madame Velvet", 0xc87ab0, () => openDyeShop("fur", api), api.addCollider);
+  const branches = branchDoors(group,H,api,EVER_STALLS,registerRoom,buildThistle,openEverStall,stockOf);
+  // 📚 behind the Heartwood's library door: the real Grand Library, galleries and all (grandLibrary.js)
+  registerRoom("room:branch-library", { name: "Grand Library", build: () => buildGrandLibrary({ buildThistle, say: (t, sticky) => api.say && api.say(t, sticky) }) });
+  const salon = shopHouse(group, H, addresses.velvet, 0xe8b8d8, "Fur Dye Salon", "Madame Velvet", 0xc87ab0, () => openDyeShop("fur", api), api.addCollider);
   const tailorStall = {
     vendor: "Tailor Bobbin",
     items: [
@@ -3448,16 +3493,16 @@ export function initEverboughShops(group, H, api) {
   };
   MARKETS.everbough = { stalls: [tailorStall, ...EVER_STALLS] }; // (so ownedList knows the capes + keepsakes)
   const market = initEverboughMarket(group, H, api);
-  const tailor = shopHouse(group, H, { x: 40, z: -62 }, 0xb8c8e8, "Tailor Bobbin's", "Tailor Bobbin", 0x5a6aa8, () => openOutfitShop(tailorStall, api), api.addCollider);
+  const tailor = shopHouse(group, H, addresses.bobbin, 0xb8c8e8, "Tailor Bobbin's", "Tailor Bobbin", 0x5a6aa8, () => openOutfitShop(tailorStall, api), api.addCollider);
   const capes=buildStall('bobbin');
-  capes.position.set(34,H(34,-59),-59);
-  capes.rotation.y=-.48;
+  capes.position.set(59,H(59,-37),-37);
+  capes.rotation.y=-.96;
   group.add(capes);
-  api.addCollider(34,-59,2);
-  const browseCapes=p=>Math.hypot(p.x-34,p.z+59)<3.4
+  api.addCollider(59,-37,2);
+  const browseCapes=p=>Math.hypot(p.x-59,p.z+37)<3.4
     ? {label:"browse Bobbin's capes",act:()=>openOutfitShop(tailorStall,api)} : null;
-  const house = makeHouseForSale(group, H, { x: 60, z: -8 }, "everbough", api);
-  return { interactable: (p) => salon.interactable(p) || tailor.interactable(p) || browseCapes(p) || house.interactable(p) || market.interactable(p) };
+  const house = makeHouseForSale(group, H, addresses.home, "everbough", api);
+  return { interactable: (p) => salon.interactable(p) || tailor.interactable(p) || browseCapes(p) || house.interactable(p) || branches(p) || market.interactable(p) };
 }
 
 // ======================================================================
@@ -3500,6 +3545,7 @@ const EVER_STALLS = [
     { key: "eb_seeds", icon: "🌱", name: "Packet of Wonder Seeds", price: 6, keep: true, desc: "Nobody knows what they'll grow" },
     { key: "eb_bonsai", icon: "🪴", name: "Tiny Bonsai Oak", price: 14, keep: true, desc: "A whole Everbough, in a pot" },
     { key: "eb_berries", icon: "🫐", name: "Basket of Berries", price: 4, heal: 20, desc: "Fresh-picked (+20 ❤️)" },
+    ...gardenStock,
   ] },
   { display: "glowworth", vendor: "Lantern-maker Glowworth", tunic: 0xd8a83a, items: [
     { key: "eb_paperlantern", icon: "🏮", name: "Paper Lantern", price: 8, keep: true, desc: "Painted with tiny oak leaves" },
@@ -3507,10 +3553,13 @@ const EVER_STALLS = [
     { key: "eb_glowjar", icon: "🫙", name: "Jar of Glow-Moss", price: 10, keep: true, desc: "A little light from Moonstone Hollow" },
   ] },
 ];
+export const miniatureCatalog = EVER_STALLS
+  .filter(stall=>!["acorn","sorrel"].includes(stall.display))
+  .flatMap(stall=>stall.items);
 /** Eight stalls around the fountain, facing the plaza. */
 function initEverboughMarket(group, H, api) {
   const spots = EVER_STALLS.map((stall, i) => {
-    const a = (i / 8) * Math.PI * 2 + 0.2;
+    const a = [.28, .82, 1.52, 2.78, 3.68, 4.58, 5.09, 5.79][i];
     const display=buildStall(stall.display);
     const x=24*Math.cos(a),z=24*Math.sin(a);
     display.position.set(x,H(x,z),z);
@@ -3567,7 +3616,7 @@ export function initTerraceMarket(city,api){
     return spot?{label:"browse "+spot.stall.vendor+"’s stall",act:()=>openEverStall(spot.stall,api)}:null;
   };
 }
-function openEverStall(stall, api) {
+function openEverStall(stall, api, selected=null, refreshDisplays=null) {
   const el = shopEl();
   const sellRows = () => {
     const items = (api.packList ? api.packList() : []).filter(([, n]) => n > 0);
@@ -3584,15 +3633,17 @@ function openEverStall(stall, api) {
     const oldCard = el.querySelector(".card");
     const keep = { sell: oldSell ? oldSell.scrollTop : 0, card: oldCard ? oldCard.scrollTop : 0 };
     const stock = stockOf(stall);
+    const goods=selected ? stock.items.filter(it=>it.key===selected) : stock.items;
+    refreshDisplays?.();
     el.innerHTML = `<div class="card"><h3>${stall.vendor}</h3><div class="coins">🪙 ${S.coins} coins${stock.restocked ? " · ✨ fresh stock!" : ""}</div>${refreshRow(stall, draw)}
-      ${stock.items.map((it) => {
+      ${goods.map((it) => {
         const owned = it.keep && S.owned[it.key];
         return `<div class="item"><span class="ic">${it.icon}</span><span class="nm">${it.name}<small>${it.desc}${powerText(it.key) ? ` <b>${powerText(it.key)}</b>` : ""}</small></span>
           <button data-k="${it.key}" ${owned || S.coins < it.price ? "disabled" : ""}>${owned ? "owned" : "🪙 " + it.price}</button></div>`;
       }).join("")}
-      <h4>Sell from your pack</h4>
-      <div class="sell">${sellRows()}</div>
-      <div class="msg">${msg}</div><div class="close">Esc — leave the stall</div></div>`;
+      ${selected ? "" : `<h4>Sell from your pack</h4>
+      <div class="sell">${sellRows()}</div>`}
+      <div class="msg">${msg}</div><div class="close">Esc — ${selected ? "back to displays" : "leave the shop"}</div></div>`;
     el.querySelectorAll("button[data-sell]").forEach((b) => {
       b.onclick = () => {
         const k = b.dataset.sell;
@@ -3628,7 +3679,7 @@ function openEverStall(stall, api) {
         save();
         api.chime();
         const after = stockOf(stall);
-        if (after.items[0] && before.items[0] && after.items[0].key !== before.items[0].key) msg += ` — and ${stall.vendor.split(" ").pop()} brings out something NEW!`;
+        if (before.restocked && after.items[0] && before.items[0] && after.items[0].key !== before.items[0].key) msg += ` — and ${stall.vendor.split(" ").pop()} brings out something NEW!`;
         draw(msg);
       };
     });
@@ -3763,7 +3814,9 @@ export function openHangPicker(homeId, i, api, onChange) {
 /** a house for sale in a city: buy it (100 coins), then walk in */
 export function makeHouseForSale(group, H, at, homeId, api) {
   const y = H(at.x, at.z);
-  const face = Math.atan2(-at.x, -at.z);
+  const clover = homeId === "everbough";
+  const face = clover ? Math.PI : Math.atan2(-at.x, -at.z);
+  const step = clover ? at.step : 4.9;
   const M = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true });
   const g = new THREE.Group();
   g.position.set(at.x, y, at.z);
@@ -3771,7 +3824,7 @@ export function makeHouseForSale(group, H, at, homeId, api) {
   if (homeId === "roothaven") {
     // 🍄 down in Roothaven it's a burrow home, like its neighbours (buildings.js)
     g.add(burrowHome({ r: 3.7, h: 3.8, stone: 0x8a8478, roof: 0x4e7a3a, door: 0 }));
-  } else {
+  } else if (!clover) {
     const body = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.8, 4.2, 12), M(0xe8d0a8));
     body.position.y = 2.1;
     const roof = new THREE.Mesh(new THREE.ConeGeometry(4.8, 3.2, 12), M(0x8a3a3a));
@@ -3790,11 +3843,15 @@ export function makeHouseForSale(group, H, at, homeId, api) {
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.4, 5), M(0x5a3e24));
   post.position.set(-2.6, 1.2, 4.8);
   sign.position.set(-2.6, 2.5, 4.8);
+  if (clover) {
+    post.position.set(-3.9,1.2,step+.8);
+    sign.position.set(-3.9,2.5,step+.8);
+  }
   g.add(post, sign);
   group.add(g);
-  api.addCollider(at.x, at.z, 4.2);
-  const dx = at.x + Math.sin(face) * 4.9;
-  const dz = at.z + Math.cos(face) * 4.9;
+  if (!clover) api.addCollider(at.x, at.z, 4.2); // Clover Rise uses the village cottage collider
+  const dx = at.x + Math.sin(face) * step;
+  const dz = at.z + Math.cos(face) * step;
   return {
     interactable(p) {
       if (Math.hypot(p.x - dx, p.z - dz) > 2.6) return null;
