@@ -11,7 +11,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RECIPES } from "./recipes.js";
 import { whereToFind, placesFor, keyOf, allIngredientKeys } from "./ingredients.js";
 import { showTutorialOnce } from "./tutorial.js";
-import { dressPlayer, breathe, stride } from "./thistle.js";
+import { dressPlayer, breathe, stride, stepPhase, hopPose } from "./thistle.js";
 import { buildOutside, terrainHeight, updateOutsideFX, MOUND_RADIUS, WORLD_RADIUS, SPAWN, DEN_ENTRANCE, EVERBOUGH_POS, OWL_NEST_HEIGHT, FALLS_POS, loadModelFile, ANIMAL_YAW, isWater, buildAnimal, JOURNAL_POS, buildThistle, EVERBOUGH_HOLE, SCHOOL_SPOTS, SCHOOL_NPCS, litterNear, takeLitter, biomeAt, CAMPSITE, HOLLOW_CENTER, HOLLOW_DOORS, setWinter, CREEK_BRIDGE, waterSurfaceAt, fallsToWorld, MOON_DOOR, isHollow, moonStepTop, groundTop } from "./outside.js";
 import { playCutscene, updateCutscene, cutscenePlaying, fadeThrough } from "./cutscene.js";
 import { buildTunnels } from "./tunnels.js";
@@ -574,7 +574,7 @@ let standMouse = null; // the standing model
 let quadBaseY = 0; // resting feet height of the walking model
 let quadScale = 1; // the walking mouse's normal size (used to shrink it for sleeping)
 let standBaseY = 0; // resting feet height of the standing model
-let walkPhase = 0; // counts up while walking, drives the scurry bounce
+let walkPhase = 0, hopLaunch = 0, landingTime = 0;
 let idleTime = 0; // how long Thistle has been standing still
 let stand = 0; // 0 = on all fours, 1 = fully standing (eases smoothly)
 let jumpVel = 0; // up/down speed while jumping (0 when on the ground)
@@ -4731,8 +4731,13 @@ function updatePlay(dt) {
     const rideNow = riding() && !onReindeer() ? mountNow() : null;
     const jumpPow = Math.sqrt(1 + power("jump")) * ({ goat: 1.7, leopard: 1.4, eagle: 1.3, stag: 1.15 }[rideNow] || 1); // (✨ 🦘 powers: n% higher · 🐐 a goat LEAPS)
     if (rideNow === "eagle" || Date.now() < (window.__wwGlideUntil || 0)) airJumps = Math.max(airJumps, 1); // (🦅 the eagle flaps again and again — it carries you through the air)
-    if (onGround) jumpVel = JUMP_STRENGTH * jumpPow;
+    if (onGround) {
+      jumpVel = JUMP_STRENGTH * jumpPow;
+      hopLaunch = skateNow || riding() || bellySledding() ? 0 : jumpVel;
+      landingTime = 0;
+    }
     else if (airJumps > 0) {
+      hopLaunch = 0;
       // 🦘 DOUBLE JUMP: one more hop in mid-air, with a little flip
       jumpVel = JUMP_STRENGTH * 0.95 * jumpPow;
       airJumps = 0;
@@ -4800,6 +4805,7 @@ function updatePlay(dt) {
   // Walking eases in and out too, so a tap of W is a small step
   // (on ice you SLIDE: speed builds and fades slowly)
   // ⛸️ with your Ice Skates on, skating.js moves you (pushes, glides, carves, spins)
+  const startX = mouseRig.position.x, startZ = mouseRig.position.z;
   if (skateNow) {
     moveVel = 0;
     skating.step(dt, { onGround, push: isHeld("KeyW", "ArrowUp"), brake: isHeld("KeyS", "ArrowDown"), shift: isHeld("ShiftLeft", "ShiftRight"), spiral: isHeld("KeyF") });
@@ -5091,9 +5097,16 @@ function updatePlay(dt) {
   } else if (mouseRig.position.y < floorY) {
     mouseRig.position.y = floorY; // landed, or walked up a slope
     jumpVel = 0;
-  } else if (!climbingNow && jumpVel <= 0 && mouseRig.position.y - floorY < 0.6) {
+  } else if (!hopLaunch && !climbingNow && jumpVel <= 0 && mouseRig.position.y - floorY < 0.6) {
     mouseRig.position.y = floorY; // hug the ground down gentle slopes
     jumpVel = 0;
+  }
+  landingTime = Math.max(0, landingTime - dt);
+  if (swimming || climbingNow || skateNow || riding() || bellySledding()) {
+    hopLaunch = landingTime = 0;
+  } else if (hopLaunch && jumpVel === 0 && mouseRig.position.y <= floorY) {
+    hopLaunch = 0;
+    landingTime = .16;
   }
   climbingNow = false; // each frame the claws must grip anew
   updateBlobShadow(blobShadow, mouseRig, floorY);
@@ -5129,7 +5142,13 @@ function updatePlay(dt) {
   }
   updateRipple(dt);
 
-  updateMousePose(dt, isWalking);
+  // Sample after terrain, strafing and collision resolution. Ignore teleports.
+  const dx = mouseRig.position.x - startX, dz = mouseRig.position.z - startZ;
+  const distance = Math.hypot(dx, dz);
+  const forwardTravel = dx * Math.sin(mouseRig.rotation.y) + dz * Math.cos(mouseRig.rotation.y);
+  const travel = distance > 2 * WALK_SPEED * SPRINT_MULT * dt ? 0 :
+    distance * (forwardTravel < -.1 * distance ? -1 : 1);
+  updateMousePose(dt, isWalking, travel);
   if (window.__probe) {
     const p = mouseRig.position;
     document.title = `POS ${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}`;
@@ -5681,7 +5700,7 @@ function bumpMound() {
 }
 
 // --- Swap between the two poses and animate the scurry ---
-function updateMousePose(dt, isWalking) {
+function updateMousePose(dt, isWalking, travel = isWalking ? WALK_SPEED * dt : 0) {
   quadMouse.visible = true; // one body now — Thistle is always Thistle
   const u = quadMouse.userData;
   breathe(u, clock.elapsedTime);
@@ -5753,11 +5772,18 @@ function updateMousePose(dt, isWalking) {
     biteTimer > 0 ? Math.sin((1 - biteTimer / BITE_TIME) * Math.PI) * 0.35 : 0;
   quadMouse.rotation.x = biteDip - stand * 0.12;
 
-  if (isWalking) {
+  const pace = dt > 0 ? Math.abs(travel) / (WALK_SPEED * dt) : 0;
+  if (hopLaunch) {
+    idleTime = 0;
+    quadMouse.rotation.y *= Math.exp(-10 * dt);
+    hopPose(quadMouse, jumpVel / hopLaunch, quadBaseY);
+    return;
+  }
+  if (pace > .01 || landingTime > 0) {
     idleTime = 0;
     quadMouse.rotation.y += (0 - quadMouse.rotation.y) * Math.min(1, dt * 8);
-    walkPhase += dt * 11;
-    stride(quadMouse, walkPhase, quadBaseY);
+    walkPhase += stepPhase(travel / WALK_SPEED, pace);
+    stride(quadMouse, walkPhase, quadBaseY, pace, Math.sin(Math.PI * landingTime / .16));
   } else {
     quadMouse.position.y += (quadBaseY - quadMouse.position.y) * Math.min(1, dt * 10);
     quadMouse.rotation.z += (0 - quadMouse.rotation.z) * Math.min(1, dt * 10);

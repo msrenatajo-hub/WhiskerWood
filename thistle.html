@@ -65,7 +65,7 @@ body.dressing main{left:calc(50% + 115px);width:min(60vh,calc(100vw - 284px))}
 <header><small>WHISKERWOOD</small><h1>Thistle</h1></header>
 <aside><nav><button id="tryon">Wardrobe</button><button id="compare" class="active">Reference</button><button id="old">Original</button><button id="fresh" class="active">Updated</button></nav></aside>
 <section id="closet" hidden aria-label="Try on clothes"></section><footer><p>Drag to rotate · Scroll or pinch to zoom</p>
-<nav><button id="idle" class="active">Stand</button><button id="walk">Walk</button><button id="slow">Slow walk</button></nav>
+<nav><button id="idle" class="active">Stand</button><button id="walk">Walk</button><button id="slow">Slow walk</button><button id="sprint">Sprint</button></nav>
 <nav><button id="full" class="active">Front</button><button id="quarter">¾</button><button id="side">Side</button><button id="rear">Rear ¾</button><button id="back">Back</button><button id="face">Face</button><button id="eyes">Eyes</button><button id="ears">Ears</button><button id="hands">Hands</button><button id="boots">Boots</button></nav></footer>
 <script type="module">
 import * as T from 'three';
@@ -74,7 +74,7 @@ import {buildThistle} from './src/outside.js';
 import sheet from './src/mosswhisker.json';
 import {TINTS,tintKey} from './src/restock.js';
 import {WEAR,fitClothes,clearFittings} from './src/fitting.js';
-import {dressPlayer,breathe,stride} from './src/thistle.js';
+import {dressPlayer,breathe,stride,stepPhase} from './src/thistle.js';
 const scene=new T.Scene(), camera=new T.OrthographicCamera(-1,1,1,-1,.01,40);
 const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
 const stage=document.querySelector('#stage'),layout=document.querySelector('main');
@@ -199,19 +199,20 @@ for(const button of document.querySelectorAll('nav button:not(#tryon)'))button.o
   if(id==='hands')handAngle=view==='hands'?(handAngle+1)%hands.length:0;
   frame(id);
  }
- else speed={idle:0,walk:11,slow:3}[id];
+ else speed={idle:0,walk:1,slow:.5,sprint:3}[id];
 };
 if(location.hash==='#wardrobe')dressing(true);
 window.addEventListener('hashchange',()=>dressing(location.hash==='#wardrobe'));
 const clock=new T.Clock();
 renderer.setAnimationLoop(()=>{
- phase+=Math.min(.05,clock.getDelta())*speed;
+ phase+=stepPhase(Math.min(.05,clock.getDelta())*speed,speed);
  breathe(model.userData,clock.elapsedTime);
  const u=original.userData,s=speed?Math.sin(phase):0;
  original.position.y=Math.abs(s)*.03;original.rotation.z=s*.05;
  u.legL.rotation.x=s*.75;u.legR.rotation.x=-s*.75;
  u.armL.rotation.x=-s*.5;u.armR.rotation.x=s*.5;u.tail.rotation.y=s*.3;
- if(speed)stride(model,phase);
+ model.rotation.x=0;
+ if(speed)stride(model,phase,0,speed);
  else {
   model.position.y=model.rotation.z=0;
   const m=model.userData;

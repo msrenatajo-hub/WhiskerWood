@@ -216,23 +216,60 @@ export function breathe(u,time){
   }
 }
 
-export function stride(mouse,phase,base=0){
+// Distance in normal-walk seconds. Longer running strides keep the leg
+// motion readable at 3x speed, even on slower displays.
+export function stepPhase(distance,pace){
+  const walk=T.MathUtils.smoothstep(pace,.5,1);
+  const run=T.MathUtils.smoothstep(pace,1,3);
+  return distance*2*Math.PI/(.42+.14*walk+.44*run);
+}
+
+export function stride(mouse,phase,base=0,pace=1,landing=0){
   const u=mouse.userData;
+  const walk=T.MathUtils.smoothstep(pace,.5,1);
+  const run=T.MathUtils.smoothstep(pace,1,3);
+  const weight=T.MathUtils.smoothstep(pace,0,.45);
+  const reach=weight*(.29+.22*walk+.29*run);
   let support=0;
   for(const s of [1,-1]){
     const hip=s===1?u.legL:u.legR;
     const arm=s===1?u.armL:u.armR;
     const {knee,ankle,elbow}=hip.userData;
     const lift=Math.max(0,-s*Math.cos(phase));
-    knee.rotation.x=.12+1.12*lift*lift;
-    hip.rotation.x=s*.51*Math.sin(phase)-knee.rotation.x/2;
-    ankle.rotation.x=-hip.rotation.x-knee.rotation.x+.18*lift;
+    const swing=s*Math.sin(phase);
+    knee.rotation.x=weight*(.1+(.54+.52*walk+.53*run)*lift*lift)+.68*landing;
+    hip.rotation.x=reach*swing-knee.rotation.x*.54;
+    ankle.rotation.x=-hip.rotation.x-knee.rotation.x+.28*weight*lift;
     support=Math.max(support,80*Math.cos(hip.rotation.x)+93*Math.cos(hip.rotation.x+knee.rotation.x));
     if(arm.userData.carry)continue;
-    arm.rotation.x=-s*.56*Math.sin(phase-.13);
-    elbow.rotation.x=-.26-.22*s*Math.sin(phase);
+    arm.rotation.x=-s*reach*Math.sin(phase-.13)+.25*run-.22*landing;
+    elbow.rotation.x=-weight*(.13+.14*walk+.62*run+.18*swing);
   }
-  mouse.position.y=base+(support-173)*unit;
-  mouse.rotation.z=.026*Math.cos(phase);
-  u.tail.rotation.y=.22*Math.sin(phase-.4);
+  mouse.position.y=base+(support-173)*unit+.069*run*Math.sin(phase)**2;
+  mouse.rotation.x+=.14*run+.09*landing;
+  mouse.rotation.z=weight*(.018+.01*walk+.016*run)*Math.cos(phase);
+  u.tail.rotation.y=weight*(.13+.09*walk+.12*run)*Math.sin(phase-.4);
+}
+
+// Vertical velocity is positive at launch, zero at the apex and negative
+// on descent. Extend the legs again before contact, even after a boosted hop.
+export function hopPose(mouse,velocity,base=0){
+  const u=mouse.userData;
+  const v=T.MathUtils.clamp(velocity,-1,1);
+  const tuck=1-v*v;
+  mouse.position.y=base;
+  mouse.rotation.x=.12*v+.055*tuck;
+  mouse.rotation.z=0;
+  u.tail.rotation.y=.14*tuck;
+  for(const s of [1,-1]){
+    const hip=s===1?u.legL:u.legR;
+    const arm=s===1?u.armL:u.armR;
+    const {knee,ankle,elbow}=hip.userData;
+    knee.rotation.x=.12+1.19*tuck;
+    hip.rotation.x=-.06-(.81+s*.21)*tuck;
+    ankle.rotation.x=-hip.rotation.x-knee.rotation.x+.39*tuck;
+    if(arm.userData.carry)continue;
+    arm.rotation.x=-.19-.79*tuck-.29*v;
+    elbow.rotation.x=-.18-.42*tuck;
+  }
 }
