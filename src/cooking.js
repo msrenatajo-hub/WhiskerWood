@@ -9,19 +9,8 @@ import { bought, cost } from "./economy.js";
 import { registerFood } from "./food.js";
 import { cityState, saveCity, openCard, closeCard, registerKeepsake, setSellPrice, shopHouse } from "./cityLife.js";
 
-/** the recipe book — [dish, icon, ingredients {key: n}, tier 1-3, hearts] */
-export const DISHES = [
-  { key: "carrot cake", name: "Carrot Cake", icon: "🥕", needs: { carrot: 2, egg: 1, "honey drop": 1 }, tier: 2, heal: 40 },
-  { key: "pumpkin soup", name: "Pumpkin Soup", icon: "🎃", needs: { pumpkin: 1, milk: 1 }, tier: 2, heal: 40 },
-  { key: "berry pie", name: "Berry Pie", icon: "🥧", needs: { berry: 3, butter: 1 }, tier: 2, heal: 45 },
-  { key: "cheese pasty", name: "Cheese Pasty", icon: "🧀", needs: { "cheese wheel": 1, egg: 1 }, tier: 3, heal: 60 },
-  { key: "mushroom stew", name: "Mushroom Stew", icon: "🍄", needs: { mushroom: 2, milk: 1 }, tier: 1, heal: 30 },
-  { key: "fisherman's pie", name: "Fisherman's Pie", icon: "🐟", needs: { fish: 2, butter: 1 }, tier: 3, heal: 60 },
-  { key: "strawberry shortcake", name: "Strawberry Shortcake", icon: "🍓", needs: { strawberry: 2, milk: 1, egg: 1 }, tier: 3, heal: 55 },
-  { key: "sunflower bread", name: "Sunflower Bread", icon: "🌻", needs: { sunflower: 1, "oat grain": 2 }, tier: 1, heal: 25 },
-  { key: "honey oat cake", name: "Honey Oat Cakes", icon: "🍯", needs: { "oat grain": 2, "honey drop": 1 }, tier: 1, heal: 25 },
-  { key: "harvest stew", name: "Harvest Stew", icon: "🍲", needs: { carrot: 1, pumpkin: 1, mushroom: 1 }, tier: 2, heal: 45 },
-];
+import {DISHES,makeRecipe,bouquet} from "./cottageRecipes.js";
+export {DISHES};
 export const isDish = (k) => DISHES.some((d) => d.key === k);
 const NICE = (k) => k.replace(/\b\w/g, (c) => c.toUpperCase());
 registerKeepsake("feastribbon", "🎀", "Harvest Feast Blue Ribbon");
@@ -30,6 +19,8 @@ registerKeepsake("feastribbon_red", "🎗️", "Harvest Feast Red Ribbon");
 export function initCooking(ctx) {
   const S = cityState();
   S.cooked ||= {};
+  ctx.setIcon(bouquet.key,bouquet.icon);
+  setSellPrice(bouquet.key,14);
   for (const d of DISHES) {
     registerFood(d); // (eat dishes from your bag: B → 🍴 eat)
     ctx.setIcon(d.key, d.icon);
@@ -43,6 +34,7 @@ export function initCooking(ctx) {
 
   // ---------------------------------------------------------------- the cauldron
   function openKitchen(msg = "") {
+    const cottage=ctx.world()==="home";
     const rows = DISHES.map((d) => {
       const ok = canCook(d);
       const parts = Object.entries(d.needs).map(([k, n]) => `<span style="color:${have(k) >= n ? "#2a7a3a" : "#a83a3a"}">${n}× ${NICE(k)} (${have(k)})</span>`).join(" · ");
@@ -51,20 +43,34 @@ export function initCooking(ctx) {
     }).join("");
     const n = Object.keys(S.cooked).length;
     openCard(
-      `<div class="card" style="width:min(520px,92vw);max-height:84vh;overflow:auto"><h3>🍲 The Great Cauldron</h3><div class="coins">Recipe book: ${n}/${DISHES.length} dishes cooked · green = you have enough</div>
-      ${rows}<div class="msg">${msg}</div><div class="close">Esc — done cooking · dishes go in your backpack: eat them, sell them, or give them as gifts!</div></div>`,
+      `<div class="card" style="width:min(520px,92vw);max-height:84vh;overflow:auto"><h3>${cottage?"🍓 Thistle’s Kitchen":"🍲 The Great Cauldron"}</h3>
+      ${cottage?'<div class="coins">Pantry · <button data-pantry="oat grain">Oats 🪙 1</button> <button data-pantry="milk">Milk 🪙 3</button> <button data-pantry="butter">Butter 🪙 4</button> · 🪙 '+S.coins+'</div>':""}<div class="coins">Recipe book: ${n}/${DISHES.length} dishes cooked · green = you have enough</div>
+      ${cottage?`<div class="item"><span class="ic">💐</span><span class="nm">Garden Bouquet<small>1 rose · 1 tulip · 1 lavender flower</small></span><button data-tie ${canCook(bouquet)?'':'disabled'}>Tie bouquet</button></div>`:""}
+      <div class="msg">${msg}</div>${rows}<div class="close">Esc — done cooking · dishes go in your backpack: eat them, sell them, or give them as gifts!</div></div>`,
       (el) => {
+        el.querySelectorAll("button[data-tie]").forEach(b=>b.onclick=()=>{
+          const status=makeRecipe(bouquet,ctx);
+          if(status==='made')ctx.chime();
+          openKitchen(status==='made'?'💐 Your bouquet is ready for market.':'Check your flowers and pack space.');
+        });
+        el.querySelectorAll("button[data-pantry]").forEach(b=>b.onclick=()=>{
+          const key=b.dataset.pantry,price={"oat grain":1,milk:3,butter:4}[key];
+          if(!price||S.coins<price)return openKitchen("You need more coins.");
+          if(ctx.addToPack(key,1)===false)return openKitchen("Make room in your pack first.");
+          S.coins-=price;
+          saveCity();ctx.savePack();openKitchen("Added "+NICE(key)+" to your pack.");
+        });
         el.querySelectorAll("button[data-cook]").forEach((b) => (b.onclick = () => {
           const d = DISHES.find((x) => x.key === b.dataset.cook);
-          if (!canCook(d)) return;
-          for (const [k, n] of Object.entries(d.needs)) ctx.packTake(k, n);
-          ctx.addToPack(d.name, 1);
+          const status=makeRecipe(d,ctx);
+          if(status==='missing')return openKitchen("Gather the ingredients shown in red.");
+          if(status==='full')return openKitchen("Make room in your pack first. Your ingredients are safe.");
           const first = !S.cooked[d.key];
           S.cooked[d.key] = true;
           saveCity();
           window.dispatchEvent(new CustomEvent("ww-cook", { detail: { dish: d.key } }));
           ctx.chime();
-          openKitchen(`${d.icon} ${first ? "NEW recipe! " : ""}A steaming ${d.name} — into your pack it goes!`);
+          openKitchen(`${d.icon} ${first ? "NEW recipe! " : ""}${d.name} is in your pack!`);
         }));
         el.querySelectorAll("a[data-eat]").forEach((a) => (a.onclick = (e) => {
           e.preventDefault();
@@ -216,5 +222,5 @@ export function initCooking(ctx) {
     if (near(H.x, H.z, 3.6)) return { label: "cook at the Great Cauldron 🍲", act: () => openKitchen() };
     return null;
   }
-  return { interactable };
+  return { interactable,openKitchen };
 }

@@ -20,6 +20,9 @@ import { buildRoothaven } from "./roothaven.js";
 import { buildCity, CITY_INFO } from "./cities.js";
 import { openTravel, travelOpen } from "./travel.js";
 import { initTerraceMarket, initCityLife, hasItem, ownedList, shopIsOpen, showCoins, getCoins, initMuseum, initEverboughShops, applyLook, onLookChange, wardrobeList, toggleWear, setWardrobeCity, homeHung, openHangPicker, makeHouseForSale, buildPony, setRoomEnter, saveCity as saveCityLife, sellableKeys, cityState as cityLifeSave, keepScrollOnRedraw, setEconomySource } from "./cityLife.js";
+import {pitch,playerMarket} from "./thistleMarket.js";
+import { wings } from "./cottageRooms.js";
+import { openCard, closeCard, homeOwned, sellPrice } from "./cityLife.js";
 import { buildHomeInterior, makeWallSlots } from "./homes.js";
 import { initPets, petsHTML, togglePet, petWearHTML, togglePetWear } from "./pets.js";
 import { CREATOR_CREDIT } from "./phase12.js";
@@ -805,7 +808,7 @@ window.addEventListener("keydown", (e) => {
     setWeather(next);
     owlSay(next === "rain" ? "🌧️ Rain is coming…" : next === "cloudy" ? "☁️ Clouds roll in…" : "☀️ The sky clears!");
   }
-  if (e.code === "Equal") {
+  if (e.code === "Equal" && !(world==="home" && extras?.placement())) {
     // = : whisk the mouse straight to the Great Falls
     if (world !== "outside") goOutside();
     const len = Math.hypot(FALLS_POS.x, FALLS_POS.z);
@@ -1658,6 +1661,7 @@ if(tour){
   };
   tour.hidden=true;document.body.append(tour);
 }
+let myMarket=null;
 let everFolk = null; // 🐭 Everbough's townsfolk (everFolk.js)
 let museum = null; // 🏛️ the Museum & Gallery of the Alliance (cityLife.js)
 function goEverbough() {
@@ -1691,6 +1695,18 @@ function goEverbough() {
       enterHome: (id, back) => enterHome(id, back),
     });
     // 🐭 the folk of Everbough, with routines and lives of their own (everFolk.js)
+    outsideCityCol.push({...pitch,r:2.23});
+    myMarket=playerMarket(cityGroup,cityFloor(pitch.x,pitch.z),cityLifeSave(),{
+      count:k=>inventory[k]||0,
+      take:k=>{inventory[k]--;packChanged()},
+      pack:()=>Object.entries(inventory),
+      allowed:k=>sellableKeys().includes(k)||!!FOOD[k]||['berry','acorn cap','wildflower','flower petal','oat grain'].includes(k),
+      value:sellPrice,icon:k=>ITEM_ICON[k]||FOOD[k]?.icon||"📦",
+      save:()=>{saveCityLife();saveGame()},
+      openCard,closeCard,mouse:buildThistle,
+      paused:()=>shopIsOpen()||cutscenePlaying()||packOpen()||travelOpen(),
+      say:msg=>owlSay(msg,true),chime:()=>story?.chime()
+    });
     everFolk = initEverFolk(cityGroup, bough, { say: owlSay });
     const m0 = museum;
     museum = { interactable: (p) => m0.interactable(p) || shops.interactable(p) || everFolk.interactable(p) };
@@ -2425,13 +2441,15 @@ function showHung(id, slots) {
 }
 function enterHome(id, back) {
   pets.setRiding(false);
-  const from = { world, cityId: world === "city" && cityState.current ? cityState.current.id : null, ...back };
+  const from = world==="home" ? homeState.back : { world, cityId: world === "city" && cityState.current ? cityState.current.id : null, ...back };
   fadeThrough(() => {
     if (!homeState.all[id]) {
       homeState.all[id] = buildHomeInterior(id);
       scene.add(homeState.all[id].group);
       homeState.all[id].group.userData.editKey = "home:" + id;
     }
+    if(world==="everbough") myMarket?.stop();
+    if(homeState.current) homeState.current.group.visible=false;
     const h = homeState.all[id];
     if (h.refresh) h.refresh();
     hideCities();
@@ -2448,7 +2466,8 @@ function enterHome(id, back) {
     ambientLight.color.set(0xffe0c0);
     hemiLight.intensity = 0.2;
     sunLight.intensity = 0;
-    placePlayer(h.spawn.x, h.spawn.z, h.spawn.face);
+    const spawn=back?.indoor || h.spawn;
+    placePlayer(spawn.x, spawn.z, spawn.face);
     owlSay(h.slots.length ? `🏡 Welcome home — ${h.name}. Press E on a hook to hang something.` : `🚪 ${h.name}`);
   }, 0.5);
 }
@@ -2464,10 +2483,42 @@ function leaveHome() {
     placePlayer(b.x, b.z, b.face ?? 0);
   }, 0.5);
 }
+function cottageAdditions(){
+  if(!homeOwned("everbough"))return;
+  const state=cityLifeSave();
+  openCard(`<div class="card"><h3>🏡 Cottage additions</h3>
+    <div class="coins">🪙 ${state.coins} · Each room includes a furniture chest and four picture hooks.</div>
+    ${wings.map(w=>`<div class="item"><span class="ic">${w.icon}</span><span class="nm">${w.name}<small>${w.description}</small></span>
+    <button data-wing="${w.id}" ${!homeOwned(w.id)&&state.coins<w.price?'disabled':''}>${homeOwned(w.id)?'Enter':'Build 🪙 '+w.price}</button></div>`).join('')}
+    <div class="close">Esc — back to the cottage</div></div>`,el=>{
+      el.querySelectorAll('[data-wing]').forEach(btn=>btn.onclick=()=>{
+        const w=wings.find(w=>w.id===btn.dataset.wing);
+        if(!w||homeState.current?.id!=="everbough")return;
+        if(!homeOwned(w.id)){
+          if(state.coins<w.price)return;
+          state.coins-=w.price;
+          state.homes[w.id]={owned:true,addition:true};
+          saveCityLife();story?.chime();
+        }
+        closeCard();enterHome(w.id);
+      });
+    });
+}
 function homeInteract() {
   const p = mouseRig.position;
   if (world === "home" && homeState.current) {
     const h = homeState.current;
+    if(h.id==="everbough"){
+      if(Math.hypot(p.x+5.35,p.z-5.35)<2.55)return {label:"open Thistle’s recipe book",act:()=>cooking.openKitchen()};
+      if(Math.hypot(p.x-5.75,p.z+5.75)<2.15)return {label:"open cottage additions",act:cottageAdditions};
+    }
+    if(wings.some(w=>w.id===h.id)){
+      if(h.id==="clover-sunroom"&&Math.hypot(p.x,p.z+6.55)<1.92)return {label:"step into the garden",act:()=>{
+        const [,x,z,face]=visits.find(v=>v[0]==="Clover Rise · Garden");
+        homeState.back={world:"everbough",x,z,face};leaveHome();
+      }};
+      if(Math.hypot(p.x,p.z-h.door.z)<1.6)return {label:"return to the cottage",act:()=>enterHome("everbough",{indoor:{x:4,z:-4,face:-Math.PI/4}})};
+    }
     if (Math.hypot(p.x - h.door.x, p.z - h.door.z) < 1.6) return { label: "go back outside", act: leaveHome };
     const inside = h.interact && h.interact(p);
     if (inside) return inside;
@@ -2758,6 +2809,10 @@ function currentInteract() {
   // (travel first: at a relit station, E should open the roads — not re-read the stone)
   const life = world === "city" && cityState.current && cityState.current.life;
   if (life && life.eventRunning()) return life.interactable(); // (racing — nothing else)
+  if(world==="everbough"&&myMarket){
+    const counter=myMarket.interact(mouseRig.position);
+    if(counter)return counter;
+  }
   const museumHere = world === "everbough" && museum && museum.interactable(mouseRig.position);
   const homeHere = (world === "home" && extras?.placement()) || homeInteract() || rhHouseInteract();
   if (homeHere) return homeHere;
@@ -3553,6 +3608,7 @@ function animate() {
     tunnels.update(clock.elapsedTime, mouseRig.position, story ? story.hasLantern() : false, ability("lantern"));
   } else if (world === "everbough") {
     if (cityFireflies) cityFireflies.uniforms.uTime.value = clock.elapsedTime;
+    myMarket?.update(dt,mouseRig.position);
     bough.wheel.rotation.z = clock.elapsedTime * .38; // the mill turns
   }
   if(tour){
@@ -5926,7 +5982,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       inventory, health, dayTime, world: world === "home" ? (homeState.back && homeState.back.world) || "outside" : world,
       cityId: world === "city" && cityState.current ? cityState.current.id : world === "home" && homeState.back ? homeState.back.cityId : null,
-      pos: [p.x, p.y, p.z], ry: mouseRig.rotation.y,
+      pos: world==="home"&&homeState.back?.world==="everbough" ? [homeState.back.x,0,homeState.back.z] : [p.x,p.y,p.z], ry: mouseRig.rotation.y,
     }));
   } catch {}
 }
@@ -6332,6 +6388,7 @@ quests = initQuests({
 // 🍲 cooking + the Harvest Feast, 💌 friends + letters
 {
   const packApi = {
+    savePack: saveGame,
     mouseRig,
     world: () => world,
     city: () => (world === "city" ? cityState.current : null),

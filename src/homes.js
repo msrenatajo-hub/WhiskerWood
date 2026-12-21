@@ -8,6 +8,7 @@
 //  makeWallSlots(...) puts the same kind of hooks on any round wall
 //  (the den uses it too).
 // ------------------------------------------------------------
+import { wings, addKitchen, furnishWing } from "./cottageRooms.js";
 import { furnishClover } from "./cloverInterior.js";
 import * as THREE from "three";
 import { livingPainting } from "./livingArt.js";
@@ -103,6 +104,12 @@ const ROOMS = {};
 export function registerRoom(id, opts) {
   ROOMS[id] = opts;
 }
+for(const wing of wings){
+  registerRoom(wing.id,{
+    ...wing,kind:'addition',radius:7.5,
+    decorate:(room,solid)=>furnishWing(room,solid,wing.id)
+  });
+}
 export function buildHomeInterior(id) {
   if (ROOMS[id]?.build) return ROOMS[id].build();
   if (ROOMS[id]) return buildRoom(id, ROOMS[id]);
@@ -169,6 +176,7 @@ export function buildHomeInterior(id) {
     solid[0]={x:-5.32,z:-3.54,r:2.06};
     light.intensity=25;
     furnishClover(group,R,solid,bed,rug);
+    addKitchen(group,solid,R);
   } else group.add(shelf);
   // the hooks: round the wall, skipping the door
   const angles = [];
@@ -356,7 +364,7 @@ function buildRoom(id, o) {
       p.y = Math.min(4.65,p.y);
     },
     group,
-    slots: [],
+    slots: o.kind==="addition" ? makeWallSlots(group,{x:0,z:0},R,2.4,[-1.02,-.59,.59,1.02]) : [],
     door: { x: 0, z: R - 1 },
     spawn: { x: 0, z: o.decorate ? 2.75 : R - 2, face: Math.PI },
     refresh,

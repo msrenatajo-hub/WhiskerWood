@@ -44,7 +44,7 @@ export const GOALS2 = [
   { key: "stars", icon: "⭐", name: "Catch 50 stars on balloon flights", need: 50, have: (C) => Math.min(50, (C.stats || {}).stars || 0) },
   { key: "glide", icon: "🪁", name: "Glide 300 paces on owl feathers", need: 300, have: (C) => Math.min(300, Math.floor((C.stats || {}).glide || 0)) },
   { key: "friends", icon: "💌", name: "Make 3 best friends (5 hearts)", need: 3, have: (C) => Object.values(C.friends || {}).filter((f) => f.hearts >= 5).length },
-  { key: "cook", icon: "🍲", name: "Cook every dish in the recipe book", need: 10, have: (C) => Object.keys(C.cooked || {}).length },
+  { key: "cook", icon: "🍲", name: "Cook ten different dishes from the recipe book", need: 10, have: (C) => Object.keys(C.cooked || {}).length },
   { key: "ribbon", icon: "🎀", name: "Win the Harvest Feast's blue ribbon", need: 1, have: (C) => ((C.owned || {}).feastribbon ? 1 : 0) },
   { key: "skate", icon: "⛸️", name: "Skate on the frozen pond in winter", need: 1, have: (C) => ((C.stats || {}).skated ? 1 : 0) },
   { key: "sprig", icon: "🧑‍🎓", name: "See Sprig become a Moonkeeper", need: 1, have: (C, st) => (st.p12 && st.p12.sprigGrad ? 1 : 0) },

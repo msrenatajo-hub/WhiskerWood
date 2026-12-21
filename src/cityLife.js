@@ -221,7 +221,7 @@ const SELL_PRICE = {
 };
 // 🌕 the Moon-Pressed Coin (+25%) and every Quest Book treasure (+5% each, to +50%) raise what things sell for
 const sellBonus = () => sellMult() * (1 + (S.owned && S.owned.moonpressedcoin ? 0.25 : 0) + Math.min(0.5, 0.05 * (S.questPerks || 0)) + power("luck")) * (window.__wwGoldenRain && window.__wwGoldenRain() ? 2 : 1); // (✨ golden rain: double!)
-const sellPrice = (k) => Math.max(1, Math.round((SELL_PRICE[k] ?? 1) * sellBonus()));
+export const sellPrice = (k) => Math.max(1, Math.round((SELL_PRICE[k] ?? 1) * sellBonus()));
 export const sellableKeys = () => Object.keys(SELL_PRICE);
 export const setSellPrice = (k, v) => (SELL_PRICE[k] = v);
 // (the same plain key the pack uses: "Carrots" → "carrot", "Water Lilies" → "water lily")

@@ -1,4 +1,5 @@
 // Approximate the outdoor shop footprints without loading browser assets.
+import {pitch} from '../src/thistleMarket.js';
 import assert from 'node:assert/strict'
 import {createBough,addresses,gardenPlots} from '../src/everboughWalk.js'
 import {Vector3} from 'three'
@@ -7,7 +8,7 @@ for(const k of ['velvet','tuft','bobbin']){
  const {x,z}=addresses[k],f=Math.atan2(-x,-z);
  for(const side of [-1,1])cols.push({x:x+side*Math.cos(f)*1.51,z:z-side*Math.sin(f)*1.51,r:2.65});
 }
-cols.push({...addresses.museum,r:7.6},{x:59,z:-37,r:2})
+cols.push({...pitch,r:2.23},{...addresses.museum,r:7.6},{x:59,z:-37,r:2})
 for(const a of [.28,.82,1.52,2.78,3.68,4.58,5.09,5.79]){
  cols.push({x:24*Math.cos(a),z:24*Math.sin(a),r:2.05})
 }

@@ -18,6 +18,7 @@ export const visits=[
  ['Clover Rise · House',addresses.home.x,addresses.home.z-11,0],
  ['Clover Rise · Garden',X(garden.x-3.8),Z(garden.z),Math.PI/2],
  ['Hollowbrook Docks',68,109,-Math.PI/2],['Root Entrance',-69,103,2.73],
+ ['Thistle’s Market Stall',-10,17.8,-.56],
  ['Dye Salon',-50,-13,-1.9],['Tailor',53,-40,2.28],['Furnishings',60,-14,1.82]
 ];
 export function createBough(){

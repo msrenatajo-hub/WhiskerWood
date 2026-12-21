@@ -78,7 +78,7 @@ const BOOK = {
 };
 const GUILDS = [
   { key: "botanists", icon: "🌱", name: "Botanists' Guild", stat: (S) => (S.stats.harvests || 0) + Object.keys(S.book.bugs || {}).length, unit: "harvests + bugs" },
-  { key: "builders", icon: "🔨", name: "Builders' Guild", stat: (S) => Object.values(S.homes || {}).filter((h) => h.owned).length * 3 + Object.values(S.homes || {}).reduce((a, h) => a + (h.furn ? h.furn.length : 0), 0), unit: "homes ×3 + furniture" },
+  { key: "builders", icon: "🔨", name: "Builders' Guild", stat: (S) => Object.values(S.homes || {}).filter((h) => h.owned && !h.addition).length * 3 + Object.values(S.homes || {}).reduce((a, h) => a + (h.furn ? h.furn.length : 0), 0), unit: "homes ×3 + furniture" },
   { key: "historians", icon: "📜", name: "Historians' Guild", stat: (S) => Object.keys(S.lore || {}).length + Object.values(S.relics || {}).filter((v) => v === "donated").length * 2 + Object.keys(S.book.fossils || {}).length, unit: "lore + relics ×2 + fossils" },
   { key: "explorers", icon: "🧭", name: "Explorers' Guild", stat: (S) => (S.stats.travels || 0) + Object.keys(S.medals || {}).length * 2 + (S.stats.rescues || 0) * 2, unit: "travels + medals ×2 + rescues ×2" },
 ];
