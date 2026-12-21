@@ -369,7 +369,7 @@ export function initExtras(ctx) {
     const draw = (msg = "") =>
       openCard(
         `<div class="card"><h3>🛋️ Hearth & Home Furnishings</h3><div class="coins">🪙 ${S.coins} coins · furniture goes in your furniture chest at home</div>
-        ${inflate(FURNITURE).map((f) => `<div class="item"><span class="ic">${f.icon}</span><span class="nm">${f.name}<small>${S.furnOwned[f.key] ? `you have ${S.furnOwned[f.key]}` : "for any of your houses"} <b>${powerText("furn:" + f.key.split("~")[0])}</b></small></span><button data-k="${f.key}" ${S.coins < f.price ? "disabled" : ""}>🪙 ${f.price}</button></div>`).join("")}
+        ${inflate(FURN_BASE.filter((f) => !S.furnBought?.[f.key])).map((f) => `<div class="item"><span class="ic">${f.icon}</span><span class="nm">${f.name}<small>${S.furnOwned[f.key] ? `you have ${S.furnOwned[f.key]}` : "for any of your houses"} <b>${powerText("furn:" + f.key.split("~")[0])}</b></small></span><button data-k="${f.key}" ${S.coins < f.price ? "disabled" : ""}>🪙 ${f.price}</button></div>`).join("")}
         <div class="msg">${msg}</div><div class="close">Esc — leave · in your house, E at the 📦 chest to place furniture</div></div>`,
         (el) =>
           el.querySelectorAll("button[data-k]").forEach((b) => {
@@ -380,12 +380,8 @@ export function initExtras(ctx) {
               bought(f.key);
               S.furnOwned[f.key] = (S.furnOwned[f.key] || 0) + 1;
               (S.furnBought ||= {})[f.key] = true;
-              let more = "";
-              if (FURNITURE.every((x) => S.furnBought[x.key])) {
-                S.furnMore = (S.furnMore || 0) + 1;
-                addFurnColors(S.furnMore);
-                more = " ✨ You've bought one of everything — NEW pieces just arrived!";
-              }
+              // (🛍️ the item rule: one of each piece, then it's gone from the shop — no new stock)
+              const more = FURN_BASE.every((x) => S.furnBought[x.key]) ? " That was the last piece in the shop!" : "";
               save();
               ctx.chime();
               draw(`${f.icon} ${f.name} — delivered to your furniture chest! ${powerText("furn:" + f.key.split("~")[0])}${more}`);

@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>🐾 The Item Book — WhiskerWood</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --pink: #ffd6e5;
+        --pink-d: #f59ab8;
+        --peach: #ffe4cc;
+        --mint: #d4f4e4;
+        --mint-d: #7ccfa6;
+        --lav: #e6dcff;
+        --lav-d: #a990e8;
+        --sky: #d6ecff;
+        --butter: #fff3c4;
+        --ink: #6b4a5e;
+        --soft: #a8879b;
+        --paper: #fffaf6;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font: 600 15px/1.45 Quicksand, system-ui, sans-serif;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at 12% 18%, #ffe9f2 0 12%, transparent 13%),
+          radial-gradient(circle at 88% 8%, #e9f6ff 0 10%, transparent 11%),
+          radial-gradient(circle at 80% 85%, #f1ebff 0 14%, transparent 15%),
+          radial-gradient(circle at 6% 90%, #e6fbef 0 11%, transparent 12%),
+          linear-gradient(160deg, #fff0f6, #f2efff 55%, #ecfaf3);
+        padding: 22px 16px 70px;
+      }
+      /* little paw prints sprinkled in the background */
+      body::before {
+        content: "🐾   ✿   🐾   ♡   🐾   ✿   🐾   ♡";
+        position: fixed;
+        inset: auto 0 10px 0;
+        text-align: center;
+        opacity: 0.18;
+        font-size: 22px;
+        letter-spacing: 8px;
+        pointer-events: none;
+      }
+      .book {
+        max-width: 980px;
+        margin: 0 auto;
+        background: var(--paper);
+        border-radius: 34px;
+        padding: 26px 26px 34px;
+        border: 4px solid #fff;
+        box-shadow: 0 14px 0 -4px var(--pink), 0 24px 50px rgba(190, 120, 160, 0.25);
+        position: relative;
+      }
+      .book::after {
+        /* the stitched spine down the middle of the cover */
+        content: "";
+        position: absolute;
+        left: 18px;
+        top: 26px;
+        bottom: 26px;
+        border-left: 3px dashed #ffd0e0;
+        pointer-events: none;
+      }
+      header { display: flex; align-items: center; gap: 18px; justify-content: center; flex-wrap: wrap; text-align: center; }
+      header svg { width: 120px; height: 104px; flex: none; }
+      h1 { font: 800 38px/1.05 "Baloo 2", system-ui; margin: 0; color: #e0789e; text-shadow: 3px 3px 0 #ffe4ef; }
+      .sub { margin: 4px 0 0; color: var(--soft); font-size: 15px; }
+      .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; margin: 20px 0 6px; }
+      .progress { display: flex; align-items: center; gap: 10px; font: 700 15px "Baloo 2"; }
+      .track { width: 200px; height: 16px; background: #ffe6ee; border-radius: 99px; overflow: hidden; border: 2px solid #fff; box-shadow: 0 0 0 2px #ffd0e0; }
+      .fill { height: 100%; width: 0; background: repeating-linear-gradient(45deg, #ff9fc2 0 8px, #ffb8d2 8px 16px); border-radius: 99px; transition: width 0.4s; }
+      input[type="search"] {
+        font: 600 15px Quicksand;
+        color: var(--ink);
+        border: 2px solid #ffd0e0;
+        border-radius: 99px;
+        padding: 8px 16px;
+        background: #fff;
+        outline: none;
+        min-width: 220px;
+      }
+      input[type="search"]:focus { border-color: var(--pink-d); }
+      .chips { display: flex; gap: 6px; }
+      .chip {
+        border: 0;
+        cursor: pointer;
+        font: 700 14px "Baloo 2";
+        padding: 6px 14px;
+        border-radius: 99px;
+        background: #fff;
+        color: var(--soft);
+        box-shadow: 0 0 0 2px #f0e0ea;
+      }
+      .chip.on { background: var(--lav); color: #6a52b8; box-shadow: 0 0 0 2px var(--lav-d); }
+      h2 {
+        font: 800 22px "Baloo 2";
+        margin: 26px 0 10px 14px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      h2 .tag { font: 700 13px Quicksand; background: var(--butter); color: #a07a2a; padding: 2px 10px; border-radius: 99px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; margin-left: 14px; }
+      .card {
+        background: #fff;
+        border-radius: 22px;
+        padding: 14px 14px 12px;
+        border: 3px solid var(--c, #ffe0ea);
+        box-shadow: 0 5px 0 var(--c, #ffe0ea);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        transition: transform 0.15s;
+      }
+      .card:hover { transform: translateY(-2px) rotate(-0.4deg); }
+      .card.done { --c: #c8efd9; }
+      .top { display: flex; align-items: center; gap: 10px; }
+      .ic {
+        font-size: 30px;
+        width: 50px;
+        height: 50px;
+        display: grid;
+        place-items: center;
+        background: var(--bg, var(--pink));
+        border-radius: 50%;
+        flex: none;
+      }
+      .nm { font: 800 17px/1.15 "Baloo 2"; }
+      .meta { font-size: 12.5px; color: var(--soft); }
+      .flav { font-size: 13px; color: #9a8090; font-style: italic; }
+      textarea {
+        width: 100%;
+        min-height: 64px;
+        resize: vertical;
+        font: 600 14.5px/1.4 Quicksand;
+        color: var(--ink);
+        border: 2px dashed #f3c6d8;
+        border-radius: 14px;
+        padding: 8px 10px;
+        background: #fffafc;
+        outline: none;
+      }
+      textarea:focus { border-style: solid; border-color: var(--pink-d); background: #fff; }
+      .card.done textarea { border-color: #a8dfc2; background: #f6fffa; }
+      .was, .uses { font-size: 12.5px; border-radius: 10px; padding: 3px 9px; }
+      .was { background: #f4f0f6; color: #9a8aa8; }
+      .was b, .uses b { font-weight: 700; }
+      .uses { background: #eefaf3; color: #4f9a74; }
+      .saved { font: 700 12px "Baloo 2"; color: var(--mint-d); min-height: 16px; text-align: right; }
+      .food .ic { --bg: var(--peach); }
+      .empty { text-align: center; color: var(--soft); margin: 40px 0; font: 700 18px "Baloo 2"; }
+      .msg { text-align: center; color: #d0607e; font: 700 15px "Baloo 2"; margin-top: 10px; min-height: 20px; }
+      @media (max-width: 560px) {
+        .book { padding: 18px 14px 26px; border-radius: 24px; }
+        .book::after { display: none; }
+        h1 { font-size: 30px; }
+        .grid, h2 { margin-left: 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="book">
+      <header>
+        <!-- a little cat and mouse reading the book together -->
+        <svg viewBox="0 0 120 104" aria-hidden="true">
+          <ellipse cx="60" cy="98" rx="50" ry="5" fill="#ffd6e5" />
+          <!-- cat -->
+          <path d="M18 92 Q14 58 34 50 Q54 46 58 70 L58 92 Z" fill="#ffe4cc" stroke="#e8a98a" stroke-width="2.5" />
+          <path d="M24 44 L22 26 L36 38 Z" fill="#ffe4cc" stroke="#e8a98a" stroke-width="2.5" stroke-linejoin="round" />
+          <path d="M44 38 L54 24 L54 44 Z" fill="#ffe4cc" stroke="#e8a98a" stroke-width="2.5" stroke-linejoin="round" />
+          <circle cx="38" cy="50" r="17" fill="#ffe4cc" stroke="#e8a98a" stroke-width="2.5" />
+          <path d="M31 49 q2 -3 4 0" stroke="#6b4a5e" stroke-width="2.4" fill="none" stroke-linecap="round" />
+          <path d="M41 49 q2 -3 4 0" stroke="#6b4a5e" stroke-width="2.4" fill="none" stroke-linecap="round" />
+          <circle cx="29" cy="55" r="3" fill="#ffb3c9" /><circle cx="47" cy="55" r="3" fill="#ffb3c9" />
+          <path d="M36 54 q2 2 4 0" stroke="#6b4a5e" stroke-width="2" fill="none" stroke-linecap="round" />
+          <path d="M18 88 Q4 80 10 66" stroke="#e8a98a" stroke-width="5" fill="none" stroke-linecap="round" />
+          <!-- the open book -->
+          <path d="M40 78 Q60 70 60 82 Q60 70 80 78 L80 94 Q60 88 60 96 Q60 88 40 94 Z" fill="#fff" stroke="#c9a8e8" stroke-width="2.5" stroke-linejoin="round" />
+          <path d="M60 82 L60 96" stroke="#c9a8e8" stroke-width="2" />
+          <path d="M45 82 h10 M45 87 h9 M65 82 h10 M65 87 h9" stroke="#e6dcff" stroke-width="2" stroke-linecap="round" />
+          <!-- mouse -->
+          <circle cx="86" cy="50" r="9" fill="#e9e4f2" stroke="#a99bc4" stroke-width="2.5" />
+          <circle cx="104" cy="50" r="9" fill="#e9e4f2" stroke="#a99bc4" stroke-width="2.5" />
+          <circle cx="86" cy="50" r="4.5" fill="#ffc4d6" /><circle cx="104" cy="50" r="4.5" fill="#ffc4d6" />
+          <path d="M80 92 Q78 70 95 66 Q112 70 110 92 Z" fill="#e9e4f2" stroke="#a99bc4" stroke-width="2.5" />
+          <circle cx="95" cy="64" r="13" fill="#e9e4f2" stroke="#a99bc4" stroke-width="2.5" />
+          <circle cx="90" cy="63" r="2.2" fill="#6b4a5e" /><circle cx="100" cy="63" r="2.2" fill="#6b4a5e" />
+          <circle cx="90.8" cy="62.2" r="0.7" fill="#fff" /><circle cx="100.8" cy="62.2" r="0.7" fill="#fff" />
+          <circle cx="95" cy="68" r="2" fill="#ff9fc2" />
+          <circle cx="86" cy="68" r="2.4" fill="#ffc4d6" /><circle cx="104" cy="68" r="2.4" fill="#ffc4d6" />
+          <path d="M110 88 Q118 80 114 72" stroke="#a99bc4" stroke-width="2.5" fill="none" stroke-linecap="round" />
+          <!-- hearts -->
+          <path d="M64 30 c-3 -5 -10 -1 -6 4 l6 6 l6 -6 c4 -5 -3 -9 -6 -4 z" fill="#ff9fc2" />
+          <path d="M78 18 c-2 -3 -6 -1 -4 2 l4 4 l4 -4 c2 -3 -2 -5 -4 -2 z" fill="#c9a8e8" />
+        </svg>
+        <div>
+          <h1>The Item Book</h1>
+          <p class="sub">Every special thing in WhiskerWood's stalls ✿ write what each one <b>does</b><br />(it saves itself, purr~)</p>
+        </div>
+      </header>
+      <div class="bar">
+        <div class="progress"><span id="count">0 / 0</span><div class="track"><div class="fill" id="fill"></div></div><span>written ♡</span></div>
+      </div>
+      <div class="bar">
+        <input type="search" id="q" placeholder="🔍 find an item…" />
+        <div class="chips">
+          <button class="chip on" data-f="all">all</button>
+          <button class="chip" data-f="todo">to write</button>
+          <button class="chip" data-f="done">written ✓</button>
+          <button class="chip" data-f="nofood">no treats</button>
+        </div>
+      </div>
+      <div class="msg" id="msg"></div>
+      <div id="list"></div>
+    </div>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      const PASTELS = ["#ffd6e5", "#d6ecff", "#d4f4e4", "#e6dcff", "#fff3c4", "#ffe4cc"];
+      const BORDERS = ["#ffd0e0", "#cfe4fb", "#c9efda", "#ded2fb", "#f8e9a8", "#ffd9bb"];
+      let items = [];
+      let notes = {};
+      let filter = "all";
+      function counts() {
+        const n = items.filter((it) => (notes[it.key] || "").trim()).length;
+        $("count").textContent = `${n} / ${items.length}`;
+        $("fill").style.width = items.length ? (n / items.length) * 100 + "%" : "0";
+      }
+      function draw() {
+        const q = $("q").value.trim().toLowerCase();
+        const show = items.filter((it) => {
+          const done = !!(notes[it.key] || "").trim();
+          if (filter === "todo" && done) return false;
+          if (filter === "done" && !done) return false;
+          if (filter === "nofood" && it.food) return false;
+          if (!q) return true;
+          return [it.name, it.vendor, it.desc, notes[it.key] || ""].join(" ").toLowerCase().includes(q);
+        });
+        // a chapter for every stall
+        const byVendor = new Map();
+        for (const it of show) {
+          if (!byVendor.has(it.vendor)) byVendor.set(it.vendor, []);
+          byVendor.get(it.vendor).push(it);
+        }
+        let html = "";
+        let k = 0;
+        for (const [vendor, list] of byVendor) {
+          const bg = PASTELS[k % PASTELS.length];
+          const bd = BORDERS[k % BORDERS.length];
+          k++;
+          html += `<h2>🐾 ${esc(vendor)} <span class="tag">${list.length} thing${list.length > 1 ? "s" : ""}</span></h2><div class="grid">`;
+          for (const it of list) {
+            const done = !!(notes[it.key] || "").trim();
+            html += `<div class="card ${done ? "done" : ""} ${it.food ? "food" : ""}" style="--c:${done ? "#c8efd9" : bd};--bg:${it.food ? "#ffe4cc" : bg}">
+              <div class="top"><span class="ic">${esc(it.icon)}</span><div><div class="nm">${esc(it.name)}</div><div class="meta">🪙 ${it.price}${it.food ? " · 🍰 a treat" : ""}</div></div></div>
+              ${it.desc ? `<div class="flav">“${esc(it.desc)}”</div>` : ""}
+              ${it.was ? `<div class="was">🕰️ <b>used to:</b> ${esc(it.was)} <i>(removed)</i></div>` : ""}
+              ${it.uses ? `<div class="uses">✨ <b>does now:</b> ${esc(it.uses)} <i>(from the backpack)</i></div>` : ""}
+              <textarea data-key="${esc(it.key)}" placeholder="What does it do? ✎">${esc(notes[it.key] || "")}</textarea>
+              <div class="saved" data-saved="${esc(it.key)}"></div>
+            </div>`;
+          }
+          html += `</div>`;
+        }
+        $("list").innerHTML = html || `<div class="empty">no items here… 🐭💤</div>`;
+        for (const ta of document.querySelectorAll("textarea[data-key]")) {
+          let t = null;
+          ta.addEventListener("input", () => {
+            clearTimeout(t);
+            const key = ta.dataset.key;
+            document.querySelector(`[data-saved="${CSS.escape(key)}"]`).textContent = "✎ writing…";
+            t = setTimeout(() => save(key, ta.value, ta), 700);
+          });
+          ta.addEventListener("blur", () => {
+            clearTimeout(t);
+            if ((notes[ta.dataset.key] || "") !== ta.value) save(ta.dataset.key, ta.value, ta);
+          });
+        }
+      }
+      async function save(key, does, ta) {
+        const tag = document.querySelector(`[data-saved="${CSS.escape(key)}"]`);
+        try {
+          const r = await fetch("/api/itembook", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, does }) });
+          const j = await r.json();
+          if (!j.ok) throw 0;
+          notes[key] = does;
+          if (tag) tag.textContent = does.trim() ? "saved ♡" : "";
+          const card = ta.closest(".card");
+          card.classList.toggle("done", !!does.trim());
+          card.style.setProperty("--c", does.trim() ? "#c8efd9" : "");
+          counts();
+          $("msg").textContent = "";
+        } catch {
+          if (tag) tag.textContent = "";
+          $("msg").textContent = "⚠️ that didn't save — is the game's dev server running (npm run dev)?";
+        }
+      }
+      async function load() {
+        try {
+          const d = await (await fetch("/api/itembook", { cache: "no-store" })).json();
+          items = d.items;
+          notes = d.notes || {};
+          counts();
+          draw();
+        } catch {
+          $("msg").textContent = "⚠️ couldn't open the book — is the game's dev server running (npm run dev)?";
+        }
+      }
+      $("q").addEventListener("input", draw);
+      for (const c of document.querySelectorAll(".chip"))
+        c.onclick = () => {
+          document.querySelectorAll(".chip").forEach((x) => x.classList.toggle("on", x === c));
+          filter = c.dataset.f;
+          draw();
+        };
+      load();
+      // (opened inside the game with F2: F2 or Esc closes it again)
+      if (window.parent !== window)
+        addEventListener("keydown", (e) => {
+          if (e.code === "F2" || e.code === "Escape") parent.postMessage("ww-close-itembook", "*");
+        });
+    </script>
+  </body>

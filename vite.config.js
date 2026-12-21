@@ -94,6 +94,95 @@ export default defineConfig({
           }
         });
 
+        // 📖 The Item Book (items-book.html): every special item the stalls
+        // sell, read straight from the game's own files, plus what the
+        // designer has written that each one DOES (saved in src/itemBook.json).
+        server.middlewares.use("/api/itembook", async (req, res, next) => {
+          const notesFile = path.resolve("src/itemBook.json");
+          const readNotes = () => {
+            try {
+              return JSON.parse(fs.readFileSync(notesFile, "utf8"));
+            } catch {
+              return { notes: {} };
+            }
+          };
+          try {
+            if (req.method === "GET") {
+              const items = [];
+              const seen = new Set();
+              const add = (it) => {
+                if (seen.has(it.key)) return;
+                seen.add(it.key);
+                items.push(it);
+              };
+              // "{ key: "x", icon: "🪵", name: "…", price: 12, keep: true, desc: "…" }" under a vendor
+              for (const [file, place] of [["src/cityLife.js", null], ["src/paradise.js", "Paradise"]]) {
+                const src = fs.readFileSync(path.resolve(file), "utf8");
+                const vendors = [...src.matchAll(/vendor: "([^"]+)"/g)].map((m) => ({ at: m.index, name: m[1] }));
+                // (other groupings: the shopkeepers' secret back rooms, and Paradise's shops)
+                const back = src.indexOf("const BACKROOM = {");
+                if (back >= 0) vendors.push({ at: back, name: "🗝️ The Back Rooms (secret treasures)" });
+                const PARADISE = { llama: "the Llama Trader", camel: "the Camel Trader", weather: "Weather in a Bottle", rocks: "Rocks & Fossils", sweets: "Strange Fruits & Sweets", under: "the Under-Market" };
+                if (place) for (const m of src.matchAll(/^ {2}([a-z]+): \[/gm)) vendors.push({ at: m.index, name: PARADISE[m[1]] || m[1] });
+                vendors.sort((a, b) => a.at - b.at);
+                for (const m of src.matchAll(/\{ ?key: ?"([a-z0-9_]+)", ?icon: ?"([^"]+)", ?name: ?"([^"]+)", ?price: ?(\d+)([^{}]*)\}/g)) {
+                  const v = vendors.filter((x) => x.at < m.index).pop();
+                  const rest = m[5];
+                  const desc = (rest.match(/desc: ?"([^"]*)"/) || [])[1] || "";
+                  add({ key: m[1], icon: m[2], name: m[3], price: +m[4], vendor: place ? `${place} · ${v ? v.name : ""}` : v ? v.name : "a shop", food: !/keep: ?true|mount: ?true/.test(rest) && /heal|food/.test(rest), desc });
+                }
+              }
+              // item('id','🌙','Crescent Charm',18,'desc'[,heal]) in the newer markets
+              for (const [file, prefix] of [["src/silverMarket.js", "sv_"], ["src/rootMarket.js", "rh_"]]) {
+                const src = fs.readFileSync(path.resolve(file), "utf8");
+                const vendors = [...src.matchAll(/vendor:'([^']+)'/g)].map((m) => ({ at: m.index, name: m[1] }));
+                for (const m of src.matchAll(/item\('([^']+)','([^']+)','([^']+)',(\d+),'([^']*)'(?:,(\d+))?\)/g)) {
+                  const v = vendors.filter((x) => x.at < m.index).pop();
+                  add({ key: prefix + m[1], icon: m[2], name: m[3], price: +m[4], vendor: v ? v.name : "a stall", food: !!m[6], desc: m[5] });
+                }
+              }
+              // 🐾 the other shops: pets, pet clothes, furniture, houses
+              {
+                const pets = fs.readFileSync(path.resolve("src/pets.js"), "utf8");
+                for (const m of pets.matchAll(/^ {2}([a-z]+): \{ icon: "([^"]+)", name: "([^"]+)", price: (\d+)(.*)$/gm)) {
+                  const rest = m[5];
+                  if (/found: true/.test(rest)) continue;
+                  const colours = [...rest.matchAll(/\["([^"]+)", 0x/g)].map((x) => x[1]);
+                  const isWear = /slot:/.test(rest);
+                  add({ key: (isWear ? "petwear:" : "pet:") + m[1], icon: m[2], name: m[3], price: +m[4], vendor: isWear ? "🎀 The Lagoon Pet Boutique" : "🐾 Frostbrush's Pet Shop", food: false, desc: colours.length ? `comes in: ${colours.join(", ")}` : "" });
+                }
+                const ex = fs.readFileSync(path.resolve("src/extras.js"), "utf8");
+                const furn = ex.slice(ex.indexOf("const FURNITURE = ["), ex.indexOf("];", ex.indexOf("const FURNITURE = [")));
+                for (const m of furn.matchAll(/\{ key: "([a-z]+)", icon: "([^"]+)", name: "([^"]+)", price: (\d+) \}/g))
+                  add({ key: "furn:" + m[1], icon: m[2], name: m[3], price: +m[4], vendor: "🛋️ Hearth & Home Furnishings", food: false, desc: "" });
+                for (const [id, nm] of [["reedmere", "Reedmere"], ["golden", "Golden Hollow"], ["frostpine", "Frostpine"], ["everbough", "Everbough"], ["roothaven", "Roothaven"]])
+                  add({ key: "house:" + id, icon: "🏡", name: `The House in ${nm}`, price: 100, vendor: "🏡 Houses for Sale", food: false, desc: "" });
+              }
+              // ✨ what an item already does when you use it from the backpack (items.js USES)
+              const usesSrc = fs.readFileSync(path.resolve("src/items.js"), "utf8");
+              const uses = {};
+              for (const m of usesSrc.matchAll(/^ {4}([a-z_]+): \{ label: "([^"]+)"/gm)) uses[m[1]] = m[2];
+              const book = readNotes();
+              res.setHeader("Content-Type", "application/json");
+              res.end(JSON.stringify({ items: items.map((it) => ({ ...it, was: (book.was || {})[it.key] || "", uses: uses[it.key] || "" })), notes: book.notes || {} }));
+              return;
+            }
+            if (req.method !== "POST") return next();
+            const { key, does } = JSON.parse((await readBody(req)).toString());
+            if (!key || typeof does !== "string") throw new Error("bad");
+            const data = readNotes();
+            data.notes ||= {};
+            if (does.trim()) data.notes[key] = does;
+            else delete data.notes[key];
+            fs.writeFileSync(notesFile, JSON.stringify(data, null, 2) + "\n");
+            res.statusCode = 200;
+            res.end('{"ok":true}');
+          } catch {
+            res.statusCode = 400;
+            res.end('{"ok":false}');
+          }
+        });
+
         // The world editor saves the outdoor layout here.
         server.middlewares.use("/api/save-world", async (req, res, next) => {
           if (req.method !== "POST") return next();

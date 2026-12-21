@@ -94,11 +94,19 @@ const hashStr = (s) => {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h >>> 0;
 };
+// 🛍️ THE ITEM RULE: shop things no longer have these little made-up powers —
+// what each one does is written by the designer in the Item Book
+// (items-book.html → src/itemBook.json). Their old powers are kept there,
+// under "was", so nothing is forgotten.
+import itemBook from "./itemBook.json";
+const RETIRED = new Set(Object.keys(itemBook.was || {}));
 /** the power of one owned key (or null) */
 export function powerOf(key) {
   if (!key) return null;
   const base = String(key).split("~")[0]; // (colour copies share their power)
+  if (RETIRED.has(base)) return null;
   if (ITEM_POWERS[base]) return ITEM_POWERS[base];
+  if (base.startsWith("gen:")) return null; // (the old endless-shop things: retired with the restock)
   if (base.startsWith("gen:")) {
     const t = GEN_TYPES[hashStr(base) % GEN_TYPES.length];
     return P(t, GEN_AMT[t]);

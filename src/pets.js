@@ -57,6 +57,9 @@ function addPetWearColors(n) {
     PET_WEAR[k] ||= { ...w, name: `${nm} ${w.name.replace(/^(Red|Blue|Pink) /, "")}`, price: (w.basePrice ?? w.price) + 3, tint: hex };
   }
 }
+// 🛍️ THE ITEM RULE: the shop has its original pets, one of each colour —
+// adopt one and it's gone (sell it back and it returns). No new litters.
+const petLeft = (S, k) => SPECIES[k].variants.map((_, v) => v).filter((v) => v < SPECIES_BASE[k] && !S.pets.some((p) => p.species === k && p.variant === v));
 const allPetsOwned = (S) => Object.entries(SPECIES).filter(([, sp]) => !sp.found).every(([k, sp]) => sp.variants.every((_, v) => S.pets.some((p) => p.species === k && p.variant === v)));
 const allPetWearOwned = (S) => Object.keys(PET_WEAR).every((k) => S.petOwnedWear[k]);
 let _S = null;
@@ -487,8 +490,8 @@ export function openPetShop(api) {
   const draw = (msg = "") =>
     openCard(
       `<div class="card"><h3>🐾 Frostbrush's Pet Shop</h3><div class="coins">🪙 ${S.coins} coins · pets follow you (no leashes!)</div>
-      ${Object.entries(SPECIES).filter(([, sp]) => !sp.found).map(([k, sp]) => `<div class="item"><span class="ic">${sp.icon}</span><span class="nm">${sp.name}<small>${sp.fly ? "flutters along beside you" : "trots along behind you"}</small>
-        <span class="vars">${sp.variants.map(([vn, c], vi) => `<button class="var" data-k="${k}" data-v="${vi}" title="${vn}" style="background:#${c.toString(16).padStart(6, "0")}" ${S.coins < sp.price ? "disabled" : ""}>${vn}</button>`).join("")}</span></span>
+      ${Object.entries(SPECIES).filter(([k, sp]) => !sp.found && petLeft(S, k).length).map(([k, sp]) => `<div class="item"><span class="ic">${sp.icon}</span><span class="nm">${sp.name}<small>${sp.fly ? "flutters along beside you" : "trots along behind you"}</small>
+        <span class="vars">${sp.variants.map(([vn, c], vi) => !petLeft(S, k).includes(vi) ? "" : `<button class="var" data-k="${k}" data-v="${vi}" title="${vn}" style="background:#${c.toString(16).padStart(6, "0")}" ${S.coins < sp.price ? "disabled" : ""}>${vn}</button>`).join("")}</span></span>
         <b class="price">🪙 ${sp.price}</b></div>`).join("")}
       ${S.pets.filter((p) => !p.companion).length ? `<h4>Sell a pet back to the shop (full price)</h4>${S.pets.filter((p) => !p.companion).map((p) => {
         const sp = SPECIES[p.species];
@@ -523,12 +526,7 @@ export function openPetShop(api) {
             const pet = { id: "p" + Date.now(), species: b.dataset.k, variant: v, name: sp.variants[v][0] };
             S.pets.push(pet);
             S.activePet = pet.id; // your new friend follows you right away
-            let more = powerText("pet:" + pet.species) ? ` ${powerText("pet:" + pet.species)}!` : "";
-            if (allPetsOwned(S)) {
-              S.petLitters = (S.petLitters || 0) + 1;
-              addLitter(S.petLitters);
-              more = " ✨ You've adopted one of EVERY pet — a new litter just arrived, in brand-new colors!";
-            }
+            const more = Object.entries(SPECIES).some(([k2, sp2]) => !sp2.found && petLeft(S, k2).length) ? "" : " That was the last pet in the shop!";
             saveCity();
             api.petsChanged();
             api.chime();
@@ -546,7 +544,7 @@ export function openPetBoutique(api) {
   const draw = (msg = "") =>
     openCard(
       `<div class="card"><h3>🎀 The Lagoon Pet Boutique</h3><div class="coins">🪙 ${S.coins} coins · ${active ? "dressing your " + active.name : "bring a pet to dress up!"}</div>
-      ${Object.entries(PET_WEAR).map(([k, w]) => {
+      ${Object.entries(PET_WEAR).filter(([k]) => PET_WEAR_BASE.includes(k) && !S.petOwnedWear[k]).map(([k, w]) => {
         const owned = S.petOwnedWear[k];
         const on = active && (S.petWear[active.id] || {})[w.slot] === k;
         return `<div class="item"><span class="ic">${w.icon}</span><span class="nm">${w.name}<small>${owned ? (on ? "✓ wearing — click to take off" : "click to put on your pet") : "for your pet"}</small></span><button data-k="${k}" ${!owned && S.coins < w.price ? "disabled" : ""}>${owned ? (on ? "take off" : "put on") : "🪙 " + w.price}</button></div>`;
@@ -563,11 +561,7 @@ export function openPetBoutique(api) {
               S.coins -= w.price;
               bought(k);
               S.petOwnedWear[k] = true;
-              if (allPetWearOwned(S)) {
-                S.petWearMore = (S.petWearMore || 0) + 1;
-                addPetWearColors(S.petWearMore);
-                fresh = true;
-              }
+              fresh = PET_WEAR_BASE.every((k2) => S.petOwnedWear[k2]);
             }
             if (active) {
               const pw = (S.petWear[active.id] ||= {});
@@ -577,7 +571,7 @@ export function openPetBoutique(api) {
             saveCity();
             api.petsChanged();
             api.chime();
-            draw((active ? `${w.icon} ${w.name} — how sweet!` : `${w.icon} Bought! Bring a pet along to put it on.`) + (fresh ? " ✨ You own every piece — NEW colors just came in!" : ""));
+            draw((active ? `${w.icon} ${w.name} — how sweet!` : `${w.icon} Bought! Bring a pet along to put it on.`) + (fresh ? " That was the last piece in the boutique!" : ""));
           };
         })
     );

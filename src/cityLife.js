@@ -179,26 +179,11 @@ const RESTOCK = {};
  *  FOREVER: after the hand-made batches come new colors of its clothes,
  *  then brand-new keepsakes and treats, batch after batch) */
 function stockOf(stall) {
-  if(MARKETS.roothaven.stalls.includes(stall)||MARKETS.silverveil.stalls.includes(stall))return {items:inflate(stall.items),restocked:false};
-  const fixed = [stall.items, ...(RESTOCK[stall.vendor] || [])];
-  const wear = fixed.flat().filter((it) => it.keep && shopKeys.includes(it.key));
-  const theme = stall.theme || Object.keys(MARKETS).find((c) => MARKETS[c].stalls.includes(stall)) || "everbough";
-  const cache = {};
-  const batch = (i) => (cache[i] ||= i < fixed.length ? fixed[i] : moreStock(stall.vendor, i - fixed.length + 1, theme, wear));
-  let i = 0;
-  while (i < 400 && batchDone(batch(i))) i++;
-  // 🔄 each paid refresh skips ahead to a whole NEW batch you haven't seen yet
-  for (let b = (S.stallBump && S.stallBump[stall.vendor]) || 0; b > 0 && i < 400; b--) {
-    i++;
-    while (i < 400 && batchDone(batch(i))) i++;
-  }
-  // food from the hand-made batches stays on sale
-  const cur = batch(i);
-  const food = fixed.slice(0, Math.min(i, fixed.length)).flat().filter((it) => !it.keep && !cur.includes(it));
-  // The market displays stay shoppable even after a paid refresh.
-  const display = ["golden","reedmere","frostpine","everbough"].some(city => MARKETS[city]?.stalls.includes(stall))
-    ? stall.items.filter(it => it.keep && !S.owned[it.key] && !cur.includes(it)) : [];
-  return { items: inflate([...cur, ...food, ...display]), restocked: i > 0, soldOut: false }; // (🪙 prices grow with your adventure)
+  // 🛍️ THE ITEM RULE (like Breath of the Wild): every stall has a fixed set of
+  // special things on its counter. Buy one and it's gone for good — no
+  // restock, no refresh. (Food stays: you eat it.)
+  const items = stall.items.filter((it) => !it.keep || !S.owned[it.key]);
+  return { items: inflate(items), restocked: false, soldOut: !items.some((it) => it.keep) && stall.items.some((it) => it.keep) };
 }
 /** you've bought everything in a batch: every keepsake owned (or, for a
  *  food-only counter, every dish tried once) */
@@ -2557,7 +2542,8 @@ const refreshesToday = () => (S.refreshes && S.refreshes.day === (S.days || 0) ?
 const refreshCost = () => Math.round(5 * (refreshesToday() + 1) * priceMult());
 let refreshCtx = null;
 function refreshRow(stall, draw) {
-  if(MARKETS.roothaven.stalls.includes(stall)||MARKETS.silverveil.stalls.includes(stall)){refreshCtx=null;return "";}
+  // (🛍️ the item rule: stalls never refresh any more — what you see is all there is)
+  if (true) { refreshCtx = null; return ""; }
   refreshCtx = { stall, draw };
   const left = REFRESH_PER_DAY - refreshesToday();
   const c = refreshCost();

@@ -746,6 +746,33 @@ window.addEventListener("keydown", (e) => {
     }
   }
 });
+// ---- 📖 the built-in Item Book editor (F2, on the dev server): write what
+// every special item does without leaving the game. It's the same page as
+// items-book.html, floating over the world; it saves itself as you type.
+let itemBookEl = null;
+function toggleItemBook() {
+  if (itemBookEl) {
+    itemBookEl.remove();
+    itemBookEl = null;
+    return;
+  }
+  if (document.pointerLockElement) document.exitPointerLock(); // (free the mouse to type)
+  itemBookEl = document.createElement("div");
+  itemBookEl.style.cssText = "position:fixed;inset:0;z-index:9000;background:rgba(60,30,50,.45);display:flex;align-items:center;justify-content:center";
+  itemBookEl.innerHTML = `<div style="position:relative;width:min(1040px,96vw);height:92vh;border-radius:30px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.4)">
+    <iframe src="/items-book.html" style="width:100%;height:100%;border:0;background:#fff0f6"></iframe>
+    <button style="position:absolute;top:12px;right:14px;font:800 15px system-ui;padding:6px 14px;border-radius:99px;border:0;background:#ff9fc2;color:#fff;cursor:pointer">✕ close (F2)</button></div>`;
+  itemBookEl.querySelector("button").onclick = toggleItemBook;
+  itemBookEl.addEventListener("click", (e) => e.target === itemBookEl && toggleItemBook());
+  document.body.appendChild(itemBookEl);
+}
+window.addEventListener("message", (e) => e.data === "ww-close-itembook" && itemBookEl && toggleItemBook());
+window.addEventListener("keydown", (e) => {
+  if (import.meta.env.DEV && (e.code === "F2" || (e.code === "Escape" && itemBookEl)) && !e.repeat) {
+    e.preventDefault();
+    toggleItemBook();
+  }
+});
 window.addEventListener("keydown", (e) => {
   if (e.code === "KeyV" && !e.repeat) owlSay(cycleResolution(renderer)); // picture size
   // 🌙 a Moonkeeper can travel the old roads from ANYWHERE
