@@ -42,7 +42,7 @@ const CONTROLS = [
     const b = C.book || {};
     return ["bugs", "fish", "fossils"].some((k) => b[k] && Object.keys(b[k]).length) || Object.keys(C.secrets || {}).length > 0;
   }],
-  ["mail", ["KeyL"], "L — 📬 your mailbox (letters from friends)", (st, C) => (C.letters || []).length > 0],
+  ["mail", ["KeyL"], "L — 📬 your mailbox (orders and letters from friends)", (st, C) => (C.letters || []).length > 0],
   ["titles", ["KeyY"], "Y — 🏆 your titles & badges", (st, C) => Object.keys(C.badges || {}).length > 0],
   ["flute", ["KeyU"], "U — 🪈 play your reed flute (keys 1–8, Esc to stop)", (st, C) => !!(C.owned || {}).reedflute],
   ["caps", ["CapsLock"], "Caps Lock — belly-sled on snow · ride your pony 🐴", (st) => st.phase >= 9],

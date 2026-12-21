@@ -5,11 +5,14 @@
 //  life, at 4 they share a secret, at 5 you're best friends — and each
 //  time a letter arrives in your mailbox (L), often with a present.
 // ------------------------------------------------------------
-import { cityState, saveCity, openCard, closeCard, registerKeepsake } from "./cityLife.js";
+import { neighbors, dailyOrders, orderDetails, acceptOrder, fulfillOrder } from "./villagePost.js";
+import { cottageMailbox, postAt } from "./cottageMailbox.js";
+import { shopIsOpen, cityState, saveCity, openCard, closeCard, registerKeepsake } from "./cityLife.js";
 import { isDish } from "./cooking.js";
 
 // name → favorites + their story (part 1 at 2 hearts, part 2 at 4) + a best-friend present
 export const FOLK = {
+  ...neighbors,
   "Harbormaster Brindle": { favs: ["fish", "feather", "smooth stone"], gift: { coins: 40 },
     story: ["My grandfather built the first jetty in Reedmere, plank by plank. I still check every nail of it each morning — old habits!", "Between you and me… I'm terrified of deep water. Never learned to swim! A harbormaster who can't swim. Don't tell the fishers."] },
   "Fisher Mallow": { favs: ["fish", "berry", "creek water"], gift: { item: "Fish", n: 5 },
@@ -43,7 +46,7 @@ export function initFriends(ctx) {
   const hearts = (n) => "❤️".repeat(n) + "🤍".repeat(5 - n);
 
   // ---------------------------------------------------------------- letters
-  let letterId = Date.now();
+  let letterId = S.letters.reduce((id,l)=>Math.max(id,l.id+1),Date.now());
   function mail(from, text, gift) {
     S.letters.unshift({ id: letterId++, from, text, gift: gift || null, read: false, claimed: false });
     saveCity();
@@ -68,29 +71,117 @@ export function initFriends(ctx) {
     }
   }
   const chipEl = document.createElement("div");
-  chipEl.style.cssText = "position:fixed;right:16px;bottom:62px;z-index:41;padding:5px 12px;border-radius:999px;background:rgba(120,40,40,.85);color:#fff;font:bold 13px system-ui;display:none;pointer-events:none";
+  chipEl.style.cssText = "position:fixed;right:16px;bottom:104px;z-index:41;padding:5px 12px;border-radius:999px;background:rgba(120,40,40,.85);color:#fff;font:bold 13px system-ui;display:none;pointer-events:none";
   document.body.appendChild(chipEl);
+  let unread=0,flag;
+  function installPost(group,H,addCollider){
+    if(flag)return;
+    flag=cottageMailbox(group,H(postAt.x,postAt.z));
+    addCollider(postAt.x,postAt.z,.56);
+    updatePost(0);
+  }
+  function updatePost(t){
+    if(!flag&&S.postDay==null)return;
+    if(S.postDay!==DAY()&&!shopIsOpen()){
+      const fresh=dailyOrders(S,DAY(),()=>letterId++);
+      saveCity();drawChip();
+      if(fresh.length)ctx.say('📬 New village orders! Press L to see what your neighbors need.',true);
+    }
+    flag?.(unread>0,t);
+  }
+  function mailboxHere(p){
+    if(!flag||Math.hypot(p.x-postAt.x,p.z-postAt.z)>2.06)return null;
+    return {label:'open your mailbox and village orders',act:inbox};
+  }
+  const active=name=>S.letters.find(l=>l.from===name&&l.order?.status==='accepted');
+  const status=l=>{
+    const o=l.order;
+    if(o.status==='done')return 'Delivered';
+    if(o.status==='offered')return 'New request';
+    return ctx.packCount(o.key)>=o.count?'Ready to deliver':'Accepted';
+  };
+  function orderRow(l,person=false){
+    const o=l.order,item=orderDetails(o.key),have=ctx.packCount(o.key);
+    if(o.status==='done')return `<div class="coins">Delivered · 🪙 ${o.reward} earned · ${hearts(F(l.from).hearts)}</div>`;
+    const reward=F(l.from).hearts<5?' + 1 ❤️':' · Best friends';
+    const button=o.status==='offered'?'Accept':person?'Hand over':'Send parcel';
+    return `<div class="item"><span class="ic">${item.icon}</span>
+      <span class="nm">${o.count} × ${item.name}<small>${item.hint}</small><small>In pack ${have}/${o.count} · 🪙 ${o.reward}${reward}</small></span>
+      <button data-order="${l.id}" ${o.status==='accepted'&&have<o.count?'disabled':''}>${button}</button></div>
+      <div class="coins">${o.status==='offered'?'Accept today and deliver whenever you like.':person?'Deliver directly from your pack.':'Send here or deliver in person · '+ctx.locate(l.from)}</div>`;
+  }
+  function deliver(l,name){
+    if(!fulfillOrder(S,l,ctx,name))return false;
+    ctx.savePack();saveCity();ctx.chime();
+    milestone(name);
+    ctx.say(`💌 ${name} received your parcel! +🪙 ${l.order.reward} · ${hearts(F(name).hearts)}`,true);
+    return true;
+  }
+  function visit(name,line){
+    const f=F(name),request=active(name);
+    if(f.talked!==DAY()){
+      f.talked=DAY();f.hearts=Math.min(5,f.hearts+1);
+      milestone(name);saveCity();ctx.chime();
+    }
+    openCard(`<div class="card"><h3>${name}</h3>
+      <div class="coins">${hearts(f.hearts)}${f.hearts===5?' · Best friends':''}</div>
+      <div class="item">“${line}”</div>
+      ${request?orderRow(request,true):''}
+      <div class="coins"><button data-gift ${f.gifted===DAY()?'disabled':''}>${f.gifted===DAY()?'Gift given today':'🎁 Give a gift'}</button> <button data-post>📬 Mailbox</button></div>
+      <div class="close">Esc — goodbye</div></div>`,el=>{
+      el.querySelector('[data-gift]').onclick=()=>giftCard(name);
+      el.querySelector('[data-post]').onclick=inbox;
+      const hand=el.querySelector('[data-order]');
+      if(hand)hand.onclick=()=>{if(deliver(request,name))closeCard()};
+    });
+  }
+  function inbox(){
+    const first=S.letters.find(l=>!l.read)||S.letters.find(l=>l.order?.status==='accepted');
+    openMail(first?.id);
+  }
+  function addressBook(){
+    const cards=Object.keys(neighbors).map(name=>{
+      const f=F(name);
+      return `<div class="item"><span class="nm">${name}<small>${ctx.locate(name)} · ${f.deliveries||0} delivered</small>
+        <small>Loves ${neighbors[name].favs.join(' and ')}</small></span><span>${hearts(f.hearts)}</span></div>`;
+    }).join('');
+    openCard(`<div class="card"><h3 data-mail>Friends in Everbough</h3>
+      <div class="coins"><button data-back>📬 Mailbox</button></div>
+      <div class="coins">Chat once a day, bring a gift or deliver an order. Watch for letters at 2, 4 and 5 hearts.</div>${cards}</div>`,
+      el=>el.querySelector('[data-back]').onclick=inbox);
+  }
   function drawChip() {
     const n = S.letters.filter((l) => !l.read).length;
+    unread=n;
     chipEl.style.display = n ? "" : "none";
     chipEl.textContent = `📬 ${n} new letter${n === 1 ? "" : "s"} — press L`;
   }
   drawChip();
   function openMail(openId) {
-    const L = S.letters;
+    const rank=l=>l.order?.status==='accepted'?0:l.order?.status==='offered'?1:!l.read?2:3;
+    const L = [...S.letters].sort((a,b)=>rank(a)-rank(b));
     const cur = L.find((l) => l.id === openId);
     if (cur) cur.read = true;
     saveCity();
     drawChip();
     const giftText = (g) => [g.coins ? `🪙 ${g.coins}` : "", g.item ? `${g.n} ${g.item}` : "", g.keep ? "💛 a Friendship Charm" : ""].filter(Boolean).join(" + ");
     openCard(
-      `<div class="card" style="width:min(520px,92vw);max-height:84vh;overflow:auto"><h3>📬 Your Mailbox</h3><div class="coins">${L.length} letter${L.length === 1 ? "" : "s"}</div>
+      `<div class="card" style="width:min(520px,92vw);max-height:84vh;overflow:auto"><h3 data-mail>📬 Your Mailbox</h3><div class="coins">${L.filter(l=>l.order?.status==='accepted').length} accepted · 🪙 ${S.coins} · <button data-friends>❤️ Friends</button></div>
       ${cur ? `<div style="background:#fbf6e8;border-radius:10px;padding:12px 14px;font:15px Georgia;white-space:pre-wrap;line-height:1.45;margin-bottom:8px">${cur.text}</div>
+        ${cur.order?orderRow(cur):""}
         ${cur.gift && !cur.claimed ? `<div style="text-align:center"><button id="claim">🎁 Open the present (${giftText(cur.gift)})</button></div>` : cur.gift ? `<div class="coins">🎁 present opened</div>` : ""}` : ""}
-      ${L.length ? L.map((l) => `<div class="item" style="${l.read ? "" : "font-weight:bold"}"><span class="ic">${l.read ? "📨" : "✉️"}</span><span class="nm">From ${l.from}${l.gift && !l.claimed ? " 🎁" : ""}</span><button data-open="${l.id}">${l.id === openId ? "reading" : "open"}</button></div>`).join("") : `<div class="empty">No letters yet. Make friends in the Great Cities — chat and give gifts!</div>`}
+      ${L.length ? L.map((l) => `<div class="item" style="${l.read ? "" : "font-weight:bold"}"><span class="ic">${l.read ? "📨" : "✉️"}</span><span class="nm">From ${l.from}${l.order?`<small>${status(l)} · ${l.order.count} × ${orderDetails(l.order.key).name}</small>`:''}${l.gift && !l.claimed ? " 🎁" : ""}</span><button data-open="${l.id}">${l.id === openId ? "reading" : "open"}</button></div>`).join("") : `<div class="empty">No letters yet. Make friends in the Great Cities — chat and give gifts!</div>`}
       <div class="close">L or Esc — close</div></div>`,
       (el) => {
         el.querySelectorAll("button[data-open]").forEach((b) => (b.onclick = () => openMail(+b.dataset.open)));
+        el.querySelector('[data-friends]').onclick=addressBook;
+        const order=el.querySelector('[data-order]');
+        if(order)order.onclick=()=>{
+          if(cur.order.status==='offered'){
+            if(acceptOrder(S,cur)){saveCity();ctx.chime()}
+          }else deliver(cur,cur.from);
+          openMail(cur.id);
+        };
         const c = el.querySelector("#claim");
         if (c) c.onclick = () => {
           const g = cur.gift;
@@ -104,17 +195,13 @@ export function initFriends(ctx) {
         };
       }
     );
-    mailOpen = true;
+
   }
-  let mailOpen = false;
+
   window.addEventListener("keydown", (e) => {
     if (e.code !== "KeyL" || e.repeat || ctx.playing()) return;
-    if (mailOpen && document.getElementById("shop") && document.getElementById("shop").classList.contains("open")) {
-      closeCard();
-      mailOpen = false;
-      return;
-    }
-    openMail(S.letters.find((l) => !l.read) ? S.letters.find((l) => !l.read).id : null);
+    if(shopIsOpen())return;
+    inbox();
   });
 
   // ---------------------------------------------------------------- chatting + gifts
@@ -143,8 +230,8 @@ export function initFriends(ctx) {
       (el) =>
         el.querySelectorAll("button[data-give]").forEach((b) => (b.onclick = () => {
           const k = b.dataset.give;
-          if ((ctx.packCount(k) || 0) < 1) return;
-          ctx.packTake(k, 1);
+          if (f.gifted===DAY() || (ctx.packCount(k) || 0) < 1) return;
+          ctx.packTake(k, 1);ctx.savePack();
           const fav = D.favs.includes(k) || isDish(k);
           f.gifted = DAY();
           f.hearts = Math.min(5, f.hearts + (fav ? 2 : 1));
@@ -171,5 +258,5 @@ export function initFriends(ctx) {
     }
     return null;
   }
-  return { interactable };
+  return { interactable,installPost,updatePost,mailboxHere,visit };
 }

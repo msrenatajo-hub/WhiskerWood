@@ -29,7 +29,7 @@ const CHAPTERS = [
     ["Q", "⚔️ the Quest Log — start quests, choose which to track"],
     ["N", "📖 the Collection Book — bugs, fish and fossils"],
     ["M", "🗺️ the map · click to drop a marker"],
-    ["L", "📬 your mailbox — letters (and presents) from friends"],
+    ["L", "📬 your mailbox — accept orders, send parcels and read letters from friends"],
     ["I", "📜 your storybook — the tale of YOUR adventure"],
     ["Y", "🏆 titles & badges (and New Game+)"],
     ["H", "🧑‍🎓 talk to Sprig — tips for your Life Goals, and lessons"],

@@ -1664,6 +1664,10 @@ if(tour){
 let myMarket=null;
 let everFolk = null; // 🐭 Everbough's townsfolk (everFolk.js)
 let museum = null; // 🏛️ the Museum & Gallery of the Alliance (cityLife.js)
+// The city tour constructs the scene before the pack and friendship APIs.
+function connectVillagePost(){
+  if(cityBuilt&&friends)friends.installPost(cityGroup,cityFloor,(x,z,r)=>outsideCityCol.push({x,z,r}));
+}
 function goEverbough() {
   world = "everbough";
   tunnels.group.visible = false;
@@ -1707,7 +1711,8 @@ function goEverbough() {
       paused:()=>shopIsOpen()||cutscenePlaying()||packOpen()||travelOpen(),
       say:msg=>owlSay(msg,true),chime:()=>story?.chime()
     });
-    everFolk = initEverFolk(cityGroup, bough, { say: owlSay });
+    everFolk = initEverFolk(cityGroup, bough, { say: owlSay,visit:(name,text)=>friends.visit(name,text) });
+    connectVillagePost();
     const m0 = museum;
     museum = { interactable: (p) => m0.interactable(p) || shops.interactable(p) || everFolk.interactable(p) };
   }
@@ -2810,7 +2815,7 @@ function currentInteract() {
   const life = world === "city" && cityState.current && cityState.current.life;
   if (life && life.eventRunning()) return life.interactable(); // (racing — nothing else)
   if(world==="everbough"&&myMarket){
-    const counter=myMarket.interact(mouseRig.position);
+    const counter=friends.mailboxHere(mouseRig.position)||myMarket.interact(mouseRig.position);
     if(counter)return counter;
   }
   const museumHere = world === "everbough" && museum && museum.interactable(mouseRig.position);
@@ -3701,6 +3706,7 @@ function animate() {
 
   if (story) story.update(dt, clock.elapsedTime);
   if (extras) extras.update(dt, clock.elapsedTime);
+  friends?.updatePost(clock.elapsedTime);
   {
     const want = winterNow() ? 1 : 0;
     if (Math.abs(want - winterLook) > 0.001) {
@@ -6389,6 +6395,7 @@ quests = initQuests({
 // 🍲 cooking + the Harvest Feast, 💌 friends + letters
 {
   const packApi = {
+    locate: name=>everFolk?.locate(name)||"Everbough",
     savePack: saveGame,
     mouseRig,
     world: () => world,
@@ -6410,6 +6417,7 @@ quests = initQuests({
   };
   cooking = initCooking(packApi);
   friends = initFriends(packApi);
+  connectVillagePost();
 }
 // 🌟 the village, legendary creatures, weather events, music, photo requests,
 // Sprig's hide & seek, titles, and the people of Nimbusreach (more.js)

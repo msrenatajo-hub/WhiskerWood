@@ -418,6 +418,12 @@ export function initEverFolk(group, bough, api) {
   return {
     update,
     folk,
+    locate(name) {
+      const p=folk.find(f=>f.name===name);
+      if(!p)return "Everbough";
+      if(!p.m.visible)return "Asleep at home";
+      return (p.path.length?"Walking to ":"At ")+(PLACE_NAME[p.place]||"Everbough");
+    },
     /** E: talk to whoever's right there */
     interactable(me) {
       let best = null, bd = 2.3;
@@ -433,7 +439,7 @@ export function initEverFolk(group, bough, api) {
           best.talkT = 5;
           best.pause = 0;
           const text = line(best);
-          api.say(`🐭 ${best.name}: “${text}”`);
+          api.visit(best.name,text);
         },
       };
     },

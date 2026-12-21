@@ -1,4 +1,5 @@
 // Approximate the outdoor shop footprints without loading browser assets.
+import {postAt} from '../src/cottageMailbox.js';
 import {pitch} from '../src/thistleMarket.js';
 import assert from 'node:assert/strict'
 import {createBough,addresses,gardenPlots} from '../src/everboughWalk.js'
@@ -8,7 +9,7 @@ for(const k of ['velvet','tuft','bobbin']){
  const {x,z}=addresses[k],f=Math.atan2(-x,-z);
  for(const side of [-1,1])cols.push({x:x+side*Math.cos(f)*1.51,z:z-side*Math.sin(f)*1.51,r:2.65});
 }
-cols.push({...pitch,r:2.23},{...addresses.museum,r:7.6},{x:59,z:-37,r:2})
+cols.push({...postAt,r:.56},{...pitch,r:2.23},{...addresses.museum,r:7.6},{x:59,z:-37,r:2})
 for(const a of [.28,.82,1.52,2.78,3.68,4.58,5.09,5.79]){
  cols.push({x:24*Math.cos(a),z:24*Math.sin(a),r:2.05})
 }
@@ -32,7 +33,7 @@ for(const [i,plot] of gardenPlots.entries()){
  const reachable=queue.some(([x,z])=>Math.abs(x-plot.x)<2.6 && Math.abs(z-plot.z)<4.4);
  assert.ok(reachable,'Garden bed '+(i+1)+' is unreachable');
 }
-for(const {id,x,z} of [...b.doors,frontStep,{id:'garden aisle',x:balcony.x,z:balcony.z}]){
+for(const {id,x,z} of [...b.doors,frontStep,{id:"mailbox",...postAt},{id:'garden aisle',x:balcony.x,z:balcony.z}]){
  const gap=Math.min(...queue.map(([a,c])=>Math.hypot(a-x,c-z)))
  assert.ok(gap<1.5, id+' entrance unreachable')
 }

@@ -2695,7 +2695,7 @@ function shopEl() {
     "keydown",
     (e) => {
       if (!shopOpenNow) return;
-      if (e.code === "Escape" || e.code === "KeyE") {
+      if (e.code === "Escape" || e.code === "KeyE" || (e.code === "KeyL" && !e.repeat && _shop.querySelector("[data-mail]"))) {
         _shop.classList.remove("open");
         shopOpenNow = false;
         if (shopVendor) shopVendor.mesh.userData.lookAt = null;
