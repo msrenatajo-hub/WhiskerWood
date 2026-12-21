@@ -32,6 +32,7 @@
 //  (Skipping still runs every shot's run + end, so the story never breaks.)
 // ------------------------------------------------------------
 import * as THREE from "three";
+import { chitter } from "./chitter.js"; // 🐭 little mouse voices
 
 // --- the on-screen pieces: bars, caption box, black fade, skip hint ---
 const style = document.createElement("style");
@@ -125,6 +126,7 @@ function startShot() {
   if (s.text) {
     caption.innerHTML = (s.who ? `<b>${s.who}</b>` : "") + "<span></span>";
     caption.classList.add("show");
+    if (s.who) chitter(s.text, s.who); // (someone's talking — hear their little voice)
   } else {
     caption.classList.remove("show");
   }

@@ -25,6 +25,7 @@ import { registerRoom } from "./homes.js";
 import { openPetShop, openPetBoutique } from "./pets.js";
 import { glowTexture } from "./phase2.js";
 import { bagFood, registerFood } from "./food.js";
+import { chitter } from "./chitter.js";
 import { power, powerText, setPowerSave, powersChanged, ITEM_POWERS } from "./powers.js";
 import { inflate, bought, cost, sellMult, setEconomySource, priceMult } from "./economy.js";
 export { setEconomySource };
@@ -2543,7 +2544,8 @@ const refreshCost = () => Math.round(5 * (refreshesToday() + 1) * priceMult());
 let refreshCtx = null;
 function refreshRow(stall, draw) {
   // (🛍️ the item rule: stalls never refresh any more — what you see is all there is)
-  if (true) { refreshCtx = null; return ""; }
+  // (but keep the card's redraw handy: the 💬 shopkeeper chat writes its replies through it)
+  if (true) { refreshCtx = { stall, draw }; return ""; }
   refreshCtx = { stall, draw };
   const left = REFRESH_PER_DAY - refreshesToday();
   const c = refreshCost();
@@ -2674,6 +2676,7 @@ function shopEl() {
       const n = (S.chats[v] = (S.chats[v] || 0) + 1);
       save();
       const msg = n <= CHAT_LINES.length ? CHAT_LINES[n - 1] : "“Always nice to see you, friend.”";
+      chitter(msg, v); // 🐭 (the shopkeeper's little voice)
       if (refreshCtx) refreshCtx.draw(`💬 ${msg}${n === 3 ? " …“Come with me. I want to show you something.” (🗝️ the back room!)" : ""}`);
     }
     if (e.target.closest("#shopBack")) openBackRoom();

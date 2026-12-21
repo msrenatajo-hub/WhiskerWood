@@ -29,6 +29,8 @@ import { initBalloons } from "./balloons.js";
 import { initCooking, DISHES } from "./cooking.js";
 import { FOOD, setFoodAdder, bagFood } from "./food.js";
 import { power, powerText, powerSummaryHTML, CRAFT_FOOD } from "./powers.js";
+import { chitter, speakerOf } from "./chitter.js";
+import { initGameEditor, toggleEditor, updateEditor } from "./gameEditor.js";
 import { initFriends } from "./friends.js";
 import { initMore } from "./more.js";
 import { initMore2 } from "./more2.js";
@@ -165,6 +167,9 @@ const denGroup = new THREE.Group();
 const outsideGroup = new THREE.Group();
 outsideGroup.visible = false; // start inside the den
 scene.add(denGroup, outsideGroup);
+// 🛠️ (each place's root says who it is, so the game editor can remember edits per place)
+denGroup.userData.editKey = "den";
+outsideGroup.userData.editKey = "forest";
 
 // ------------------------------------------------------------
 //  🏠  BUILD THE DEN (floor + walls)
@@ -746,7 +751,7 @@ window.addEventListener("keydown", (e) => {
     }
   }
 });
-// ---- 📖 the built-in Item Book editor (F2, on the dev server): write what
+// ---- 📖 the Item Book (opened from the 🛠️ game editor's panel): write what
 // every special item does without leaving the game. It's the same page as
 // items-book.html, floating over the world; it saves itself as you type.
 let itemBookEl = null;
@@ -758,19 +763,25 @@ function toggleItemBook() {
   }
   if (document.pointerLockElement) document.exitPointerLock(); // (free the mouse to type)
   itemBookEl = document.createElement("div");
-  itemBookEl.style.cssText = "position:fixed;inset:0;z-index:9000;background:rgba(60,30,50,.45);display:flex;align-items:center;justify-content:center";
+  itemBookEl.style.cssText = "position:fixed;inset:0;z-index:9500;background:rgba(60,30,50,.45);display:flex;align-items:center;justify-content:center";
   itemBookEl.innerHTML = `<div style="position:relative;width:min(1040px,96vw);height:92vh;border-radius:30px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.4)">
     <iframe src="/items-book.html" style="width:100%;height:100%;border:0;background:#fff0f6"></iframe>
-    <button style="position:absolute;top:12px;right:14px;font:800 15px system-ui;padding:6px 14px;border-radius:99px;border:0;background:#ff9fc2;color:#fff;cursor:pointer">✕ close (F2)</button></div>`;
+    <button style="position:absolute;top:12px;right:14px;font:800 15px system-ui;padding:6px 14px;border-radius:99px;border:0;background:#ff9fc2;color:#fff;cursor:pointer">✕ close (Esc)</button></div>`;
   itemBookEl.querySelector("button").onclick = toggleItemBook;
   itemBookEl.addEventListener("click", (e) => e.target === itemBookEl && toggleItemBook());
   document.body.appendChild(itemBookEl);
 }
 window.addEventListener("message", (e) => e.data === "ww-close-itembook" && itemBookEl && toggleItemBook());
+window.addEventListener("ww-open-itembook", () => !itemBookEl && toggleItemBook());
 window.addEventListener("keydown", (e) => {
-  if (import.meta.env.DEV && (e.code === "F2" || (e.code === "Escape" && itemBookEl)) && !e.repeat) {
+  if (!import.meta.env.DEV || e.repeat) return;
+  if (e.code === "Escape" && itemBookEl) {
     e.preventDefault();
     toggleItemBook();
+  } else if (e.code === "F2") {
+    e.preventDefault();
+    if (itemBookEl) toggleItemBook();
+    else toggleEditor(); // 🛠️ the built-in game editor (gameEditor.js)
   }
 });
 window.addEventListener("keydown", (e) => {
@@ -1572,6 +1583,7 @@ let world = "den"; // "den" | "outside" | "cave" | "everbough"
 const cityGroup = new THREE.Group();
 cityGroup.visible = false;
 scene.add(cityGroup);
+cityGroup.userData.editKey = "everbough";
 const CITY_R = 260; // roughly half the main world's playable heart
 const cityGate = new THREE.Vector3(40, 0, CITY_R * 0.55); // the Root Entrance home (SE edge)
 let cityBuilt = false;
@@ -2693,6 +2705,7 @@ function cityDusk(on) {
 const caveGroup = new THREE.Group();
 caveGroup.visible = false;
 scene.add(caveGroup);
+caveGroup.userData.editKey = "cave";
 const CAVE_R = 34;
 const ropeSpot = new THREE.Vector3(0, 0, CAVE_R * 0.62);
 const caveCrystals = []; // { mat, phase } for the twinkle
@@ -3058,6 +3071,7 @@ function climbOutOfWell() {
 // ------------------------------------------------------------
 const tunnels = buildTunnels();
 scene.add(tunnels.group);
+tunnels.group.userData.editKey = "tunnels";
 // 🪨 ROOTHAVEN — the city under the forest (roothaven.js; Phase 6)
 const roothaven = buildRoothaven();
 function marketApi(){
@@ -3071,6 +3085,7 @@ function marketApi(){
 }
 let rootMarket;
 scene.add(roothaven.group);
+roothaven.group.userData.editKey = "roothaven";
 function goRoothaven() {
   world = "roothaven";
   hideCities();
@@ -3107,6 +3122,7 @@ function getCity(id) {
   if (!cityState.all[id]) {
     const c = buildCity(id);
     scene.add(c.group);
+    c.group.userData.editKey = "city:" + id;
     cityState.all[id] = c;
     // 🎪 markets, crowds, events, adventures (cityLife.js)
     if (id === "silverveil" || CITY_INFO[id].zone) {
@@ -3372,6 +3388,7 @@ function enterHome(id, back) {
     if (!homeState.all[id]) {
       homeState.all[id] = buildHomeInterior(id);
       scene.add(homeState.all[id].group);
+      homeState.all[id].group.userData.editKey = "home:" + id;
     }
     const h = homeState.all[id];
     if (h.refresh) h.refresh();
@@ -3962,6 +3979,11 @@ owlPromptEl.style.cssText =
 document.body.appendChild(owlPromptEl);
 let owlMsgTimer = 0;
 function owlSay(text, sticky = false) {
+  // 🐭 if it's someone talking, they chitter (chitter.js)
+  if (text !== owlPromptEl.textContent || owlPromptEl.style.display === "none") {
+    const who = speakerOf(text);
+    if (who) chitter(text, who);
+  }
   owlPromptEl.textContent = text;
   owlPromptEl.style.display = "";
   owlMsgTimer = sticky ? Infinity : 4;
@@ -4637,8 +4659,16 @@ function animate() {
   // the eye (the sun crawls, the mouse barely moves in 1/30s).
   shadowTick = !shadowTick;
   if (shadowTick) renderer.shadowMap.needsUpdate = true;
+  updateEditor(edDt()); // 🛠️ (the game editor's camera, and edits following their places)
   renderer.render(scene, camera);
 }
+let edLast = performance.now();
+const edDt = () => {
+  const n = performance.now();
+  const d = Math.min(0.1, (n - edLast) / 1000);
+  edLast = n;
+  return d;
+};
 let shadowTick = false;
 // a small note on screen when something breaks (so it can be reported + fixed)
 const errEl = document.createElement("div");
@@ -7398,6 +7428,14 @@ skating = initSkating({
 });
 initItemPictures(); // 🖼️ real pictures of items (instead of emoji) in every shop and list
 window.__wwTeleport = (x, z, f = 0) => placePlayer(x, z, f); // (for tests)
+initGameEditor({
+  scene,
+  camera,
+  renderer,
+  place: () => (world === "city" ? (cityState.current && cityState.current.id) || "a city" : world === "outside" ? "the Great Forest" : world),
+  teleport: (x, z) => placePlayer(x, z),
+  say: (t) => owlSay(t),
+});
 window.__wwTravel = (id) => fadeThrough(() => (id === "forest" ? goOutside() : goCity(id)), 0.4); // (for tests: straight to forest · reedmere · golden · frostpine · silverveil …)
 window.__wwPos = () => ({ x: +mouseRig.position.x.toFixed(2), y: +mouseRig.position.y.toFixed(2), z: +mouseRig.position.z.toFixed(2), world }); // (for tests)
 // 🪙 prices grow the further you get in the story (economy.js)

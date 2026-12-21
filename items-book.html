@@ -319,7 +319,7 @@
           draw();
         };
       load();
-      // (opened inside the game with F2: F2 or Esc closes it again)
+      // (opened inside the game: F2 or Esc closes it again)
       if (window.parent !== window)
         addEventListener("keydown", (e) => {
           if (e.code === "F2" || e.code === "Escape") parent.postMessage("ww-close-itembook", "*");

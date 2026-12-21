@@ -15,7 +15,7 @@ function readBody(req) {
 export default defineConfig({
   build: { rollupOptions: { input: ["index.html", "thistle.html", "stall.html"] } },
   // 🌸 the Idea Book saves into catalog.html — don't reload the page when it does
-  server: { watch: { ignored: ["**/catalog.html"] } },
+  server: { watch: { ignored: ["**/catalog.html", "**/src/itemBook.json", "**/public/game-edits.json"] } }, // (saving notes/edits must not reload the game)
   plugins: [
     {
       name: "whiskerwood-save",
@@ -175,6 +175,21 @@ export default defineConfig({
             if (does.trim()) data.notes[key] = does;
             else delete data.notes[key];
             fs.writeFileSync(notesFile, JSON.stringify(data, null, 2) + "\n");
+            res.statusCode = 200;
+            res.end('{"ok":true}');
+          } catch {
+            res.statusCode = 400;
+            res.end('{"ok":false}');
+          }
+        });
+
+        // 🛠️ The built-in game editor (F2 in the game) saves every edit here.
+        server.middlewares.use("/api/game-edits", async (req, res, next) => {
+          if (req.method !== "POST") return next();
+          try {
+            const data = JSON.parse((await readBody(req)).toString());
+            if (!data || typeof data.places !== "object") throw new Error("bad");
+            fs.writeFileSync(path.resolve("public/game-edits.json"), JSON.stringify(data, null, 1) + "\n");
             res.statusCode = 200;
             res.end('{"ok":true}');
           } catch {

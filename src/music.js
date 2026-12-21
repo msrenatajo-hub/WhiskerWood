@@ -447,6 +447,51 @@ function playStep(ac, t, sd, night) {
   }
 }
 
+// ---- 🎲 VARIETY: a place's music is a never-ending SUITE, not one loop.
+// Its own theme first (so you still know where you are), then new
+// variations — a fresh tune, another instrument, a new key, a different
+// pace, sometimes no drums — with quiet breathers in between (just a soft
+// chord bed, like the pauses in Minecraft's music). Every variation is new.
+const PLAN = ["theme", "var", "rest", "var", "var", "rest", "theme", "var", "rest", "var", "rest"];
+const LEADS = ["pluck", "flute", "bell", "reed", "marimba", "harp"];
+const ARPS = ["harp", "marimba", "sparkle", "pluck", null];
+function section(key, base, n) {
+  const kind = PLAN[n % PLAN.length];
+  if (kind === "theme") return { song: base, tune: compose(key, base), len: 32 };
+  const r = rng(`${key}:section:${n}`);
+  if (kind === "rest") return { song: base, tune: null, len: 6 + Math.floor(r() * 7), rest: true };
+  const pick = (a) => a[Math.floor(r() * a.length)];
+  const song = {
+    ...base,
+    lead: pick(LEADS),
+    arp: r() < 0.25 ? base.arp : pick(ARPS),
+    arpEvery: pick([2, 4, 4]),
+    key: base.key + pick([0, 0, 2, -2, 5, -5, 3, -3]),
+    bpm: Math.round(base.bpm * (0.88 + r() * 0.22)),
+    density: Math.max(0.2, Math.min(0.75, base.density + (r() - 0.5) * 0.35)),
+    leadOct: Math.max(0, Math.min(2, base.leadOct + pick([0, 0, 1, -1]))),
+    swing: r() < 0.3 ? 0.15 : base.swing,
+    drums: r() < 0.3 ? {} : base.drums, // (sometimes just the melody, no beat)
+    pad: r() < 0.3 ? Math.min(1, (base.pad || 0.4) + 0.3) : base.pad,
+    prog: r() < 0.5 ? base.prog : [...base.prog.slice(2), ...base.prog.slice(0, 2)],
+  };
+  if (!song.arp) delete song.arp;
+  return { song, tune: compose(`${key}:${n}`, song), len: pick([16, 24, 32]) };
+}
+function startSection(key, n) {
+  const base = SONGS[songFor(key)];
+  cur = { key, n, ...section(key, base, n) };
+  step = 0;
+}
+/** a breather: only a soft chord now and then */
+function playRest(ac, t, sd) {
+  const bar = Math.floor(step / 16);
+  if (step % 16 === 0 && bar % 2 === 0 && cur.song.pad) {
+    const tones = chordTones(cur.song, chordAt(cur.song, bar / 2));
+    VOICES.pad(ac, tones.slice(0, 3).map((d) => mtof(degNote(cur.song, d, 0))), t, sd * 32, 0.02 * cur.song.pad);
+  }
+}
+
 /** Which song belongs to a place key (a world, a city id or a zone id). */
 export function songFor(place) {
   return PLACE_SONG[place] || (place && place.length ? "town" : "meadow");
@@ -481,9 +526,7 @@ function musicTick(dt, info) {
 
   const key = info.place || "forest";
   if (!cur) {
-    const song = SONGS[songFor(key)];
-    cur = { key, song, tune: compose(key, song) };
-    step = 0;
+    startSection(key, 0);
     nextT = now + 0.1;
     fade = 0;
   } else if (key !== cur.key && (!pending || pending !== key)) {
@@ -493,10 +536,8 @@ function musicTick(dt, info) {
   if (pending) {
     fade = Math.max(0, fade - dt / 1.6);
     if (fade === 0) {
-      const song = SONGS[songFor(pending)];
-      cur = { key: pending, song, tune: compose(pending, song) };
+      startSection(pending, 0);
       pending = null;
-      step = 0;
       nextT = now + 0.15;
     }
   } else fade = Math.min(1, fade + dt / 2.5);
@@ -508,9 +549,12 @@ function musicTick(dt, info) {
   const sd = 60 / (cur.song.bpm * (night ? 0.82 : 1)) / 4;
   if (nextT < now - 0.25) nextT = now + 0.05;
   while (nextT < now + 0.3) {
+    // 🎲 end of a section → on to the next part of the suite
+    if (step % 16 === 0 && step / 16 >= cur.len) startSection(cur.key, cur.n + 1);
     const s = step % 16;
     const swing = s % 4 === 2 ? (cur.song.swing || 0) * sd * 2 : 0;
-    playStep(ac, nextT + swing, sd, night);
+    if (cur.rest) playRest(ac, nextT, sd);
+    else playStep(ac, nextT + swing, sd, night);
     nextT += sd;
     step++;
   }
