@@ -13,6 +13,7 @@
 //  You keep gliding with real momentum, slowing a little at a time, and
 //  your blades leave scratchy tracks in the ice. Cracks make you wobble.
 // ------------------------------------------------------------
+import {iceSkate} from "./iceSkate.js";
 import * as THREE from "three";
 import { glowTexture } from "./phase2.js";
 
@@ -107,30 +108,20 @@ export function initSkating(env) {
       if (boots) boots.parts.forEach((p) => p.parent && p.parent.remove(p));
       const parts = [];
       for (const hip of [q.userData.legL, q.userData.legR]) {
-        const g = new THREE.Group();
-        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.17), new THREE.MeshStandardMaterial({ color: L.color, roughness: 0.6, flatShading: true }));
-        boot.position.set(0, -0.215, 0.04);
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.035, 0.22), new THREE.MeshStandardMaterial({ color: 0xdfe6ee, metalness: 0.8, roughness: 0.25 }));
-        blade.position.set(0, -0.272, 0.04);
-        g.add(boot, blade);
-        if (L.ribbon) {
-          const bow = new THREE.Group();
-          const m = new THREE.MeshStandardMaterial({ color: 0xff7ab8, flatShading: true });
-          for (const sx of [-1, 1]) {
-            const loop = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.06, 6), m);
-            loop.rotation.z = sx * Math.PI / 2;
-            loop.position.x = sx * 0.035;
-            bow.add(loop);
-          }
-          bow.position.set(0, -0.17, 0.12);
-          g.add(bow);
-        }
-        hip.add(g);
+        const g = iceSkate(L.color, L.ribbon);
+        const knee = hip.userData.knee;
+        g.position.y = -153 * .9 / 668;
+        knee.add(g);
         parts.push(g);
       }
       boots = { key, parts };
     }
-    boots.parts.forEach((p) => (p.visible = on));
+    for (const skate of boots.parts) {
+      for (const piece of skate.parent.children) {
+        if (piece === skate) piece.visible = on;
+        else if (piece.name !== "pants") piece.visible = !on;
+      }
+    }
   }
 
   // ---------------------------------------------------------------- ❄️ ice spray + skate tracks

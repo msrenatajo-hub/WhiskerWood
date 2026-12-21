@@ -18,7 +18,7 @@ import { buildTunnels } from "./tunnels.js";
 import { buildRoothaven } from "./roothaven.js";
 import { buildCity, CITY_INFO } from "./cities.js";
 import { openTravel, travelOpen } from "./travel.js";
-import { initCityLife, hasItem, ownedList, shopIsOpen, showCoins, getCoins, initMuseum, initEverboughShops, applyLook, onLookChange, wardrobeList, toggleWear, setWardrobeCity, homeHung, openHangPicker, makeHouseForSale, buildPony, setRoomEnter, saveCity as saveCityLife, sellableKeys, cityState as cityLifeSave, keepScrollOnRedraw, setEconomySource } from "./cityLife.js";
+import { initTerraceMarket, initCityLife, hasItem, ownedList, shopIsOpen, showCoins, getCoins, initMuseum, initEverboughShops, applyLook, onLookChange, wardrobeList, toggleWear, setWardrobeCity, homeHung, openHangPicker, makeHouseForSale, buildPony, setRoomEnter, saveCity as saveCityLife, sellableKeys, cityState as cityLifeSave, keepScrollOnRedraw, setEconomySource } from "./cityLife.js";
 import { buildHomeInterior, makeWallSlots } from "./homes.js";
 import { initPets, petsHTML, togglePet, petWearHTML, togglePetWear } from "./pets.js";
 import { CREATOR_CREDIT } from "./phase12.js";
@@ -1973,50 +1973,7 @@ function buildEverbough() {
   //  stalls with goods on the counters, the fountain monument, and
   //  strings of festival lights criss-crossing the plaza.
   // ================================================================
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + 0.2;
-    const sx = Math.cos(a) * 24, sz = Math.sin(a) * 24, sy = cityHeight(sx, sz);
-    const col = roofCols[i % roofCols.length];
-    // counter + four legs
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.18, 1.5), plank);
-    counter.position.set(sx, sy + 1.05, sz);
-    counter.rotation.y = -a;
-    cityGroup.add(counter);
-    for (const [dx, dz2] of [[-1.1, -0.55], [1.1, -0.55], [-1.1, 0.55], [1.1, 0.55]]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.3, 5), bark);
-      const lx2 = sx + Math.cos(-a) * dx - Math.sin(-a) * dz2;
-      const lz2 = sz + Math.sin(-a) * dx + Math.cos(-a) * dz2;
-      leg.position.set(lx2, sy + 1.15, lz2);
-      cityGroup.add(leg);
-    }
-    // STRIPED awning: alternating colored and cream slats, gently tilted
-    for (let st = 0; st < 5; st++) {
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.1, 1.9), st % 2 ? F(0xe8dcc0) : F(col));
-      const off = (st - 2) * 0.55;
-      slat.position.set(sx + Math.cos(-a) * off, sy + 2.42 - Math.abs(off) * 0.06, sz + Math.sin(-a) * off);
-      slat.rotation.y = -a;
-      slat.rotation.x = 0.22;
-      cityGroup.add(slat);
-    }
-    // goods on the counter: a basket of bright wares + a stack
-    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.26, 0.3, 8), F(0xb08a4a));
-    basket.position.set(sx + Math.cos(-a) * 0.6, sy + 1.3, sz + Math.sin(-a) * 0.6);
-    cityGroup.add(basket);
-    for (let g2 = 0; g2 < 3; g2++) {
-      const fruit = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), F([0xc94a3a, 0xe8a53a, 0x7a4fa8][(g2 + i) % 3]));
-      fruit.position.set(
-        sx + Math.cos(-a) * 0.6 + (g2 - 1) * 0.14,
-        sy + 1.5,
-        sz + Math.sin(-a) * 0.6 + ((g2 * 7) % 2) * 0.12
-      );
-      cityGroup.add(fruit);
-    }
-    const sack2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 0), F(0x9a8a6a));
-    sack2.scale.y = 0.8;
-    sack2.position.set(sx - Math.cos(-a) * 0.7, sy + 1.35, sz - Math.sin(-a) * 0.7);
-    cityGroup.add(sack2);
-    outsideCityCol.push({ x: sx, z: sz, r: 1.2 });
-  }
+  // initEverboughMarket places each display with its vendor and collider.
   // the fountain monument: a slender stone spire rising from the water
   const monu = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 4.2, 8), stone);
   monu.position.set(0, cityHeight(0, 0) + 3.2, 0);
@@ -3076,6 +3033,16 @@ const tunnels = buildTunnels();
 scene.add(tunnels.group);
 // 🪨 ROOTHAVEN — the city under the forest (roothaven.js; Phase 6)
 const roothaven = buildRoothaven();
+function marketApi(){
+  return {
+    chime:()=>story?.chime(),
+    packList:()=>Object.entries(inventory),
+    packCount:k=>inventory[keyOf(k)]||0,
+    packTake(k,n){inventory[keyOf(k)]=Math.max(0,(inventory[keyOf(k)]||0)-n);packChanged();},
+    iconFor:k=>ITEM_ICON[k]||"📦"
+  };
+}
+let rootMarket;
 scene.add(roothaven.group);
 function goRoothaven() {
   world = "roothaven";
@@ -3088,6 +3055,7 @@ function goRoothaven() {
   cityGroup.visible = false;
   tunnels.group.visible = false;
   roothaven.group.visible = true;
+  rootMarket ||= initTerraceMarket(roothaven,marketApi());
   scene.background = new THREE.Color(0x0c0907);
   scene.fog = new THREE.Fog(0x0c0907, 40, 170);
   ambientLight.intensity = 0.8;
@@ -3114,8 +3082,10 @@ function getCity(id) {
     scene.add(c.group);
     cityState.all[id] = c;
     // 🎪 markets, crowds, events, adventures (cityLife.js)
-    // (Silverveil, the lost city, is quiet: no markets or races — extras.js tells its story)
-    if (id === "silverveil" || CITY_INFO[id].zone) c.life = { interactable: () => null, eventRunning: () => false, leave() {}, update() {}, ownsRaft: () => id === "sea" }; // (⛵ out at sea you're always on your raft)
+    if (id === "silverveil" || CITY_INFO[id].zone) {
+      const browse = id === "silverveil" ? initTerraceMarket(c, marketApi()) : null;
+      c.life = { interactable: () => browse?.(mouseRig.position) ?? null, eventRunning: () => false, leave() {}, update() {}, ownsRaft: () => id === "sea" };
+    }
     else c.life = initCityLife(c, {
       mouse: mouseRig,
       say: owlSay,
@@ -3457,7 +3427,7 @@ function rhHouseInteract() {
     addCollider: (x, z, r) => roothaven.colliders.push({ x, z, r }),
     enterHome: (id, back) => enterHome(id, back),
   });
-  return rhHouse.interactable(mouseRig.position);
+  return rhHouse.interactable(mouseRig.position) || rootMarket?.(mouseRig.position);
 }
 
 // 🐴 Buttercup the pony (bought at Dapple's Stable in Golden Hollow):

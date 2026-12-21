@@ -1,3 +1,5 @@
+import {silverShops} from './silverMarket.js';
+import {rootShops} from './rootMarket.js';
 // ------------------------------------------------------------
 //  🎪  CITY LIFE — what makes a Great City feel ALIVE.
 //
@@ -16,7 +18,7 @@
 //  this browser (ww.citylife.v1).
 // ------------------------------------------------------------
 import * as THREE from "three";
-import {buildNacreStall} from "./marketStall.js";
+import {buildStall, goldenBuilders, reedmereBuilders, buildTreacleStall, buildSpruceStall, buildNacreStall, buildPurlStall, buildWeltStall} from "./marketStall.js";
 import { playCutscene } from "./cutscene.js";
 import { buildThistle } from "./outside.js";
 import { registerRoom } from "./homes.js";
@@ -75,6 +77,8 @@ const EVENT_NAMES = { reedmere: "Raft Race", golden: "Chicken Feeding Contest", 
 // ---------- the markets: goods sold ONLY in their own city ----------
 // effect: heal = eat it now; warm = Hot Cocoa; key = keep it (gear/keepsake)
 const MARKETS = {
+  silverveil: {stalls:Object.values(silverShops)},
+  roothaven: {stalls:Object.values(rootShops)},
   reedmere: {
     center: { x: -46, z: 82 },
     awning: [0x3a8a9a, 0xf0ece0],
@@ -82,24 +86,31 @@ const MARKETS = {
       { vendor: "Fishmonger Brill", tunic: 0x4a7a8a, items: [
         { key: "smokedfish", icon: "🐟", name: "Smoked Fish", price: 6, heal: 30, desc: "Smoky and filling (+30 ❤️)" },
         { key: "lilytea", icon: "🍵", name: "Lily Tea", price: 4, heal: 15, desc: "Brewed from lagoon lilies (+15 ❤️)" },
+        { key: "eelpie", icon: "🥧", name: "Eel Pie", price: 7, heal: 35, desc: "A Reedmere specialty (+35 ❤️)" },
+        { key: "anchorcharm", icon: "⚓", name: "Little Anchor Charm", price: 14, keep: true, desc: "Brings sailors home safe" },
+        { key: "seaglassbowl", icon: "🥣", name: "Sea-Glass Bowl", price: 18, keep: true, desc: "Green as the lagoon" },
       ] },
       { vendor: "Pearl Diver Coral", tunic: 0xd88a8a, items: [
         { key: "pearl", icon: "⚪", name: "Lagoon Pearl", price: 15, keep: true, desc: "A keepsake — only Reedmere's divers find these" },
         { key: "shellnecklace", icon: "🐚", name: "Shell Necklace", price: 12, keep: true, desc: "WEAR IT: tiny spiral shells" },
+        { key: "blackpearl", icon: "⚫", name: "Black Pearl", price: 30, keep: true, desc: "Rarest of all — only one a season" },
+        { key: "coralcomb", icon: "🪸", name: "Coral Comb", price: 16, keep: true, desc: "For very fancy whiskers" },
       ] },
       { vendor: "Sailmaker Rigg", tunic: 0x8a7a4a, items: [
         { key: "sail", icon: "⛵", name: "Lagoon Sail", price: 25, keep: true, desc: "GEAR: your raft goes 30% faster" },
         { key: "reedhat", icon: "👒", name: "Reed Hat", price: 10, keep: true, desc: "WEAR IT: woven from lagoon reeds" },
+        { key: "pennant", icon: "🚩", name: "Raft Pennant", price: 12, keep: true, desc: "Flies from your raft's stern" },
       ] },
       { vendor: "Jeweler Nacre", tunic: 0x8ac8c8, items: [
         { key: "glassnecklace", ...WEAR.glassnecklace, price: 18, keep: true, desc: "WEAR IT: polished lagoon glass and a turquoise drop" },
-        { key: "acornpendant", ...WEAR.acornpendant, price: 22, keep: true, desc: "WEAR IT: a golden amber acorn with a little green leaf" },
         { key: "pearlpendant", icon: "⚪", name: "Pearl Pendant", price: 20, keep: true, desc: "WEAR IT: a lagoon pearl on a cord" },
         { key: "seaglassearring", icon: "💎", name: "Sea-Glass Earring", price: 12, keep: true, desc: "WEAR IT: green as the lagoon" },
         { key: "shellbracelet", icon: "🐚", name: "Shell Bracelet", price: 9, keep: true, desc: "WEAR IT: tiny shells that clink" },
       ] },
       { vendor: "Tackle-Mouse Finn", tunic: 0x5a6a3a, items: [
         { key: "lure", icon: "🪝", name: "Golden Lure", price: 18, keep: true, desc: "GEAR: fish bite twice as fast" },
+        { key: "featherfly", icon: "🪶", name: "Feather Fly", price: 10, keep: true, desc: "A hand-tied lure — a keepsake" },
+        { key: "tacklebox", icon: "🧰", name: "Little Tackle Box", price: 20, keep: true, desc: "Everything in its place" },
       ] },
     ],
   },
@@ -110,16 +121,25 @@ const MARKETS = {
       { vendor: "Baker Crumb", tunic: 0xc89a6a, items: [
         { key: "honeycake", icon: "🍯", name: "Honey Cake", price: 5, heal: 30, desc: "Sticky, golden, warm (+30 ❤️)" },
         { key: "butterbun", icon: "🥐", name: "Butter Bun", price: 3, heal: 15, desc: "Fresh from the hearth (+15 ❤️)" },
+        { key: "berrytart", icon: "🥧", name: "Berry Tart", price: 6, heal: 30, desc: "Still warm (+30 ❤️)" },
+        { key: "rollingpin", icon: "🪵", name: "Tiny Rolling Pin", price: 12, keep: true, desc: "Crumb's own spare" },
       ] },
       { vendor: "Cheesemaker Curd", tunic: 0xe8c858, items: [
         { key: "cheesewheel", icon: "🧀", name: "Cheese Wheel", price: 12, heal: 100, desc: "A WHOLE wheel (full ❤️)" },
+        { key: "bluecheese", icon: "🧀", name: "Blue Cheese", price: 15, heal: 100, desc: "Smelly and magnificent (full ❤️)" },
+        { key: "cheeseknife", icon: "🔪", name: "Cheese Harp", price: 18, keep: true, desc: "Slices a wheel in one go" },
       ] },
       { vendor: "Hatter Thatch", tunic: 0xa8783a, items: [
         { key: "strawhat", icon: "👒", name: "Straw Hat", price: 10, keep: true, desc: "WEAR IT: keeps the plains sun off" },
         { key: "pumpkinlantern", icon: "🎃", name: "Pumpkin Lantern", price: 14, keep: true, desc: "Carved for the Harvest Feast" },
+        { key: "sunbonnet", icon: "👒", name: "Sunflower Bonnet", price: 14, keep: true, desc: "A real sunflower on top!" },
+        { key: "harvestcrown", icon: "👑", name: "Harvest Crown", price: 26, keep: true, desc: "Woven wheat, for Feast days" },
       ] },
       { vendor: "Seedsman Barleycorn", tunic: 0x6a8a3a, items: [
+        { key: "acornpendant", ...WEAR.acornpendant, price: 22, keep: true, desc: "WEAR IT: a golden amber acorn with a little green leaf" },
         { key: "goldenseeds", icon: "🌻", name: "Golden Seeds", price: 8, keep: true, desc: "Sunflower seeds from the Plains — a keepsake" },
+        { key: "pumpkinseeds", icon: "🎃", name: "Giant Pumpkin Seeds", price: 12, keep: true, desc: "Grow one bigger than a house!" },
+        { key: "seedpouch", icon: "👝", name: "Embroidered Seed Pouch", price: 15, keep: true, desc: "Stitched with wheat-ears" },
       ] },
     ],
   },
@@ -130,66 +150,36 @@ const MARKETS = {
       { vendor: "Toffee-Mouse Treacle", tunic: 0x8a5a3a, items: [
         { key: "pinetoffee", icon: "🍬", name: "Pine Toffee", price: 4, heal: 20, desc: "Chewy and sweet (+20 ❤️)" },
         { key: "cocoa", icon: "☕", name: "Hot Cocoa", price: 5, heal: 25, warm: true, desc: "Warms you right through (+25 ❤️, full warmth)" },
+        { key: "maplecandy", icon: "🍁", name: "Maple Snow Candy", price: 5, heal: 25, desc: "Poured on fresh snow (+25 ❤️)" },
+        { key: "toffeetin", icon: "🥫", name: "Painted Toffee Tin", price: 12, keep: true, desc: "Empty — sadly" },
       ] },
       { vendor: "Knitter Purl", tunic: 0xc85a5a, items: [
         { key: "scarf", icon: "🧣", name: "Wool Scarf", price: 14, keep: true, desc: "WEAR IT: the cold creeps in much slower" },
+        { key: "earmuffs", icon: "🎧", name: "Woolly Earmuffs", price: 14, keep: true, desc: "Big ears need big muffs" },
+        { key: "snowsweater", icon: "🧶", name: "Snowflake Sweater", price: 20, keep: true, desc: "Knitted with silver thread" },
       ] },
       { vendor: "Cobbler Welt", tunic: 0x5a4a3a, items: [
         { key: "boots", icon: "🥾", name: "Snow Boots", price: 18, keep: true, desc: "WEAR IT: the cold creeps in much slower" },
+        { key: "fursocks", icon: "🧦", name: "Fur-Lined Socks", price: 10, keep: true, desc: "Toasty toes" },
+        { key: "skates", icon: "⛸️", name: "Ice Skates", price: 22, keep: true, desc: "Glide on ANY ice — faster, and you can steer and stop" },
       ] },
       { vendor: "Carver Spruce", tunic: 0x6a4a2a, items: [
         { key: "racingsled", icon: "🛷", name: "Racing Sled", price: 25, keep: true, desc: "GEAR: 15% faster in the Sled Race" },
+        { key: "frostpendant", ...WEAR.frostpendant, price: 18, keep: true, desc: "WEAR IT: a silver snowflake set with blue ice crystal" },
         { key: "icecrystal", icon: "💠", name: "Ice Crystal", price: 20, keep: true, desc: "Never melts — a Frostpine keepsake" },
+        { key: "carvedowl", icon: "🦉", name: "Carved Owl", price: 18, keep: true, desc: "Pine, with amber eyes" },
+        { key: "snowglobe", icon: "🔮", name: "Snow Globe of Frostpine", price: 24, keep: true, desc: "Shake it — it snows!" },
       ] },
     ],
   },
 };
 
-// ---------- RESTOCK: when you've bought everything a stall has, the
-// vendor brings out something new (keepsakes; one new batch at a time) ----------
-const RESTOCK = {
-  "Fishmonger Brill": [
-    [{ key: "eelpie", icon: "🥧", name: "Eel Pie", price: 7, heal: 35, desc: "A Reedmere specialty (+35 ❤️)" }, { key: "anchorcharm", icon: "⚓", name: "Little Anchor Charm", price: 14, keep: true, desc: "Brings sailors home safe" }],
-    [{ key: "seaglassbowl", icon: "🥣", name: "Sea-Glass Bowl", price: 18, keep: true, desc: "Green as the lagoon" }],
-  ],
-  "Pearl Diver Coral": [
-    [{ key: "blackpearl", icon: "⚫", name: "Black Pearl", price: 30, keep: true, desc: "Rarest of all — only one a season" }, { key: "coralcomb", icon: "🪸", name: "Coral Comb", price: 16, keep: true, desc: "For very fancy whiskers" }],
-  ],
-  "Sailmaker Rigg": [
-    [{ key: "pennant", icon: "🚩", name: "Raft Pennant", price: 12, keep: true, desc: "Flies from your raft's stern" }],
-  ],
-  "Tackle-Mouse Finn": [
-    [{ key: "featherfly", icon: "🪶", name: "Feather Fly", price: 10, keep: true, desc: "A hand-tied lure — a keepsake" }, { key: "tacklebox", icon: "🧰", name: "Little Tackle Box", price: 20, keep: true, desc: "Everything in its place" }],
-  ],
-  "Baker Crumb": [
-    [{ key: "berrytart", icon: "🥧", name: "Berry Tart", price: 6, heal: 30, desc: "Still warm (+30 ❤️)" }, { key: "rollingpin", icon: "🪵", name: "Tiny Rolling Pin", price: 12, keep: true, desc: "Crumb's own spare" }],
-  ],
-  "Cheesemaker Curd": [
-    [{ key: "bluecheese", icon: "🧀", name: "Blue Cheese", price: 15, heal: 100, desc: "Smelly and magnificent (full ❤️)" }, { key: "cheeseknife", icon: "🔪", name: "Cheese Harp", price: 18, keep: true, desc: "Slices a wheel in one go" }],
-  ],
-  "Hatter Thatch": [
-    [{ key: "sunbonnet", icon: "👒", name: "Sunflower Bonnet", price: 14, keep: true, desc: "A real sunflower on top!" }, { key: "harvestcrown", icon: "👑", name: "Harvest Crown", price: 26, keep: true, desc: "Woven wheat, for Feast days" }],
-  ],
-  "Seedsman Barleycorn": [
-    [{ key: "pumpkinseeds", icon: "🎃", name: "Giant Pumpkin Seeds", price: 12, keep: true, desc: "Grow one bigger than a house!" }, { key: "seedpouch", icon: "👝", name: "Embroidered Seed Pouch", price: 15, keep: true, desc: "Stitched with wheat-ears" }],
-  ],
-  "Toffee-Mouse Treacle": [
-    [{ key: "maplecandy", icon: "🍁", name: "Maple Snow Candy", price: 5, heal: 25, desc: "Poured on fresh snow (+25 ❤️)" }, { key: "toffeetin", icon: "🥫", name: "Painted Toffee Tin", price: 12, keep: true, desc: "Empty — sadly" }],
-  ],
-  "Knitter Purl": [
-    [{ key: "earmuffs", icon: "🎧", name: "Woolly Earmuffs", price: 14, keep: true, desc: "Big ears need big muffs" }, { key: "snowsweater", icon: "🧶", name: "Snowflake Sweater", price: 20, keep: true, desc: "Knitted with silver thread" }],
-  ],
-  "Cobbler Welt": [
-    [{ key: "skates", icon: "⛸️", name: "Ice Skates", price: 22, keep: true, desc: "Glide on ANY ice — faster, and you can steer and stop" }, { key: "fursocks", icon: "🧦", name: "Fur-Lined Socks", price: 10, keep: true, desc: "Toasty toes" }],
-  ],
-  "Carver Spruce": [
-    [{ key: "carvedowl", icon: "🦉", name: "Carved Owl", price: 18, keep: true, desc: "Pine, with amber eyes" }, { key: "snowglobe", icon: "🔮", name: "Snow Globe of Frostpine", price: 24, keep: true, desc: "Shake it — it snows!" }],
-  ],
-};
+const RESTOCK = {};
 /** what a stall has on its counter right now (it restocks as you buy —
  *  FOREVER: after the hand-made batches come new colors of its clothes,
  *  then brand-new keepsakes and treats, batch after batch) */
 function stockOf(stall) {
+  if(MARKETS.roothaven.stalls.includes(stall)||MARKETS.silverveil.stalls.includes(stall))return {items:inflate(stall.items),restocked:false};
   const fixed = [stall.items, ...(RESTOCK[stall.vendor] || [])];
   const wear = fixed.flat().filter((it) => it.keep && shopKeys.includes(it.key));
   const theme = stall.theme || Object.keys(MARKETS).find((c) => MARKETS[c].stalls.includes(stall)) || "everbough";
@@ -205,7 +195,10 @@ function stockOf(stall) {
   // food from the hand-made batches stays on sale
   const cur = batch(i);
   const food = fixed.slice(0, Math.min(i, fixed.length)).flat().filter((it) => !it.keep && !cur.includes(it));
-  return { items: inflate([...cur, ...food]), restocked: i > 0, soldOut: false }; // (🪙 prices grow with your adventure)
+  // The market displays stay shoppable even after a paid refresh.
+  const display = ["golden","reedmere","frostpine","everbough"].some(city => MARKETS[city]?.stalls.includes(stall))
+    ? stall.items.filter(it => it.keep && !S.owned[it.key] && !cur.includes(it)) : [];
+  return { items: inflate([...cur, ...food, ...display]), restocked: i > 0, soldOut: false }; // (🪙 prices grow with your adventure)
 }
 /** you've bought everything in a batch: every keepsake owned (or, for a
  *  food-only counter, every dish tried once) */
@@ -687,8 +680,32 @@ export function initCityLife(city, api) {
     const g = new THREE.Group();
     g.position.set(x, H(x, z), z);
     g.rotation.y = Math.atan2(C.x - x, C.z - z);
-    if (stall.vendor === "Jeweler Nacre") {
+    if (stall.vendor === "Toffee-Mouse Treacle") {
+      g.add(buildTreacleStall());
+    } else if (stall.vendor === "Carver Spruce") {
+      g.add(buildSpruceStall());
+    } else if (stall.vendor === "Baker Crumb") {
+      g.add(goldenBuilders.crumb());
+    } else if (stall.vendor === "Cheesemaker Curd") {
+      g.add(goldenBuilders.curd());
+    } else if (stall.vendor === "Hatter Thatch") {
+      g.add(goldenBuilders.thatch());
+    } else if (stall.vendor === "Seedsman Barleycorn") {
+      g.add(goldenBuilders.barleycorn());
+    } else if (stall.vendor === "Fishmonger Brill") {
+      g.add(reedmereBuilders.brill());
+    } else if (stall.vendor === "Pearl Diver Coral") {
+      g.add(reedmereBuilders.coral());
+    } else if (stall.vendor === "Sailmaker Rigg") {
+      g.add(reedmereBuilders.rigg());
+    } else if (stall.vendor === "Tackle-Mouse Finn") {
+      g.add(reedmereBuilders.finn());
+    } else if (stall.vendor === "Jeweler Nacre") {
       g.add(buildNacreStall());
+    } else if (stall.vendor === "Knitter Purl") {
+      g.add(buildPurlStall());
+    } else if (stall.vendor === "Cobbler Welt") {
+      g.add(buildWeltStall());
     } else {
       const counter = new THREE.Mesh(new THREE.BoxGeometry(4, 1.1, 1.4), M(0x8a5e36));
       counter.position.set(0, 0.55, 0);
@@ -2540,6 +2557,7 @@ const refreshesToday = () => (S.refreshes && S.refreshes.day === (S.days || 0) ?
 const refreshCost = () => Math.round(5 * (refreshesToday() + 1) * priceMult());
 let refreshCtx = null;
 function refreshRow(stall, draw) {
+  if(MARKETS.roothaven.stalls.includes(stall)||MARKETS.silverveil.stalls.includes(stall)){refreshCtx=null;return "";}
   refreshCtx = { stall, draw };
   const left = REFRESH_PER_DAY - refreshesToday();
   const c = refreshCost();
@@ -2835,10 +2853,11 @@ import {WEAR,shopKeys,clearFittings,fitClothes} from './fitting.js';
 export {WEAR};
 // each piece of clothing can ONLY be worn in the city that made it
 const WEAR_CITY = {
-  glassnecklace: "reedmere", acornpendant: "reedmere", reedhat: "reedmere", seaglassearring: "reedmere", shellnecklace: "reedmere", pearlpendant: "reedmere", shellbracelet: "reedmere",
+  acornpendant: "golden",
+  glassnecklace: "reedmere", reedhat: "reedmere", seaglassearring: "reedmere", shellnecklace: "reedmere", pearlpendant: "reedmere", shellbracelet: "reedmere",
   strawhat: "golden", sunbonnet: "golden", harvestcrown: "golden",
-  earmuffs: "frostpine", scarf: "frostpine", snowsweater: "frostpine", boots: "frostpine", fursocks: "frostpine",
-  scholarcape: "everbough", explorercape: "everbough", royalcape: "everbough",
+  frostpendant: "frostpine", earmuffs: "frostpine", scarf: "frostpine", snowsweater: "frostpine", boots: "frostpine", fursocks: "frostpine",
+  moonpendant: "everbough", scholarcape: "everbough", explorercape: "everbough", royalcape: "everbough",
 };
 /** a new COLOR of a piece of clothing ("royalcape~2a6ab8") — wearable like the original */
 function registerTint(k) {
@@ -2862,6 +2881,12 @@ for (const [slot, k] of Object.entries(S.worn)) {
   if (c) ((S.wornBy[c] ||= {})[slot] = k);
 }
 S.worn = {};
+// Transfer the pendant (including tinted versions) without replacing a chosen necklace.
+const oldAcorn = S.wornBy.reedmere?.neck;
+if (oldAcorn && splitTint(oldAcorn)[0] === "acornpendant") {
+  delete S.wornBy.reedmere.neck;
+  if (S.owned[oldAcorn]) (S.wornBy.golden ||= {}).neck ||= oldAcorn;
+}
 /** what's being worn right now (only clothes from the city you're in) */
 const wornNow = () => ({ ...(S.wornBy.any || {}), ...((wardrobeCity && S.wornBy[wardrobeCity]) || {}) });
 /** main.js calls this whenever you go somewhere new */
@@ -3435,8 +3460,15 @@ export function initEverboughShops(group, H, api) {
   MARKETS.everbough = { stalls: [tailorStall, ...EVER_STALLS] }; // (so ownedList knows the capes + keepsakes)
   const market = initEverboughMarket(group, H, api);
   const tailor = shopHouse(group, H, { x: 40, z: -62 }, 0xb8c8e8, "Tailor Bobbin's", "Tailor Bobbin", 0x5a6aa8, () => openOutfitShop(tailorStall, api), api.addCollider);
+  const capes=buildStall('bobbin');
+  capes.position.set(34,H(34,-59),-59);
+  capes.rotation.y=-.48;
+  group.add(capes);
+  api.addCollider(34,-59,2);
+  const browseCapes=p=>Math.hypot(p.x-34,p.z+59)<3.4
+    ? {label:"browse Bobbin's capes",act:()=>openOutfitShop(tailorStall,api)} : null;
   const house = makeHouseForSale(group, H, { x: 60, z: -8 }, "everbough", api);
-  return { interactable: (p) => salon.interactable(p) || tailor.interactable(p) || house.interactable(p) || market.interactable(p) };
+  return { interactable: (p) => salon.interactable(p) || tailor.interactable(p) || browseCapes(p) || house.interactable(p) || market.interactable(p) };
 }
 
 // ======================================================================
@@ -3444,51 +3476,58 @@ export function initEverboughShops(group, H, api) {
 //  something (and, like every shop, restocks forever as you buy it out)
 // ======================================================================
 const EVER_STALLS = [
-  { vendor: "Scribe Inkwell", tunic: 0x3a4a8a, items: [
+  { display: "inkwell", vendor: "Scribe Inkwell", tunic: 0x3a4a8a, items: [
     { key: "eb_quill", icon: "🪶", name: "Quill & Ink Set", price: 12, keep: true, desc: "For writing your own legends" },
     { key: "eb_journal", icon: "📔", name: "Leather-Bound Journal", price: 15, keep: true, desc: "Blank pages, waiting for you" },
     { key: "eb_candle", icon: "🕯️", name: "Reading Candle", price: 6, keep: true, desc: "Burns all night in the Grand Library" },
   ] },
-  { vendor: "Baker Acorn", tunic: 0xc8884a, items: [
+  { display: "acorn", vendor: "Baker Acorn", tunic: 0xc8884a, items: [
     { key: "eb_bread", icon: "🍞", name: "Acorn Bread", price: 4, heal: 20, desc: "Warm from the oven (+20 ❤️)" },
     { key: "eb_muffin", icon: "🧁", name: "Moss Muffin", price: 3, heal: 15, desc: "Greener than it tastes (+15 ❤️)" },
     { key: "eb_honeycake", icon: "🍯", name: "Canopy Honey Cake", price: 6, heal: 30, desc: "From the highest hives (+30 ❤️)" },
   ] },
-  { vendor: "Herbalist Sorrel", tunic: 0x4a8a5a, items: [
+  { display: "sorrel", vendor: "Herbalist Sorrel", tunic: 0x4a8a5a, items: [
     { key: "eb_minttea", icon: "🍵", name: "Mint Tea", price: 3, heal: 15, warm: true, desc: "Warms you right through (+15 ❤️)" },
     { key: "eb_salve", icon: "🌿", name: "Healing Salve", price: 9, heal: 50, desc: "For scrapes and bumps (+50 ❤️)" },
     { key: "eb_lavender", icon: "💜", name: "Dried Lavender Bundle", price: 7, keep: true, desc: "Smells like summer" },
   ] },
-  { vendor: "Mapmaker Meridian", tunic: 0x8a6a3a, items: [
+  { display: "meridian", vendor: "Mapmaker Meridian", tunic: 0x8a6a3a, items: [
     { key: "eb_map", icon: "🗺️", name: "Map of the Five Cities", price: 18, keep: true, desc: "Every road the Moonkeepers walked" },
     { key: "eb_compass", icon: "🧭", name: "Brass Compass", price: 14, keep: true, desc: "Always points home" },
     { key: "eb_stargazer", icon: "🔭", name: "Stargazer's Glass", price: 22, keep: true, desc: "From the Highcanopy observatory" },
   ] },
-  { vendor: "Toymaker Tumble", tunic: 0xc84a6a, items: [
+  { display: "tumble", vendor: "Toymaker Tumble", tunic: 0xc84a6a, items: [
     { key: "eb_top", icon: "🪀", name: "Acorn Spinning Top", price: 5, keep: true, desc: "Spins for a whole minute" },
     { key: "eb_kite", icon: "🪁", name: "Leaf Kite", price: 9, keep: true, desc: "Flies best in the canopy winds" },
     { key: "eb_doll", icon: "🧸", name: "Felt Mouse Doll", price: 11, keep: true, desc: "It looks a bit like you!" },
   ] },
-  { vendor: "Jeweler Glimmer", tunic: 0x6a4a8a, items: [
+  { display: "glimmer", vendor: "Jeweler Glimmer", tunic: 0x6a4a8a, items: [
+    { key: "moonpendant", ...WEAR.moonpendant, price: 26, keep: true, desc: "WEAR IT: a blue moonstone in a golden halo" },
     { key: "eb_moonring", icon: "💍", name: "Moonstone Ring", price: 24, keep: true, desc: "Glows faintly at night" },
     { key: "eb_beads", icon: "📿", name: "Acorn-Bead Necklace", price: 12, keep: true, desc: "Polished by a hundred paws" },
     { key: "eb_brooch", icon: "💎", name: "Dewdrop Brooch", price: 16, keep: true, desc: "A real dewdrop, frozen in crystal" },
   ] },
-  { vendor: "Gardener Bramblewick", tunic: 0x5a7a2a, items: [
+  { display: "bramblewick", vendor: "Gardener Bramblewick", tunic: 0x5a7a2a, items: [
     { key: "eb_seeds", icon: "🌱", name: "Packet of Wonder Seeds", price: 6, keep: true, desc: "Nobody knows what they'll grow" },
     { key: "eb_bonsai", icon: "🪴", name: "Tiny Bonsai Oak", price: 14, keep: true, desc: "A whole Everbough, in a pot" },
     { key: "eb_berries", icon: "🫐", name: "Basket of Berries", price: 4, heal: 20, desc: "Fresh-picked (+20 ❤️)" },
   ] },
-  { vendor: "Lantern-maker Glowworth", tunic: 0xd8a83a, items: [
+  { display: "glowworth", vendor: "Lantern-maker Glowworth", tunic: 0xd8a83a, items: [
     { key: "eb_paperlantern", icon: "🏮", name: "Paper Lantern", price: 8, keep: true, desc: "Painted with tiny oak leaves" },
     { key: "eb_fireflylamp", icon: "✨", name: "Firefly Lamp", price: 13, keep: true, desc: "The fireflies come and go as they please" },
     { key: "eb_glowjar", icon: "🫙", name: "Jar of Glow-Moss", price: 10, keep: true, desc: "A little light from Moonstone Hollow" },
   ] },
 ];
-/** the 8 stalls round the fountain (main.js builds them at radius 24) */
+/** Eight stalls around the fountain, facing the plaza. */
 function initEverboughMarket(group, H, api) {
   const spots = EVER_STALLS.map((stall, i) => {
     const a = (i / 8) * Math.PI * 2 + 0.2;
+    const display=buildStall(stall.display);
+    const x=24*Math.cos(a),z=24*Math.sin(a);
+    display.position.set(x,H(x,z),z);
+    display.rotation.y=Math.atan2(-x,-z);
+    group.add(display);
+    api.addCollider(x,z,2.05);
     // the stallkeeper stands behind the counter, facing the fountain
     const vx = Math.cos(a) * 25.5;
     const vz = Math.sin(a) * 25.5;
@@ -3499,9 +3538,9 @@ function initEverboughMarket(group, H, api) {
     // a little hanging sign with the stallkeeper's name
     // (🪧 crisp + readable from both sides — see signs.js)
     const sign = signBoard(`${stall.items[0].icon} ${stall.vendor}`, { w: 2.8, h: 0.6, style: "wood" });
-    const sx = Math.cos(a) * 23.2;
-    const sz = Math.sin(a) * 23.2;
-    sign.position.set(sx, H(sx, sz) + 2.95, sz);
+    const sx = Math.cos(a) * 22.61;
+    const sz = Math.sin(a) * 22.61;
+    sign.position.set(sx, H(sx, sz) + 3.42, sz);
     sign.rotation.y = Math.atan2(-sx, -sz);
     group.add(sign);
     // (you shop from the fountain side of the counter)
@@ -3514,6 +3553,29 @@ function initEverboughMarket(group, H, api) {
       }
       return null;
     },
+  };
+}
+export function initTerraceMarket(city,api){
+  const lunar=city.id==="silverveil";
+  const spots=Object.entries(lunar?silverShops:rootShops).map(([id,stall],i)=>{
+    const x=(lunar?12:44)+i*6,z=lunar?-44:-20;
+    const stand=buildStall(id);
+    stand.position.set(x,city.height(x,z),z);
+    city.group.add(stand);
+    city.colliders.push({x,z,r:2});
+    const keeper=buildThistle({tunicColor:stall.tunic,hoodColor:stall.tunic,pack:false});
+    keeper.position.set(x-2.48,city.height(x-2.48,z),z);
+    city.group.add(keeper);
+    const sign=signBoard(stall.vendor,{w:2.8,h:.56,style:"wood"});
+    sign.position.set(x,stand.position.y+3.42,z+1.39);
+    city.group.add(sign);
+    return {x,z,stall};
+  });
+  const light=new THREE.PointLight(lunar?0xcecdff:0xffcd95,48,21,1.4);
+  light.position.set(lunar?18:53,5,lunar?-39:-15);city.group.add(light);
+  return p=>{
+    const spot=spots.find(({x,z})=>Math.hypot(p.x-x,p.z-z-1.5)<2.15);
+    return spot?{label:"browse "+spot.stall.vendor+"’s stall",act:()=>openEverStall(spot.stall,api)}:null;
   };
 }
 function openEverStall(stall, api) {
@@ -3567,6 +3629,11 @@ function openEverStall(stall, api) {
         (S.tried ||= {})[it.key] = true;
         let msg = `You bought ${it.icon} ${it.name}!`;
         if (it.keep) S.owned[it.key] = true;
+        if (it.keep && WEAR[it.key]) {
+          (S.wornBy.everbough ||= {})[WEAR[it.key].slot]=it.key;
+          lookChanged();
+          msg = `You're wearing your new ${it.name}!`;
+        }
         if (it.keep && powerText(it.key)) msg += ` ${powerText(it.key)}!`;
         if (it.heal) msg += bagFood(it);
         save();

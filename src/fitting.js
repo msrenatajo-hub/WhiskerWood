@@ -9,6 +9,8 @@ export const WEAR = {
   seaglassearring: { slot: "ears", icon: "💎", name: "Sea-Glass Earring" },
   scarf: { slot: "neck", icon: "🧣", name: "Wool Scarf", warm: 0.7 },
   shellnecklace: { slot: "neck", icon: "🐚", name: "Shell Necklace" },
+  moonpendant: { slot: "neck", icon: "🌙", name: "Moonstone Pendant" },
+  frostpendant: { slot: "neck", icon: "❄️", name: "Frostpine Snowflake Pendant" },
   glassnecklace: { slot: "neck", icon: "💎", name: "Sea-Glass Necklace" },
   acornpendant: { slot: "neck", icon: "🌰", name: "Amber Acorn Pendant" },
   pearlpendant: { slot: "neck", icon: "⚪", name: "Pearl Pendant" },
@@ -177,8 +179,30 @@ export function fitClothes(model,outfit){
       for(let i=0;i<3;i++)piece(g,new T.BoxGeometry(43,6,3),ivory,49-i*3,295+i*14,94).rotation.z=.21;
     }else if(WEAR[k].slot==='neck'){
       const g=group(model);
-      cord(g,gold,[[-69,403,22],[-63,377,70],[0,341,94],[63,377,70],[69,403,22]],3);
-      if(k==='glassnecklace'){
+      cord(g,k==='frostpendant'?0xe0efff:gold,[[-69,403,22],[-63,377,70],[0,341,94],[63,377,70],[69,403,22]],3);
+      if(k==='moonpendant'){
+        hoop(g,gold,0,337,96,6,2);
+        hoop(g,gold,0,316,100,15,2.6);
+        const moon=piece(g,new T.OctahedronGeometry(12),0x76e4ff,0,316,102);
+        moon.scale.y=1.27;
+        moon.material.emissive.setHex(0x155478);
+        moon.material.roughness=.16;
+        oval(g,ivory,-3,320,111,2.1,3,1.1);
+        oval(g,gold,0,297,100,3,4,3);
+      }else if(k==='frostpendant'){
+        const silver=0xe0efff;
+        hoop(g,silver,0,337,99,5,1.8);
+        for(let i=0;i<6;i++){
+          const a=i*Math.PI/3,x=Math.sin(a),y=Math.cos(a);
+          piece(g,new T.BoxGeometry(3,18,3),silver,9*x,315+9*y,100).rotation.z=-a;
+          for(const side of [-1,1]){
+            const b=a+side*.86;
+            piece(g,new T.BoxGeometry(2.6,8,3),silver,10*x+4*Math.sin(b),315+10*y+4*Math.cos(b),100).rotation.z=-b;
+          }
+        }
+        hoop(g,silver,0,315,102,7,1.8);
+        piece(g,new T.OctahedronGeometry(7),0x32caff,0,315,104).material.roughness=.14;
+      }else if(k==='glassnecklace'){
         for(const side of [-1,1])for(let i=1;i<=3;i++){
           const bead=oval(g,i%2?0x44cabc:ivory,side*16*i,339+4*i*i*.77,96-i*i*1.45,7,8,6);
           bead.material.roughness=.24;

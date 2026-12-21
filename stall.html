@@ -6,19 +6,22 @@
 <style>
 body{margin:0;background:radial-gradient(ellipse at 48% 44%,#fff6db,#f4dcba 70%,#dab393);color:#153e42;text-align:center;font:14px system-ui;overflow:hidden}
 header,footer{position:fixed;left:0;width:100%;pointer-events:none}
-header{top:4%}small{font-weight:750;letter-spacing:3px}h1{font:clamp(26px,5vw,48px) Georgia;margin:6px 0}
+header{top:2%}header a{pointer-events:auto;padding:4px min(1.4vw,10px)}header div{margin:8px auto;display:flex;flex-wrap:wrap;justify-content:center;max-width:840px}header a{padding:3px 7px}small{font-weight:750;letter-spacing:3px}h1{font:clamp(26px,5vw,48px) Georgia;margin:6px 0}
 footer{bottom:4%}nav{display:inline-flex;background:#fff5dded;border-radius:30px;padding:4px;pointer-events:auto}
 button,a{color:inherit;text-decoration:none;border:0;background:transparent;padding:10px 14px;font:600 13px system-ui;cursor:pointer;border-radius:22px}
 button:hover,a:hover{background:#ebd8b8}button.active{background:#135255;color:white}
 canvas{display:block;cursor:grab}canvas:active{cursor:grabbing}p{margin:8px}
 @media(max-width:480px){button,a{padding:8px;font-size:12px}}
 </style>
-<header><small>WHISKERWOOD · REEDMERE</small><h1>Nacre’s Lagoon Bazaar</h1></header>
+<header><small>WHISKERWOOD · REEDMERE</small><h1>Nacre’s Lagoon Bazaar</h1><div><a href="?shop=treacle">Sweets</a><a href="?shop=purl">Knitter</a><a href="?shop=welt">Cobbler</a><a href="?shop=spruce">Carver</a><a href="?shop=nacre">Jeweler</a></div></header>
 <footer><nav><button class="active">Stall</button><button>Counter</button><button>Clothing</button><button>Rear</button><a href="./thistle.html#wardrobe">Try on ↗</a></nav><p>Drag to rotate · Scroll or pinch to zoom</p></footer>
 <script type="module">
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {buildNacreStall} from './src/marketStall.js';
+import {silverShops} from "./src/silverMarket.js";
+import {rootShops} from "./src/rootMarket.js";
+import {everShops} from "./src/everboughDisplays.js";
+import {buildStall,goldenBuilders,reedmereBuilders,buildTreacleStall,buildSpruceStall,buildNacreStall,buildPurlStall,buildWeltStall} from './src/marketStall.js';
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.05,80);
 const r=new T.WebGLRenderer({antialias:true,alpha:true});
 r.setPixelRatio(Math.min(devicePixelRatio,2));document.body.append(r.domElement);
@@ -29,7 +32,59 @@ sun.shadow.normalBias=.012;
 const fill=new T.DirectionalLight(0xfff5e5,1.1);fill.position.set(-3,2,5);
 const floor=new T.Mesh(new T.PlaneGeometry(32,32),new T.ShadowMaterial({opacity:.19}));
 floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;
-scene.add(buildNacreStall(),floor,sun,fill,new T.HemisphereLight(0xfff6ed,0xffd8bb,1.6));
+const shop=new URLSearchParams(location.search).get('shop');
+const builders=new Map([['treacle',buildTreacleStall],['spruce',buildSpruceStall],['purl',buildPurlStall],['welt',buildWeltStall]]);
+const winter=builders.has(shop);
+const harvest=Object.hasOwn(goldenBuilders,shop);
+const lunar=Object.hasOwn(silverShops,shop);
+const localShops=lunar?silverShops:rootShops;
+for(const key of Object.keys(silverShops))builders.set(key,()=>buildStall(key));
+const underground=Object.hasOwn(rootShops,shop);
+for(const key of Object.keys(rootShops))builders.set(key,()=>buildStall(key));
+const ever=Object.hasOwn(everShops,shop);
+for(const key of Object.keys(everShops))builders.set(key,()=>buildStall(key));
+const shops=lunar||underground?Object.entries(localShops).map(([key,s])=>[key,s.label]):ever?Object.entries(everShops).map(([key,[title]])=>[key,title]):harvest?[['crumb','Bakery'],['curd','Cheese'],['thatch','Hats'],['barleycorn','Seeds'],['nacre','Reedmere ↗'],['purl','Frostpine ↗']]
+ :winter?[['treacle','Sweets'],['purl','Knitter'],['welt','Cobbler'],['spruce','Carver'],['nacre','Reedmere ↗'],['crumb','Golden Hollow ↗']]
+ :[['brill','Fish'],['coral','Pearls'],['rigg','Sails'],['nacre','Jeweler'],['finn','Tackle'],['purl','Frostpine ↗'],['crumb','Golden Hollow ↗']];
+if(!lunar)shops.push(['selene','Silverveil ↗']);
+if(!underground)shops.push(['rivet','Roothaven ↗']);
+if(!ever)shops.push(['bobbin','Everbough ↗']);
+else shops.push(['purl','Frostpine ↗']);
+document.querySelector('header div').innerHTML=shops.map(([id,label])=>`<a href="?shop=${id}">${label}</a>`).join('');
+if(lunar||underground){
+ document.querySelector('small').textContent=lunar?'WHISKERWOOD · SILVERVEIL':'WHISKERWOOD · ROOTHAVEN';
+ document.body.style.background=lunar?'radial-gradient(ellipse at 50% 48%,#fbf6ff,#d4dafa 65%,#aaa5dc)':'radial-gradient(ellipse at 50% 48%,#fae5cb,#dfbd9c 65%,#b58061)';
+ document.body.style.color='#341e22';
+ const inventory=document.createElement('p');
+ inventory.textContent=localShops[shop].items.map(it=>it.name+' · '+it.price+' 🪙').join('    /    ');
+ inventory.style.fontWeight='600';
+ inventory.title='Base prices';
+ document.querySelector('footer').prepend(inventory);
+}else if(ever){
+ document.querySelector('small').textContent='WHISKERWOOD · EVERBOUGH';
+ document.body.style.background='radial-gradient(ellipse at 50% 48%,#fff9e8,#e1e7d9 62%,#c2b9d5)';
+ document.body.style.color='#392249';
+}else if(harvest){
+  document.querySelector('small').textContent='WHISKERWOOD · GOLDEN HOLLOW';
+  document.body.style.color='#67301e';
+}else if(!winter)document.body.style.background='radial-gradient(ellipse at 48% 44%,#fff9d7,#eeedc3 68%,#b9c78b)';
+document.querySelectorAll('nav button')[2].textContent='Details';
+for(const [key,build] of Object.entries({...reedmereBuilders,...goldenBuilders}))builders.set(key,build);
+document.querySelector('header a[href="?shop='+(builders.has(shop)?shop:'nacre')+'"]').style.textDecoration='underline';
+const stall=(builders.get(shop)||buildNacreStall)();
+document.title=stall.name+' · WhiskerWood';
+document.querySelector('h1').textContent=stall.name;
+if(winter){
+ document.title=stall.name+' · WhiskerWood';
+ document.querySelector('small').textContent='WHISKERWOOD · FROSTPINE';
+ document.querySelector('h1').textContent=stall.name;
+ document.body.style.background='radial-gradient(ellipse at 48% 44%,#fff,#e1eef7 68%,#b9cddd)';
+ document.body.style.color='#183760';
+ sun.color.setHex(0xfff0db);
+ fill.color.setHex(0xeaf4ff);
+ document.querySelectorAll('nav button')[2].textContent={welt:'Skates',spruce:'Sled',treacle:'Sweets',purl:'Clothing'}[shop];
+}
+scene.add(stall,floor,sun,fill,new T.HemisphereLight(0xfff6ed,winter?0xd1e4ff:0xffd8bb,1.6));
 const orbit=new OrbitControls(camera,r.domElement);
 orbit.maxPolarAngle=Math.PI*.51;orbit.minDistance=.45;orbit.maxDistance=35;
 const buttons=[...document.querySelectorAll('button')];
@@ -37,7 +92,7 @@ let view=0;
 function frame(i){
  view=i;
  buttons.forEach((b,n)=>b.classList.toggle('active',i===n));
- const [x,y,z,yaw,up,h,w]=[[0,1.85,0,.27,.16,5.85,6.15],[0,1.31,.38,0,.25,2.6,4.3],[-1.2,1.87,-.34,-.16,.03,2.25,2.2],[0,1.76,0,2.74,.22,6,6.4]][i];
+ const [x,y,z,yaw,up,h,w]=[[0,1.85,0,.27,.16,5.85,6.15],[0,1.31,.38,0,.25,2.6,4.3],winter?[0,shop==='welt'?1.72:1.89,-.34,-.16,.03,2.25,2.2]:[0,1.8,-.2,-.13,.08,2.35,3.5],[0,1.76,0,2.74,.22,6,6.4]][i];
  const d=Math.max(h,w/camera.aspect)/.56;
  orbit.target.set(x,y,z);
  camera.position.set(x+d*Math.sin(yaw),y+d*up,z+d*Math.cos(yaw));orbit.update();
