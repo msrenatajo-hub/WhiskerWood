@@ -1,3 +1,4 @@
+import {silverveil} from './silverveil.js';
 import {hen,plantRows} from './harvestLife.js';
 import {harvestHall,countryside,goldenLane} from "./goldenHollow.js";
 import { goldenMill } from "./goldenMill.js";
@@ -114,7 +115,7 @@ export function buildCity(id) {
     reedmere: { lo: 0x749642, hi: 0xa2b353, rim: 0x305b4e },
     golden: { lo: 0x849643, hi: 0xc4bb57, rim: 0x647a37 },
     frostpine: { lo: 0xdde8f0, hi: 0xffffff, rim: 0xb8c8d8 },
-    silverveil: { lo: 0x8a8ab0, hi: 0xb8b8d8, rim: 0x5a5a7a },
+    silverveil: { lo: 0x343260, hi: 0x625690, rim: 0x1d204e },
   }[id];
   {
     const geo = (id==="golden"||id==="reedmere"||id==="frostpine") ? new THREE.RingGeometry(.001,R*1.15,280,190)
@@ -475,24 +476,19 @@ export function buildCity(id) {
   // =====================================================================
   if (id === "silverveil") {
     mat("birch", 0xe8e8f4);
-    mats.silverleaf = new THREE.MeshBasicMaterial({ color: 0xc8d0ff });
+    mats.silverleaf = new THREE.MeshStandardMaterial({color:0x9baeff,emissive:0x272358});
     mats.ruin = new THREE.MeshStandardMaterial({ color: 0xc8c8dc, roughness: 0.6, flatShading: true });
     mats.moonglow = new THREE.MeshBasicMaterial({ color: 0xbfe6ff });
-    // the moon-pool, glowing
-    const pool = new THREE.Mesh(new THREE.CircleGeometry(14.5, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x8ab8ff, emissive: 0x4a6ac8, emissiveIntensity: 0.8, roughness: 0.1, transparent: true, opacity: 0.85 }));
-    pool.position.y = 0.02;
-    group.add(pool);
-    live.push((t) => (pool.material.emissiveIntensity = 0.7 + Math.sin(t * 0.9) * 0.2));
-    // a ring of broken colonnades + arches
+    const veil=silverveil(group,H,live,hash);
+    // Supports for the moonlit arcade
     for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2;
+      const a = ((k+.5) / 16) * Math.PI * 2;
       const r = 30;
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
-      const h = k % 3 === 0 ? 3 + hash(k, 2) * 2 : 9;
+      const h = 8;
       put("ruin", new THREE.CylinderGeometry(0.9, 1.1, h, 10), x, H(x, z) + h / 2, z);
       colliders.push({ x, z, r: 1.4 });
-      if (k % 2 === 0 && h > 8) put("ruin", new THREE.BoxGeometry(2.4, 0.8, 7).rotateY(-a), Math.cos(a + 0.2) * r, H(x, z) + 9.4, Math.sin(a + 0.2) * r);
     }
     // floating silver shards, slowly turning
     const shards = [];
@@ -507,19 +503,27 @@ export function buildCity(id) {
       m.position.set(Math.cos(u.a + t * 0.03) * u.r, u.h + Math.sin(t + u.a) * 1.2, Math.sin(u.a + t * 0.03) * u.r);
       m.rotation.y = t * 0.4 + u.a;
     }));
-    // ruined houses on the terraces
+    props.silverBuildings=[];
+    // Domed houses on the terraces
     for (let k = 0; k < 12; k++) {
       const a = (k / 12) * Math.PI * 2 + 0.2;
       const r = 62 + (k % 2) * 18;
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
       if (Math.abs(x) < 12 && z > 50) continue;
-      put("ruin", new THREE.BoxGeometry(7, 3 + (k % 3), 6), x, H(x, z) + 1.5, z, -a);
+      veil.tower(x,H(x,z)-.3,z,3.72,5+k%3);
+      props.silverBuildings.push({id:"house-"+k,index:k,x,z,r:3.98,face:Math.atan2(-x,-z)});
       colliders.push({ x, z, r: 4.6 });
     }
     // the Moonkeepers' observatory in the north: a great ring and dome
-    put("ruin", new THREE.CylinderGeometry(9, 10, 6, 20, 1, true), 0, H(0, -58) + 3, -58);
-    put("moonglow", new THREE.TorusGeometry(7, 0.3, 6, 40), 0, H(0, -58) + 12, -58);
+    for(const [i,id] of ['selene','oriel','lune'].entries()){
+      const x=12+6*i,z=-51;
+      veil.tower(x,H(x,z),z,2.49,4.6+i*.45);
+      colliders.push({x,z,r:2.57});
+      props.silverBuildings.push({id,index:i,x,z,r:2.65,face:0,name:['Selene’s Moonstones','Oriel’s Star Instruments','Lune’s Mooncakes'][i]});
+    }
+    props.silverBuildings.push({id:'observatory',name:'Moonkeepers’ Observatory',index:0,x:0,z:-58,r:9.62,face:0});
+    veil.finish();
     colliders.push({ x: 0, z: -58, r: 10.4 });
     // RENATA'S STATUE at the heart of the moon-pool island path
     props.statue = { x: 0, z: 18 };

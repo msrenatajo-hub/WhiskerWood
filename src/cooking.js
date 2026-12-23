@@ -69,7 +69,7 @@ export function initCooking(ctx) {
           const first = !S.cooked[d.key];
           S.cooked[d.key] = true;
           saveCity();
-          window.dispatchEvent(new CustomEvent("ww-cook", { detail: { dish: d.key } }));
+          window.dispatchEvent(new CustomEvent("ww-cook", { detail: { dish: d.key, cauldron: !cottage } }));
           ctx.chime();
           openKitchen(`${d.icon} ${first ? "NEW recipe! " : ""}${d.name} is in your pack!`);
         }));

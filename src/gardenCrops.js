@@ -20,7 +20,7 @@ export const varieties=[
 }));
 export const gardenStock=varieties.map(v=>({
   key:v.key,name:v.source,icon:v.icon,keep:true,price:v.price,
-  desc:`Plant again and again at Clover Rise. Water and harvest ×${v.count} in ${v.seconds}s.`
+  desc:`Grows in one Clover Rise bed at a time, again and again. Water and harvest ×${v.count} in ${v.seconds}s.`
 }));
 export const byKind=Object.fromEntries(varieties.map(v=>[v.kind,v]));
 const shapes=[new T.DodecahedronGeometry(1),new T.CylinderGeometry(.79,1,1,9),new T.ConeGeometry(1,1,9)];

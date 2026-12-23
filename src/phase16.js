@@ -67,17 +67,29 @@ export function initPhase16(api) {
     const c = w === "roothaven" || w === "everbough" ? null : ctx.city();
     return L.find(c, ctx);
   }
+  // 🍲 Barley wants a dish YOU cooked at the Great Cauldron (after she asked) — not a bought or home-made one
+  window.addEventListener("ww-cook", (e) => {
+    const s = p16();
+    if (!e.detail || !e.detail.cauldron || !s.asked.barley || s.done.barley) return;
+    (s.cauldron ||= []).push(e.detail.dish);
+    save();
+    redraw();
+    ctx.say("🍲 Harvest-Mother Barley will love that! Bring it to her.", true);
+  });
+  const cauldronDish = () => (p16().cauldron || []).find((k) => ctx.packCount(k) > 0);
   const has = (item, n) => {
-    if (item === "dish") return ctx.dishes().some((k) => ctx.packCount(k) > 0);
+    if (item === "dish") return !!cauldronDish();
     if (n === 0) return !!(C().owned || {})[item];
     return ctx.packCount(item) >= n;
   };
-  const needText = (L) => L.need.map(([item, n]) => (item === "dish" ? "any cooked dish" : n === 0 ? "Renata's lantern" : `${n} ${item}`)).join(", ");
+  const needText = (L) => L.need.map(([item, n]) => (item === "dish" ? "a dish cooked at the Great Cauldron 🍲" : n === 0 ? "Renata's lantern" : `${n} ${item}`)).join(", ");
   function take(L) {
     for (const [item, n] of L.need) {
       if (item === "dish") {
-        const k = ctx.dishes().find((d) => ctx.packCount(d) > 0);
+        const k = cauldronDish();
         ctx.packTake(k, 1);
+        const c = p16().cauldron;
+        c.splice(c.indexOf(k), 1);
       } else if (n > 0) ctx.packTake(item, n);
     }
   }
@@ -111,6 +123,56 @@ export function initPhase16(api) {
       if (K && near(K.x, K.z, 3)) return { label: "begin the Gathering of the Six Cities 🎆", act: festival };
     }
     return null;
+  }
+
+  // ---------------------------------------------------------------- ⛵ the silver ship (Sprig points it out)
+  // A little ship on the horizon + a bouncing pop-up pointing right at it.
+  // (The camera looks straight at it, so the pop-up just sits mid-screen.)
+  const SHIP = { x: 34, y: 3, z: -95 };
+  let ship = null, shipPop = null;
+  function showShip(c, y) {
+    if (!ship) {
+      ship = new THREE.Group();
+      const m = (col) => new THREE.MeshBasicMaterial({ color: col, fog: false, side: THREE.DoubleSide, depthTest: false });
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(5, 1.2, 1.6), m(0x5a3a22));
+      ship.add(hull);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 6), m(0x3a2614));
+      mast.position.y = 3.4;
+      ship.add(mast);
+      for (const [dx, h] of [[0.9, 4.2], [-1.1, 3.2]]) {
+        const sail = new THREE.Mesh(new THREE.PlaneGeometry(1.8, h), m(0xe8f0ff));
+        sail.position.set(dx, 1 + h / 2 + 0.6, 0);
+        sail.rotation.y = Math.PI / 2;
+        ship.add(sail);
+      }
+      const g = glow(0xcfe0ff, 16, 0.55);
+      g.position.y = 3;
+      g.material.fog = false;
+      ship.add(g);
+      ship.traverse((o) => (o.renderOrder = 50)); // (always seen — never hidden behind a hill)
+      ship.rotation.y = 0.5;
+      ship.position.set(SHIP.x, y + SHIP.y, SHIP.z);
+      c.group.add(ship);
+    }
+    ship.position.y = y + SHIP.y + Math.sin(performance.now() / 500) * 0.25; // (bobbing on the waves)
+    if (!shipPop) {
+      shipPop = document.createElement("div");
+      shipPop.innerHTML = `<div style="background:rgba(20,28,52,.92);color:#fff;border:2px solid #cfe0ff;border-radius:14px;padding:8px 16px;font:700 17px system-ui;box-shadow:0 0 18px #9fc0ff;white-space:nowrap">⛵ A ship with silver sails!<div style="font:500 13px system-ui;opacity:.85">Where did it come from…?</div></div><div style="font-size:34px;line-height:1;text-shadow:0 0 10px #9fc0ff">⬇️</div>`;
+      shipPop.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-100%);z-index:60;text-align:center;pointer-events:none;animation:shipPopBob 1s ease-in-out infinite alternate";
+      if (!document.getElementById("shipPopCss")) {
+        const css = document.createElement("style");
+        css.id = "shipPopCss";
+        css.textContent = "@keyframes shipPopBob{from{margin-top:-14px}to{margin-top:-4px}}";
+        document.head.appendChild(css);
+      }
+      document.body.appendChild(shipPop);
+    }
+  }
+  function hideShip() {
+    if (shipPop) shipPop.remove();
+    shipPop = null;
+    if (ship) ship.parent && ship.parent.remove(ship);
+    ship = null;
   }
 
   // ---------------------------------------------------------------- the Festival
@@ -159,9 +221,11 @@ export function initPhase16(api) {
       { dur: 4.6, from: [6, y + 3, 16], look: [0, y + 1.5, 6], who: "The Last Keeper", text: "“Thistle Mosswhisker: by the vote of all six cities, you are named HIGH MOONKEEPER — keeper of every road, and every friendship between them.”", update: tick },
       { dur: 4.4, from: [0, y + 6, 40], look: [0, y + 24, -30], text: "And then the sky EXPLODES with fireworks — red and gold and blue, raining sparkles into the moon-pool.", update: tick },
       { dur: 4.6, from: [0, y + 6, 40], look: [0, y + 24, -30], who: "Sprig", text: "“HIGH MOONKEEPER! Thistle, that's the BIGGEST hat of all! …Wait. What's that, way out past Reedmere? On the sea?”", update: tick },
-      { dur: 4.4, black: true, gameCam: true, text: "Far out on the Open Sea, a ship with silver sails is drifting toward the shore. Nobody has ever seen a ship like it. Nobody knows where it came from…" },
+      { dur: 4.8, from: [0, y + 6, 40], look: [SHIP.x, y + SHIP.y, SHIP.z], who: "Sprig", text: "“THERE! Look — a ship with SILVER sails!”", update: (k, dt) => { tick(k, dt); showShip(c, y); } },
+      { dur: 4.4, black: true, gameCam: true, run: hideShip, text: "Far out on the Open Sea, a ship with silver sails is drifting toward the shore. Nobody has ever seen a ship like it. Nobody knows where it came from…" },
       { dur: 4, black: true, gameCam: true, who: "🎆 PHASE 16 COMPLETE", text: "The Gathering of the Six Cities\n🪙 250 · 👑 Crown of the High Moonkeeper\n…to be continued!" },
       { dur: 0.8, fadeIn: true, gameCam: true, end: () => {
+        hideShip();
         for (const f of fireworks) f.sp.parent && f.sp.parent.remove(f.sp);
         const s = p16();
         s.festival = true;

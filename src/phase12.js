@@ -260,6 +260,7 @@ export function initPhase12(api) {
   window.addEventListener("keydown", (e) => {
     if (e.code !== "KeyH" || e.repeat || ctx.playing()) return;
     if (!p12.apprentice) return;
+    if (window.__sprigHidden) return ctx.say("🧑‍🎓 Sprig isn't here… he's still missing. Follow his notes to find him!");
     sprigTalk();
   });
   const FINDS = [["Glowing Moss", "✨"], ["Feathers", "🪶"], ["Smooth Stones", "🪨"], ["Berries", "🫐"], ["Ancient Seeds", "🌰"], ["Acorn Caps", "🌰"], ["Crystal Fragments", "💎"]];
@@ -278,7 +279,7 @@ export function initPhase12(api) {
     chime();
   }
   window.addEventListener("ww-quest-done", (e) => {
-    if (!p12.apprentice) return;
+    if (!p12.apprentice || window.__sprigHidden) return; // (Sprig's missing — he can't cheer)
     setTimeout(() => ctx.say(`🧑‍🎓 Sprig: “WOW! ${e.detail.name}! I'm telling EVERYONE at school!”`), 9000);
   });
   /** a Life Goal just finished? → pay its prize, and Sprig cheers */
@@ -293,7 +294,7 @@ export function initPhase12(api) {
       save();
       chime();
       redraw();
-      ctx.say(`🎉 LIFE GOAL COMPLETE: ${g.icon} ${g.name}! +🪙 ${prize}${p12.apprentice ? " — Sprig does a happy dance!" : ""}`, true);
+      ctx.say(`🎉 LIFE GOAL COMPLETE: ${g.icon} ${g.name}! +🪙 ${prize}${p12.apprentice && !window.__sprigHidden ? " — Sprig does a happy dance!" : ""}`, true);
       break; // (one celebration at a time)
     }
   }
@@ -308,7 +309,7 @@ export function initPhase12(api) {
       epilogue();
     }
     if (!ctx.playing()) goalsCheck();
-    if (p12.apprentice && p12.started && !ctx.playing() && st.phase !== 16) { // (no finding things during Phase 16)
+    if (p12.apprentice && p12.started && !ctx.playing() && st.phase !== 16 && !window.__sprigHidden) { // (no finding things during Phase 16 — or while Sprig's gone missing!)
       findT -= dt;
       const w = ctx.world();
       if (findT <= 0 && w !== "den" && w !== "home") {
@@ -388,14 +389,15 @@ export function initPhase12(api) {
     return `<h3>🏡 Life Goals (${n}/${GOALS.length}) <small style="font:12px system-ui;opacity:.75">— optional, just for fun!</small></h3><ul>${rows.join("")}</ul><div class="kit">${p12.legend ? "🌙 Legend of the Five Cities" : "🌙 Moonkeeper · K — travel"}${p12.apprentice ? " · 🧑‍🎓 H — talk to Sprig (Life Goal tips)" : " · ask Headmaster Bramble about an apprentice"}</div>`;
   }
   function goal() {
-    if (st.phase !== 12 || p12.apprentice || ctx.world() !== "outside") return null;
+    if ((st.phase !== 12 && st.phase !== 13) || p12.apprentice || ctx.world() !== "outside") return null;
     const b = ctx.npcs.find((n) => n.key === "bramble");
     return b ? { x: b.x, z: b.z } : null;
   }
 
   /** the small story panel for Phase 12 (the Life Goals now open with C) */
   function storyHTML() {
-    return `<h3>🏡 Your Life After the Story</h3><ul><li>○ Live your life — explore, make friends, finish quests (Q)</li>${p12.apprentice ? "" : "<li>○ Ask Headmaster Bramble about an apprentice</li>"}</ul><div class="kit">🏡 C — Life Goals (optional) · 🌙 K — travel</div>`;
+    // (the ONE thing to do: Sprig must join you before the story goes on to the Underglow)
+    return `<h3>🏡 Your Life After the Story</h3><div class="sub" style="margin:2px 0 6px;padding:6px 8px;border-radius:8px;background:rgba(255,220,140,.14)">🌟 <b>Life Goals are open!</b> Press <kbd>C</kbd> to see them: build a home, fill the Museum, collect pets and more. They're optional, so do them whenever you like.</div><ul>${p12.apprentice ? `<li class="done">✔ 🧑‍🎓 Sprig is your apprentice!</li>` : `<li class="next">○ 🧑‍🎓 Go to the Fallen Log School and ask Headmaster Bramble about an apprentice <span class="res">(follow the ⭐)</span></li>`}</ul><div class="kit">🏡 C — Life Goals (optional) · 🌙 K — travel</div>`;
   }
-  return { update, interactable: () => (st.phase === 12 ? apprenticeInteract() : null), panelHTML: storyHTML, goalsHTML: panelHTML, goal, start: () => redraw() };
+  return { update, interactable: () => (st.phase >= 12 ? apprenticeInteract() : null) /* (forgot Sprig? Bramble still has him, any phase) */, panelHTML: storyHTML, goalsHTML: panelHTML, goal, start: () => redraw() };
 }

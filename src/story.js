@@ -545,7 +545,7 @@ export function initStory(ctx) {
       panel.innerHTML = p14.panelHTML();
       return;
     }
-    if (p13 && st.phase >= 13) {
+    if (p13 && st.phase >= 13 && !(st.phase === 13 && !(st.p12 && st.p12.apprentice))) {
       panel.style.display = "";
       panel.innerHTML = p13.panelHTML();
       return;

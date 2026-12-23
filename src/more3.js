@@ -1,3 +1,4 @@
+import {greatDragon,soar} from "./greatDragon.js";
 import {circusLanding} from './everboughWalk.js';
 // ------------------------------------------------------------
 //  🌟  MORE TO DO, part five.
@@ -155,6 +156,7 @@ export function initMore3(ctx) {
   const dragonAge = () => (!S.dragon ? -1 : Math.min(3, Math.max(0, day() - S.dragon.got)));
   // 0 egg · 1 hatchling · 2 young · 3 grown
   function dragonMesh(age) {
+    if(age===3)return greatDragon();
     const g = new THREE.Group();
     if (age === 0) {
       const egg = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 10), M(0xe8783a, { emissive: 0xc84a1a, emissiveIntensity: 0.6 }));
@@ -333,11 +335,18 @@ export function initMore3(ctx) {
       return;
     }
     if (age === 0) {
-      // (the egg sits by your door)
-      dragon.g.position.set(ctx.den.x + 2.5, ctx.groundAt(ctx.den.x + 2.5, ctx.den.z + 1), ctx.den.z + 1);
+      // 🥚 the egg tags along behind you — little wobbly hops, never far away
+      const bx = p.x - Math.sin(yaw) * 1.3, bz = p.z - Math.cos(yaw) * 1.3;
+      if (!dragonFollow.egg || Math.hypot(bx - dragonFollow.x, bz - dragonFollow.z) > 12) Object.assign(dragonFollow, { x: bx, z: bz, egg: true });
+      const gap = Math.hypot(bx - dragonFollow.x, bz - dragonFollow.z);
+      dragonFollow.x += (bx - dragonFollow.x) * 0.08;
+      dragonFollow.z += (bz - dragonFollow.z) * 0.08;
+      const hop = gap > 0.15 ? Math.abs(Math.sin(t * 9)) * 0.18 : 0; // (hops while catching up)
+      dragon.g.position.set(dragonFollow.x, p.y + hop, dragonFollow.z);
       dragon.g.rotation.z = Math.sin(t * 6) * 0.1;
       return;
     }
+    dragonFollow.egg = false;
     // 🐉 she glides in the TOP-LEFT corner of your screen — far enough off to
     // the side and up high that she never covers you or anyone else
     const cam = ctx.camera;
@@ -357,6 +366,7 @@ export function initMore3(ctx) {
   }
   function animateDragon(t, flying) {
     const u = dragon.g.userData;
+    if(u.jaw)return soar(u,t);
     if (!u.wings) return;
     const beat = flying ? 5 : 2.4;
     u.wings.forEach(({ w, sx }) => (w.rotation.z = sx * Math.sin(t * beat) * (flying ? 0.7 : 0.25)));
@@ -917,7 +927,7 @@ export function initMore3(ctx) {
     if (flying) return stopFlying();
     const age = dragonAge();
     if (age < 0) return ctx.say("🐉 You don't have a dragon yet! Somewhere out on the OPEN SEA, on smoky Ember Isle, a treasure chest holds a dragon egg. (Reedmere's harbour → “To the Open Sea”)", true);
-    if (age === 0) return ctx.say("🥚 Your dragon egg is still warming by your cottage door — it'll hatch very soon (by tomorrow)!", true);
+    if (age === 0) return ctx.say("🥚 Your dragon egg is hopping along right behind you — it'll hatch very soon (by tomorrow)!", true);
     if (age < 3) return ctx.say(`🐉 Your dragon is still ${age === 1 ? "a tiny hatchling" : "young"} — too small to carry you yet. She'll be ALL grown up ${age === 1 ? "in about 2 days" : "tomorrow"}!`, true);
     if (ctx.world() === "home" || ctx.world() === "den") return ctx.say("🐉 Your dragon can't fit indoors! Go outside, then press 1.", true);
     if (["vault", "circus", "underglow", "deep"].includes(here())) return ctx.say("🐉 There's no room for your dragon in here — try outdoors!", true);
@@ -1232,7 +1242,7 @@ export function initMore3(ctx) {
     openCard(`<div class="card"><h3>🎪 The Ringmaster</h3><div class="coins">“Roll up, roll up!” · 🪙 ${S.coins}</div>
       <div class="item"><span class="ic">🎢</span><span class="nm">The High Wire<small>climb the ladder on the LEFT (stand at its foot + E), then walk the rope to the golden flag. <b>W</b> walks · <b>A / D</b> keep your balance — the wind pushes you!</small></span><button id="ct">how?</button></div>
       <div class="item"><span class="ic">🎩</span><span class="nm">The Greatest Show<small>take a seat and watch the juggler, the acrobats and the Great Whiskerini (🪙 ${priceNow(3, "circus")})</small></span><button id="cm" ${S.coins < priceNow(3, "circus") ? "disabled" : ""}>watch!</button></div>
-      <div class="item"><span class="ic">🤹</span><span class="nm">Juggling School<small>balls fall in 3 lanes — press 1, 2 or 3 as each crosses the line. Catch 15!</small></span><button id="cj">play</button></div>
+      <div class="item"><span class="ic">🤹</span><span class="nm">Juggling School<small>balls fall down 3 lanes (left, middle, right). When one lights up in the yellow band, press its lane's number: 1, 2 or 3. Catch 15, drop fewer than 5!</small></span><button id="cj">play</button></div>
       <div class="close">E — close · win the high wire AND juggling for the Circus Star!</div></div>`, (el) => {
       el.querySelector("#cj").onclick = () => (closeCard(), startJuggle());
       el.querySelector("#ct").onclick = () => {
@@ -1523,13 +1533,19 @@ export function initMore3(ctx) {
         }
       }
       mini.balls = mini.balls.filter((b) => !b.done || b.y < 1);
+      // (lanes line up with their number keys; the glowing band is the catch zone — a ball inside it lights up: press its number NOW)
+      const laneTint = ["rgba(232,74,74,.13)", "rgba(240,192,48,.13)", "rgba(74,138,232,.13)"];
       game.innerHTML = `<div style="font:bold 20px Georgia;color:#ffe08a">🤹 JUGGLING — caught ${mini.caught}/15 · dropped ${mini.missed}/5</div>
-        <div style="position:relative;height:260px;margin:10px auto;width:300px;background:rgba(255,255,255,.08);border-radius:12px">
-          ${mini.balls.filter((b) => !b.done).map((b) => `<div style="position:absolute;left:${50 + b.lane * 100 - 16}px;top:${b.y * 230}px;width:32px;height:32px;border-radius:50%;background:${b.col}"></div>`).join("")}
-          <div style="position:absolute;left:0;right:0;top:${0.8 * 230}px;height:40px;border-top:2px dashed #ffe08a"></div>
+        <div style="position:relative;height:260px;margin:10px auto;width:300px;background:rgba(255,255,255,.06);border-radius:12px;overflow:hidden">
+          ${[0, 1, 2].map((l) => `<div style="position:absolute;left:${l * 100 + 4}px;width:92px;top:0;bottom:0;background:${laneTint[l]};border-radius:10px"></div>`).join("")}
+          <div style="position:absolute;left:0;right:0;top:${0.78 * 230}px;height:${0.22 * 230 + 32}px;background:rgba(255,224,138,.18);border-top:2px dashed #ffe08a;border-bottom:2px dashed #ffe08a"></div>
+          ${mini.balls.filter((b) => !b.done).map((b) => {
+            const hot = b.y > 0.78;
+            return `<div style="position:absolute;left:${50 + b.lane * 100 - 16}px;top:${b.y * 230}px;width:32px;height:32px;border-radius:50%;background:${b.col};${hot ? "box-shadow:0 0 0 3px #fff,0 0 16px 6px #ffe08a;" : ""}"></div>`;
+          }).join("")}
         </div>
-        <div style="display:flex;justify-content:center;gap:58px;font:bold 22px system-ui">${[1, 2, 3].map((n) => `<span>${n}</span>`).join("")}</div>
-        <div style="font:12px system-ui;color:#d8b8c8;margin-top:6px">press 1 2 3 when a ball crosses the dashed line · E — stop</div>`;
+        <div style="position:relative;width:300px;height:34px;margin:0 auto">${[1, 2, 3].map((n, l) => `<span style="position:absolute;left:${50 + l * 100 - 17}px;width:34px;height:30px;line-height:30px;border-radius:8px;background:#ffe08a;color:#3a1a24;font:bold 20px system-ui">${n}</span>`).join("")}</div>
+        <div style="font:13px system-ui;color:#f0d8e0;margin-top:6px;line-height:1.4">The colour doesn't matter — only the <b>lane</b>. When a ball drops into the <b>yellow band</b> it lights up: press the number under its lane<br><b>1</b> = left · <b>2</b> = middle · <b>3</b> = right. Pressing when nothing's there counts as a drop! · E — stop</div>`;
       if (mini.caught >= 15) {
         mini = null;
         game.style.display = "none";
@@ -1956,5 +1972,5 @@ export function initMore3(ctx) {
     citySeasonTick(dt);
     if (here() === "sea") seaBuild(ctx.city());
   }
-  return { interactable, update };
+  return { interactable, update, openTelescope };
 }

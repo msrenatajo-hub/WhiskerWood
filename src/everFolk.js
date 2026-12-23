@@ -69,6 +69,21 @@ const FOLK = [
   { name: "Mabel Crumbsworth", job: "grandmother", act: "knit", tunic: 0xc8a8d8, home: "green", work: "market", errand: "green", evening: "market", friend: "Old Tobias Burr", day: [0.25, 0.32, 0.47, 0.52, 0.66, 0.76],
     lines: { work: ["I'm knitting a scarf for every mouse in Everbough. I'm on number two hundred and six.", "Sit, dearie. Have you eaten? You look thin."] } },
 ];
+// ---- 💕 sweethearts: who's with whom (every evening they meet at Hollowbrook Docks for the sunset) ----
+const LOVE = [
+  ["Hazel Quickpaw", "Pell Rushwick", "first date"],
+  ["Clementine Fuzz", "Cobble Ironclaw", "going steady"],
+  ["Wren Dapplecoat", "Juniper Ashwhisk", "sweethearts"], // (Wren is a he)
+  ["Barnaby Thimble", "Sorrel Brambleton", "engaged"],
+  ["Old Tobias Burr", "Mabel Crumbsworth", "married"],
+];
+const LOVE_LINES = {
+  "first date": ["It's our FIRST date. Is my fur okay? Don't answer that.", "{love} held my paw. HELD. MY. PAW. 💕", "We've been watching the boats for an hour and I can't think of a single thing to say. It's perfect."],
+  "going steady": ["{love} and I come here every evening. It's our spot. 💕", "We traded presents today: a flower from the garden and a little wooden heart. I'm keeping mine forever.", "Shh, the sunset's just starting!"],
+  sweethearts: ["{love} is reading me poems about the river. Even the bad ones are good.", "We're sweethearts. Everybody knows. Everybody ALWAYS knew.", "Don't tell anyone, but I'm going to ask {love} to the Lantern Dance."],
+  engaged: ["We're getting MARRIED! Look at the ring! 💍", "{love} asked me right here on this dock. I said yes before the question was over.", "The wedding will be under the Heartwood. You're invited, Thistle!"],
+  married: ["Fifty years married, and {love} still holds my paw at sunset.", "We had our first date on this very dock. The boards were newer then. So were we.", "The secret to a long marriage? Share your cheese. Always share your cheese."],
+};
 const COMMON = {
   sleep: ["Zzz…"],
   morning: ["Morning! Best part of the day, before anyone needs anything.", "Just stretching the whiskers. Big day!"],
@@ -183,6 +198,51 @@ export function initEverFolk(group, bough, api) {
     return p;
   });
   const byName = Object.fromEntries(folk.map((p) => [p.name, p]));
+  // 💕 pair up the sweethearts (their evening is always a date at the docks)
+  const couples = [];
+  for (const [a, b, kind] of LOVE) {
+    const A = byName[a], B = byName[b];
+    if (!A || !B) continue;
+    const c = { a: A, b: B, kind, k: couples.length, spot: null, heart: null, heartT: Math.random() * 3 };
+    A.love = B.love = c;
+    A.evening = B.evening = "docks";
+    couples.push(c);
+  }
+  /** each couple's own little place at the dock edge, side by side, facing the water */
+  function dateSpot(c) {
+    if (c.spot) return c.spot;
+    const [x0, z0] = SPOT.docks;
+    const face = Math.atan2(x0, z0); // (looking out, away from the city — toward the sunset on the water)
+    const px = Math.cos(face), pz = -Math.sin(face); // (sideways)
+    for (let j = 0; j < 40; j++) {
+      const a = c.k * 1.26 + j * 0.53, r = 2.2 + (j % 5) * 1.4 + c.k * 0.4;
+      const x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r;
+      if (folk.some((o) => o.love && o.love !== c && o.love.spot && Math.hypot(o.love.spot.x - x, o.love.spot.z - z) < 2.2)) continue;
+      const A = { x: x + px * 0.21, z: z + pz * 0.21 }, B = { x: x - px * 0.21, z: z - pz * 0.21 };
+      if (floor(A.x, A.z) != null && floor(B.x, B.z) != null) return (c.spot = { x, z, face, A, B });
+    }
+    return (c.spot = { x: x0, z: z0, face, A: { x: x0 + px * 0.21, z: z0 + pz * 0.21 }, B: { x: x0 - px * 0.21, z: z0 - pz * 0.21 } });
+  }
+  const mySpot = (p) => { const s = dateSpot(p.love); return p.love.a === p ? s.A : s.B; };
+  // 💗 a floating heart (or a ring, for the engaged pair) — one per couple, reused
+  const heartTex = {};
+  function heartSprite(icon) {
+    if (!heartTex[icon]) {
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = 64;
+      const g = cv.getContext("2d");
+      g.font = "48px serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(icon, 32, 36);
+      heartTex[icon] = new THREE.CanvasTexture(cv);
+    }
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartTex[icon], transparent: true, depthWrite: false }));
+    sp.scale.setScalar(0.45);
+    sp.visible = false;
+    group.add(sp);
+    return sp;
+  }
 
   /** where should they be, and doing what, at this time of day? */
   function planFor(p, dt) {
@@ -202,8 +262,8 @@ export function initEverFolk(group, bough, api) {
     if (span(evening, home)) return { what: "evening", place: p.evening };
     return { what: "home", place: p.home };
   }
-  function goTo(p, place, seed) {
-    const dest = place === p.home ? p.homeAt : standAt(place, seed);
+  function goTo(p, place, seed, to) {
+    const dest = to || (place === p.home ? p.homeAt : standAt(place, seed));
     const a = nearestNode(nodes, p.x, p.z);
     const b = nearestNode(nodes, dest.x, dest.z);
     const r = a && b ? route(a, b) : null;
@@ -227,14 +287,15 @@ export function initEverFolk(group, bough, api) {
       if (!p.plan) {
         // (the first time you see Everbough, everyone's already where their day has them)
         p.plan = plan;
-        const at = plan.place === p.home ? p.homeAt : standAt(plan.place, p.i * 31);
+        const at = plan.what === "evening" && p.love ? mySpot(p) : plan.place === p.home ? p.homeAt : standAt(plan.place, p.i * 31);
         p.x = at.x;
         p.z = at.z;
         p.place = plan.place;
         p.m.position.set(p.x, floor(p.x, p.z) ?? 0, p.z);
       } else if (p.plan.what !== plan.what || p.plan.place !== plan.place) {
         p.plan = plan;
-        if (plan.place !== p.place || (plan.what === "home" && p.path.length === 0)) goTo(p, plan.place, p.i * 31 + Math.floor(dayTime * 40));
+        if (plan.what === "evening" && p.love) goTo(p, plan.place, 0, mySpot(p)); // 💕 off to meet their sweetheart
+        else if (plan.place !== p.place || (plan.what === "home" && p.path.length === 0)) goTo(p, plan.place, p.i * 31 + Math.floor(dayTime * 40));
       }
       const u = p.m.userData;
       // asleep at home → tucked away indoors
@@ -298,6 +359,20 @@ export function initEverFolk(group, bough, api) {
       } else {
         // arrived: do the thing
         p.m.position.y = floor(p.x, p.z) ?? p.m.position.y;
+        // 💕 on a date: both here → stand side by side, hold paws, watch the sunset
+        const L = p.love;
+        if (L && plan.what === "evening") {
+          const o = L.a === p ? L.b : L.a;
+          const together = o.m.visible && !o.path.length && o.plan && o.plan.what === "evening" && Math.hypot(o.x - p.x, o.z - p.z) < 1.2;
+          const s = dateSpot(L);
+          p.m.rotation.y += (s.face - p.m.rotation.y) * Math.min(1, dt * 3);
+          if (together) {
+            datePose(p, L, t);
+            continue;
+          }
+          pose(p, "watch", t); // (waiting for them… looking about)
+          continue;
+        }
         const what = plan.what === "work" ? p.act : plan.what === "lunch" ? "eat" : plan.what === "evening" ? "chat" : plan.what === "morning" ? "stretch" : "look";
         // (at lunch and in the evening, turn to whoever's nearby)
         if (what === "eat" || what === "chat") {
@@ -318,6 +393,23 @@ export function initEverFolk(group, bough, api) {
       }
     }
 
+    // 💗 hearts float up over couples holding paws
+    for (const c of couples) {
+      if (!c.heart) c.heart = heartSprite(c.kind === "engaged" ? "💍" : c.kind === "first date" ? "💗" : "💕");
+      const on = c.a.dating && c.b.dating && c.a.m.visible;
+      c.a.dating = c.b.dating = false;
+      c.heartT += dt;
+      if (!on) {
+        c.heart.visible = false;
+        continue;
+      }
+      const T = c.heartT % 3.2; // (a heart every few seconds)
+      const x = (c.a.x + c.b.x) / 2, z = (c.a.z + c.b.z) / 2, y = c.a.m.position.y + 1.25;
+      c.heart.visible = T < 2;
+      c.heart.position.set(x + Math.sin(T * 3) * 0.12, y + T * 0.55, z);
+      c.heart.material.opacity = T < 0.3 ? T / 0.3 : Math.max(0, 1 - (T - 0.3) / 1.7);
+    }
+
     // 🫧 everyone else in Everbough who stays put: a little life
     idleScan -= dt;
     if (idleScan <= 0) {
@@ -329,6 +421,25 @@ export function initEverFolk(group, bough, api) {
       });
     }
     for (const s of idleList) idleLife(s, t, me);
+  }
+
+  // ---- 💕 holding paws (a stands on the right, b on the left — the inner paws reach across) ----
+  function datePose(p, L, t) {
+    const u = p.m.userData;
+    legsStill(u);
+    p.dating = true;
+    const right = L.a === p;
+    const inner = right ? u.armL : u.armR, outer = right ? u.armR : u.armL;
+    if (inner) inner.rotation.set(-0.15, 0, right ? -0.5 : 0.5);
+    if (outer) outer.rotation.set(0, 0, right ? 0.12 : -0.12);
+    const k = t + L.k * 2.1;
+    if (u.head) {
+      // (the first-daters keep sneaking shy looks, then looking away; everyone else leans in)
+      const peek = L.kind === "first date" ? (Math.sin(k * 0.9 + (right ? 0 : 1.6)) > 0.55 ? 0.7 : -0.15) : 0.35;
+      u.head.rotation.set(0.05, right ? -peek : peek, right ? -0.12 : 0.12);
+    }
+    // (a happy little sway together)
+    p.m.position.y += Math.max(0, Math.sin(k * 1.2)) * 0.015;
   }
 
   // ---- 🎭 poses (work out what each paw is doing) ----
@@ -405,6 +516,11 @@ export function initEverFolk(group, bough, api) {
     let plan = p.plan || { what: "morning" };
     if (plan.what === "sleep") plan = { what: "home" }; // (still walking home to bed)
     else if (p.path.length && plan.what !== "lunch") plan = { what: plan.place === p.work ? "commute" : plan.what };
+    if (p.love && plan.what === "evening" && !p.path.length) {
+      const o = p.love.a === p ? p.love.b : p.love.a;
+      const ls = LOVE_LINES[p.love.kind];
+      return ls[Math.floor(Math.random() * ls.length)].replace("{love}", o.name.startsWith("Old ") ? o.name.split(" ")[1] : o.name.split(" ")[0]);
+    }
     const pool = (p.lines && p.lines[plan.what]) || [];
     const all = [...pool, ...(COMMON[plan.what] || [])];
     const text = all[Math.floor(Math.random() * all.length)] || "Hello, Thistle!";

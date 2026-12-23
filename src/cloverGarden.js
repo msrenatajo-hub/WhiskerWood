@@ -100,13 +100,17 @@ export function cloverGarden(state,city,{openCard,closeCard,save,chime,say,harve
       msg=`${c.icon} +${c.count} × ${c.produce} in your pack. Water again for another harvest.`;
       beds[i]={kind:bed.kind,watered:false};
     }else if(action==='clear'&&bed){
-      beds[i]=null;msg='Ready to replant. Your seeds and cuttings are safe.';
+      beds[i]=null;msg='Ready to replant. Your seeds are back in your paws, so you can plant them in any bed.';
+    }else if(!bed&&crops[action]&&inBed(action)>=0){
+      // (one seed, one bed: take it out of the other bed before planting it here)
+      closeCard();say(`🌱 Your ${crops[action].name} is already planted in bed ${inBed(action)+1}. Clear that bed first to plant it here.`,true);return;
     }else if(!bed&&crops[action]?.available(state)){
       beds[i]={kind:action,watered:false};
       msg='🌱 Planted! Press E again to water it.';
     }else return;
     draw(i);save();closeCard();chime();say(msg,true);
   }
+  const inBed=kind=>beds.findIndex(b=>b&&b.kind===kind);
   function menu(i){
     if(!state.homes.everbough.owned){
       say('This garden comes with the cottage on Clover Rise. Visit its front door to buy it.',true);
@@ -119,13 +123,14 @@ export function cloverGarden(state,city,{openCard,closeCard,save,chime,say,harve
       ${!crop.watered?'<button data-garden="water">Water</button>':'<button data-garden="harvest">Harvest</button>'}
       <button data-garden="clear">Clear bed</button></div>`:
       choices.map(([key,v])=>{
-        const ready=v.available(state);
-        return `<div class="item"><span class="ic">${v.icon}</span><span class="nm">${v.name}<small>${ready?'From':'Buy'} ${v.source} · ${v.seconds}s · ×${v.count}</small></span>
-          <button data-garden="${key}" ${ready?'':'disabled'}>${ready?'Plant':'Locked'}</button></div>`;
+        const ready=v.available(state),used=inBed(key);
+        const can=ready&&used<0;
+        return `<div class="item"><span class="ic">${v.icon}</span><span class="nm">${v.name}<small>${!ready?'Buy '+v.source:used>=0?'Already planted in bed '+(used+1)+'. Clear it to move it here':'From '+v.source} · ${v.seconds}s · ×${v.count}</small></span>
+          <button data-garden="${key}" ${can?'':'disabled'}>${!ready?'Locked':used>=0?'In bed '+(used+1):'Plant'}</button></div>`;
       }).join('');
     openCard(`<div class="card"><h3>Clover Rise Garden · Bed ${i+1}</h3>
       <div class="coins">Buy once at the Garden Shop in Hollowbrook Docks. Water after each harvest to grow another crop.</div>
-      ${options}<div class="close">Esc — back to the garden</div></div>`,el=>{
+      ${options}<div class="close">E — back to the garden</div></div>`,el=>{
         el.querySelectorAll('[data-garden]').forEach(b=>{
           b.onclick=()=>tend(i,b.dataset.garden);
           if(b.dataset.garden==='harvest'&&!ripe(crop)){

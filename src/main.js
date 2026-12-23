@@ -68,7 +68,7 @@ import { initMinimap } from "./minimap.js";
 import { initAmbientAudio, updateAmbient, setAmbientMuted, ambientMuted } from "./ambient.js";
 import { updateMusic } from "./music.js";
 import { GEAR } from "./phase4.js";
-import { RETRO, FOG_MULT, DRAW_DISTANCE, rendererOptions, applyResolution, cycleResolution, createBlobShadow, updateBlobShadow } from "./retro.js";
+import { RETRO, FOG_MULT, DRAW_DISTANCE, rendererOptions, applyResolution, autoResolution, cycleResolution, createBlobShadow, updateBlobShadow } from "./retro.js";
 
 // ------------------------------------------------------------
 //  ⚙️  SETTINGS YOU CAN PLAY WITH
@@ -1580,7 +1580,7 @@ if (new URLSearchParams(location.search).get("minimal")) {
 } else {
   fetch("/world-layout.json")
     .then((r) => (r.ok ? r.json() : null))
-    .then((layout) => installOutside(buildOutside(layout)))
+    .then((layout) => installOutside(buildOutside(layout, { batch: true }))) // (batch: draw layout models instanced — SPEED)
     .catch(() => installOutside(buildOutside()));
 }
 
@@ -2488,6 +2488,7 @@ tunnels.group.userData.editKey = "tunnels";
 const roothaven = buildRoothaven();
 function marketApi(){
   return {
+    telescope:()=>more3.openTelescope(),
     chime:()=>story?.chime(),
     packList:()=>Object.entries(inventory),
     packCount:k=>inventory[keyOf(k)]||0,
@@ -2581,7 +2582,7 @@ const CITY_LOOK = {
   reedmere: { bg: 0xa6d4dc, fog: 0.009, amb: 0.47, ambC: 0xfff2d6, hemi: 0.92, sun: 1.95, sunC: 0xfff0d0 },
   golden: { bg: 0x9acfe6, fogColor:0xffe0ac, fog: 0.007, amb: 0.47, ambC: 0xffecd5, hemi: 0.92, sun: 1.86, sunC: 0xffedc2 },
   frostpine: { bg: 0x649bd4, fogColor:0xd4e6fa, fog: 0.005, amb: 0.41, ambC: 0xc5daff, hemi: 0.88, sun: 1.78, sunC: 0xffe2b5 },
-  silverveil: { bg: 0x2a2e4a, fog: 0.007, amb: 0.55, ambC: 0xc8d4ff, hemi: 0.55, sun: 0.9, sunC: 0xd8e0ff },
+  silverveil: { bg: 0x403777, fog: 0.009, amb: 0.73, ambC: 0xb4bfff, hemi: 0.66, sun: 1.35, sunC: 0xffdcfe },
   peaks: { bg: 0xb8c8e0, fog: 0.0045, amb: 0.55, ambC: 0xe8f0ff, hemi: 0.7, sun: 1.5, sunC: 0xfff4e0 },
   deep: { bg: 0x0b3a55, fog: 0.022, amb: 0.75, ambC: 0x8ad8ff, hemi: 0.5, sun: 0.6, sunC: 0x9fe8ff },
   aurora: { bg: 0x1a2448, fog: 0.0035, amb: 0.9, ambC: 0xc8d8ff, hemi: 0.6, sun: 0.7, sunC: 0xd8e8ff },
@@ -2807,6 +2808,7 @@ function enterHome(id, back) {
     if(world==="everbough") myMarket?.stop();
     if(homeState.current) homeState.current.group.visible=false;
     const h = homeState.all[id];
+    if(h.plan)for(const w of wings)if(homeOwned(w.id))h.plan.attach(w.id);
     if (h.refresh) h.refresh();
     hideCities();
     denGroup.visible = outsideGroup.visible = skyDome.visible = caveGroup.visible = cityGroup.visible = false;
@@ -2817,6 +2819,7 @@ function enterHome(id, back) {
     window.dispatchEvent(new CustomEvent("ww-enter-room", { detail: { id } })); // (🐈 Biscuit notices you went in…)
     h.group.visible = true;
     showHung(id, h.slots);
+    for(const r of h.plan?.rooms||[])showHung(r.id,r.wing.slots);
     scene.background = new THREE.Color(0x1a120c);
     scene.fog = new THREE.Fog(0x1a120c, 10, 40);
     ambientLight.intensity = 0.55;
@@ -2826,6 +2829,12 @@ function enterHome(id, back) {
     const spawn=back?.indoor || h.spawn;
     placePlayer(spawn.x, spawn.z, spawn.face);
     if(spawn.y!=null){mouseRig.position.y=spawn.y;snapCamera();}
+    if(id.startsWith("room:silver-")){
+      scene.background=new THREE.Color(0x111337);
+      scene.fog=new THREE.Fog(0x242550,15,38);
+      ambientLight.color.set(0xd7d5ff);ambientLight.intensity=.87;
+      hemiLight.intensity=.56;
+    }
     if(id==="room:moon-sanctuary"){
       scene.background=new THREE.Color(0x080e28);
       scene.fog=new THREE.Fog(0x080e28,12,31);
@@ -2852,7 +2861,7 @@ function cottageAdditions(){
   openCard(`<div class="card"><h3>🏡 Cottage additions</h3>
     <div class="coins">🪙 ${state.coins} · Each room includes a furniture chest and four picture hooks.</div>
     ${wings.map(w=>`<div class="item"><span class="ic">${w.icon}</span><span class="nm">${w.name}<small>${w.description}</small></span>
-    <button data-wing="${w.id}" ${!homeOwned(w.id)&&state.coins<w.price?'disabled':''}>${homeOwned(w.id)?'Enter':'Build 🪙 '+w.price}</button></div>`).join('')}
+    <button data-wing="${w.id}" ${homeOwned(w.id)||state.coins<w.price?'disabled':''}>${homeOwned(w.id)?(w===wings[0]?'Built · West':'Built · East'):'Build 🪙 '+w.price}</button></div>`).join('')}
     <div class="close">E — back to the cottage</div></div>`,el=>{
       el.querySelectorAll('[data-wing]').forEach(btn=>btn.onclick=()=>{
         const w=wings.find(w=>w.id===btn.dataset.wing);
@@ -2863,7 +2872,9 @@ function cottageAdditions(){
           state.homes[w.id]={owned:true,addition:true};
           saveCityLife();story?.chime();
         }
-        closeCard();enterHome(w.id);
+        homeState.current.plan.attach(w.id);
+        closeCard();
+        owlSay(w.name+" is through the "+(w===wings[0]?"west":"east")+" doorway.");
       });
     });
 }
@@ -2875,12 +2886,16 @@ function homeInteract() {
       if(Math.hypot(p.x+5.35,p.z-5.35)<2.55)return {label:"open Thistle’s recipe book",act:()=>cooking.openKitchen()};
       if(Math.hypot(p.x-5.75,p.z+5.75)<2.15)return {label:"open cottage additions",act:cottageAdditions};
     }
-    if(wings.some(w=>w.id===h.id)){
-      if(h.id==="clover-sunroom"&&Math.hypot(p.x,p.z+6.55)<1.92)return {label:"step into the garden",act:()=>{
+    for(const r of h.plan?.rooms||[]){
+      const garden=r.world({x:0,z:-6.55});
+      if(r.id==="clover-sunroom"&&Math.hypot(p.x-garden.x,p.z-garden.z)<1.92)return {label:"step into the garden",act:()=>{
         const [,x,z,face]=visits.find(v=>v[0]==="Clover Rise · Garden");
         homeState.back={world:"everbough",x,z,face};leaveHome();
       }};
-      if(Math.hypot(p.x,p.z-h.door.z)<1.6)return {label:"return to the cottage",act:()=>enterHome("everbough",{indoor:{x:4,z:-4,face:-Math.PI/4}})};
+      for(const [i,slot] of r.wing.slots.entries()){
+        const pos=r.world(slot);
+        if(Math.hypot(p.x-pos.x,p.z-pos.z)<1.4)return {label:"decorate the picture hook",act:()=>openHangPicker(r.id,i,hangApi,()=>showHung(r.id,r.wing.slots))};
+      }
     }
     if(h.id==="room:moon-sanctuary" && p.y>4 && Math.hypot(p.x-h.door.x,p.z-h.door.z)<1.6)
       return {label:"return through the bookshelf",act:()=>enterHome("room:branch-library",{indoor:{x:0,z:-9,face:0}})};
@@ -3180,6 +3195,10 @@ function currentInteract() {
     if(counter)return counter;
   }
   const museumHere = world === "everbough" && museum && museum.interactable(mouseRig.position);
+  if(world==="city"&&cityState.current?.id==="silverveil"&&mouseRig.position.z< -46.85){
+    const entrance=life?.interactable();
+    if(entrance)return entrance;
+  }
   const homeHere = (world === "home" && extras?.placement()) || homeInteract() || rhHouseInteract();
   if (homeHere) return homeHere;
   return travelInteract() || shedInteract() || balloonInteract() || (secrets && secrets.priority()) || (paradise && paradise.interactable()) || (itemUses && itemUses.interactable()) || (signatures && signatures.interactable()) || (animals && animals.interactable()) || (story && story.interactable()) || (quests && quests.interactable()) || (balloons && balloons.interactable()) || (extras && extras.interactable()) || museumHere || (life && life.interactable()) || (cooking && cooking.interactable()) || (friends && friends.interactable()) || (rink && rink.interactable()) || (trophies && trophies.interactable()) || (secrets && secrets.interactable()) || (more2 && more2.interactable()) || (more3 && more3.interactable()) || (more && more.interactable()) || tunnelInteract() || journalInteract() || gatherInteract();
@@ -3919,6 +3938,7 @@ const clock = new THREE.Clock();
 
 function animate() {
   requestAnimationFrame(animate);
+  autoResolution(renderer); // 🏎️ fewer pixels when the game gets slow
   // clamp dt so slow frames / returning to a background tab never
   // teleport the mouse or fast-forward the day
   const dt = Math.min(clock.getDelta(), 0.05); // seconds since last frame
@@ -6056,6 +6076,8 @@ function updateCamera(dt) {
     ? THREE.MathUtils.smoothstep(Math.cos(mouseRig.rotation.y-HOLLOW_DOORS.intoHollow),.42,1) : 0;
   const forestView=world==="outside"&&!isHollow(mouseRig.position.x,mouseRig.position.z)?1:0;
   const gorgeView=forestView*(1-THREE.MathUtils.smoothstep(Math.hypot(mouseRig.position.x-FALLS_POS.x,mouseRig.position.z-FALLS_POS.z),120,210));
+  const veilView=world==="city"&&cityState.current?.id==="silverveil"?1:0;
+  const lunarRoom=world==="home"&&homeState.current?.id?.startsWith("room:silver-")?1:0;
   const libraryView=world==="everbough" ?
     (1-THREE.MathUtils.smoothstep(Math.hypot(mouseRig.position.x+34,mouseRig.position.z+69),9,20))
     * THREE.MathUtils.smoothstep(-Math.cos(mouseRig.rotation.y),.54,1) : 0;
@@ -6063,7 +6085,7 @@ function updateCamera(dt) {
   camOffset.set(
     0,
     mix(world==="everbough"?3.25:1.8+.28*forestView, 0.9, skyLook) - lookPitch * 0.9, // mouse-look tilts the camera
-    mix(world==="everbough"?-5.65-2*libraryView:-3-2*lakeView-1.48*forestView, -1.8, skyLook)
+    mix(world==="everbough"?-5.65-2*libraryView:-3-2*lakeView-1.48*forestView-1.75*veilView, -1.8, skyLook)
   );
 
   const desired = camOffset
@@ -6080,7 +6102,7 @@ function updateCamera(dt) {
     if(h!=null)camera.position.y=Math.max(camera.position.y,h+1.08);
     bough.guardCamera(camera.position,mouseRig.position);
   }
-  if (world === "home") homeState.current?.constrainCamera?.(camera.position);
+  if (world === "home") homeState.current?.constrainCamera?.(camera.position,mouseRig.position);
   // --- Inside the den, don't let the camera poke through the walls ---
   if (world === "den") {
     const camR = Math.hypot(camera.position.x, camera.position.z);
@@ -6106,7 +6128,7 @@ function updateCamera(dt) {
   // Where we look: a touch above the mouse by default, but WAY up high
   // when looking up, so the view points straight at the sky.
   tmpTarget.copy(mouseRig.position);
-  tmpTarget.y += mix(1.1+.78*forestView+.25*gorgeView+1.84*libraryView+1.59*lakeView-.84*avenue-.94*grotto, 6.0, skyLook) + lookPitch * 5;
+  tmpTarget.y += mix(1.1+.58*lunarRoom+1.04*veilView+.78*forestView+.25*gorgeView+1.84*libraryView+1.59*lakeView-.84*avenue-.94*grotto, 6.0, skyLook) + lookPitch * 5;
   focusK += ((secretFocus ? 1 : 0) - focusK) * Math.min(1, dt * 5);
   if (lastFocus && focusK > 0.001) tmpTarget.lerp(new THREE.Vector3(lastFocus.x, lastFocus.y, lastFocus.z), focusK * 0.85);
   camera.lookAt(tmpTarget);
@@ -6372,12 +6394,22 @@ if (import.meta.env.DEV) {
     goCave,
     mouseRig,
     camera,
+    scene, // (test hook)
+    renderer, // (test hook)
     setTimeOfDay,
     setWeather,
     get weather() { return { now: weatherNow, next: weatherNext, cloud: cloudAmt, rain: rainAmt }; },
     get owlState() { return owlState; },
     get rooms() { return Object.entries(homeState.all).map(([k, h]) => k + (h.group.visible ? " (SHOWING)" : "")); }, // (test hook)
     falls: FALLS_POS,
+    // (perf test hook: draw calls / triangles last frame, and how much is in the scene)
+    get perf() {
+      let objs = 0, vis = 0, meshes = 0, lights = 0;
+      scene.traverse((o) => { objs++; if (o.isMesh) meshes++; if (o.isLight) lights++; });
+      scene.traverseVisible(() => vis++);
+      const i = renderer.info;
+      return { calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs?.length, objs, vis, meshes, lights, ratio: renderer.getPixelRatio() };
+    },
     // lay out every recipe's crafted model in the den (visual checks)
     spawnAllCrafts() {
       RECIPES.forEach((r, i) => {
@@ -7211,6 +7243,14 @@ if(devParams.includes("frostpine")){
       if((nightBlend(dayTime)>.5)!==moonlit)lightWalk();
     },1000);
   }
+}
+if(devParams.includes("silverdoors")){
+  goCity("silverveil");setTimeOfDay(.84);placePlayer(1.45,-47,Math.PI+.72);
+  document.getElementById("hud").style.display="none";
+}
+if(devParams.includes("silverview")){
+  goCity("silverveil");placePlayer(-5,24,Math.PI-.21);
+  document.getElementById("hud").style.display="none";
 }
 if(devParams.includes("wildvista")){
   goOutside();

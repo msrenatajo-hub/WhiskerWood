@@ -18,12 +18,17 @@ export function homeMiniatures(state,catalog,rig,save,chime){
     }
     return models.get(key);
   }
+  function located(pos){
+    if(!pos||!room)return null;
+    if(pos.home===room.id)return pos;
+    return room.plan?.rooms.find(r=>r.id===pos.home)?.world(pos);
+  }
   function restore(){
     for(const g of models.values())g.removeFromParent();
     if(!room)return;
     for(const it of catalog){
-      const pos=positions[it.key];
-      if(!owned(it)||pos?.home!==room.id)continue;
+      const pos=located(positions[it.key]);
+      if(!owned(it)||!pos)continue;
       const g=model(it.key);
       g.position.set(pos.x,pos.y,pos.z);
       g.rotation.y=pos.rot;
@@ -54,7 +59,8 @@ export function homeMiniatures(state,catalog,rig,save,chime){
     let z=rig.position.z+Math.cos(angle)*draft.distance;
     const limit=room.door.z+.42;
     const scale=Math.min(1,limit/Math.max(.001,Math.hypot(x,z)));
-    x*=scale;z*=scale;
+    if(room.plan){const p={x,z};room.plan.limit(p);x=p.x;z=p.z}
+    else{x*=scale;z*=scale}
     // Cast from below ceiling beams so rugs, tables and mantels can support a piece.
     ray.ray.origin.set(x,3.45,z);
     const hits=ray.intersectObjects(room.group.children.filter(o=>!o.userData.homeMiniature),true);
@@ -114,8 +120,8 @@ export function homeMiniatures(state,catalog,rig,save,chime){
     if(!room||draft)return null;
     let best=null,nearest=1.45;
     for(const it of catalog){
-      const pos=positions[it.key];
-      if(pos?.home!==room.id||!owned(it))continue;
+      const pos=located(positions[it.key]);
+      if(!pos||!owned(it))continue;
       const d=Math.hypot(pos.x-rig.position.x,pos.z-rig.position.z);
       if(d<nearest){best=it;nearest=d}
     }
@@ -126,7 +132,7 @@ export function homeMiniatures(state,catalog,rig,save,chime){
     if(!goods.length)return '';
     return '<h4>Shop miniatures</h4>'+goods.map(it=>{
       const placed=positions[it.key];
-      const where=placed?(placed.home===room?.id?'In this house':'In another house'):'In chest';
+      const where=placed?(located(placed)?'In this house':'In another house'):'In chest';
       return `<div class="item"><span class="ic">${it.icon}</span><span class="nm">${it.name}<small>${where}</small></span>
       ${placed?`<button data-store="${it.key}">Store</button>`:''}
       <button data-mini="${it.key}">${placed?'Move':'Place'}</button></div>`;

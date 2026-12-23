@@ -467,13 +467,17 @@ export function initExtras(ctx) {
   }
   // the furniture inside the house you're in
   const decor=homeMiniatures(S,miniatureCatalog,ctx.mouseRig,save,ctx.chime);
-  let furnShown = null;
+  const furnShown = new WeakMap();
   function syncFurniture() {
     const h = ctx.homeNow();
     if (!h || !(S.homes && S.homes[h.id])) return;
-    if (furnShown && furnShown.id === h.id && furnShown.n === (S.homes[h.id].furn || []).length) return;
-    if (furnShown) furnShown.meshes.forEach((m) => m.parent && m.parent.remove(m));
-    const list = S.homes[h.id].furn || [];
+    for(const part of [h,...(h.plan?.rooms||[]).map(r=>r.wing)])syncPart(part);
+  }
+  function syncPart(h){
+    const shown=furnShown.get(h);
+    const list=S.homes[h.id]?.furn||[];
+    if(shown?.length===list.length)return;
+    shown?.forEach(m=>m.removeFromParent());
     const meshes = list.map((f) => {
       const m = buildFurniture(f.k);
       m.position.set(f.x, 0, f.z);
@@ -494,30 +498,31 @@ export function initExtras(ctx) {
       h.group.add(chest);
       h.group.userData.chest = { x: 2.2, z: h.door.z - 0.6 };
     }
-    furnShown = { id: h.id, n: list.length, meshes };
+    furnShown.set(h,meshes);
   }
   function furnInteract() {
     const h = ctx.homeNow();
     if (!h || !(S.homes && S.homes[h.id] && S.homes[h.id].owned)) return null;
     syncFurniture();
-    const c = h.group.userData.chest;
-    const list = (S.homes[h.id].furn ||= []);
-    if (!placing && c && near(c.x,c.z,1.6)) return {label:"open your furniture chest",act:openChest};
     const pickup=!placing && decor.pickup();
     if(pickup)return pickup;
-    for (let i = 0; i < list.length; i++) {
-      if (near(list[i].x, list[i].z, 1.2)) {
-        return { label: `pick up the ${FURNITURE.find((f) => f.key === list[i].k).name} (back to the chest)`, act: () => {
-          S.furnOwned[list[i].k] = (S.furnOwned[list[i].k] || 0) + 1;
-          list.splice(i, 1);
-          save();
-          syncFurniture();
-        } };
+    for(const {id,wing,world} of [{id:h.id,wing:h,world:p=>p},...(h.plan?.rooms||[])]){
+      const c=world(wing.group.userData.chest);
+      if(!placing&&near(c.x,c.z,1.6))return {label:"open your furniture chest",act:openChest};
+      const items=S.homes[id]?.furn||[];
+      for(const [i,item] of items.entries()){
+        const pos=world(item);
+        if(near(pos.x,pos.z,1.2))return {label:"pick up the "+FURNITURE.find(f=>f.key===item.k).name+" (back to the chest)",act:()=>{
+          S.furnOwned[item.k]=(S.furnOwned[item.k]||0)+1;
+          items.splice(i,1);save();syncFurniture();
+        }};
       }
     }
+    const list=(S.homes[h.id].furn ||= []);
     if (placing) {
       return { label: `put the ${FURNITURE.find((f) => f.key === placing).name} down here`, act: () => {
-        list.push({ k: placing, x: me().x + Math.sin(ctx.mouseRig.rotation.y) * 1.2, z: me().z + Math.cos(ctx.mouseRig.rotation.y) * 1.2, rot: ctx.mouseRig.rotation.y + Math.PI });
+        const piece={ k: placing, x: me().x + Math.sin(ctx.mouseRig.rotation.y) * 1.2, z: me().z + Math.cos(ctx.mouseRig.rotation.y) * 1.2, rot: ctx.mouseRig.rotation.y + Math.PI };
+        h.plan?.limit(piece);list.push(piece);
         S.furnOwned[placing]--;
         placing = null;
         save();

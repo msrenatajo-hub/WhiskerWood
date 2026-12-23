@@ -87,12 +87,43 @@ export function applyResolution(renderer) {
   const rows = RES_STEPS[resIndex];
   // (full sharpness = the screen's own pixel density — on a Retina Mac that's
   //  2 pixels per point; anything less gets stretched and looks BLURRY)
-  const ratio = rows ? rows / h : Math.min(window.devicePixelRatio || 1, 2);
+  const ratio = rows ? rows / h : autoRatio();
   renderer.setPixelRatio(ratio);
   renderer.setSize(w, h); // CSS size stays the full window
   // When a small picture is stretched up, show big square pixels instead of
   // letting the browser blur them together.
   renderer.domElement.style.imageRendering = rows ? "pixelated" : "auto";
+}
+
+// ---- 🏎️ speed: full sharpness, but never more pixels than the computer can keep up with ----
+// (a Retina screen at 2× draws FOUR times the pixels — we start at 1.5× and slide down to 1×
+//  automatically whenever the game feels slow, then creep back up when it's smooth again)
+let autoScale = Math.min(window.devicePixelRatio || 1, 1.5);
+function autoRatio() {
+  return Math.min(autoScale, window.devicePixelRatio || 1);
+}
+let perfLast = 0, perfAcc = 0, perfN = 0;
+/** Call once per frame. Watches the real frame time and nudges the drawing resolution. */
+export function autoResolution(renderer) {
+  if (RES_STEPS[resIndex]) return; // (a chosen N64 size stays put)
+  const now = performance.now();
+  const ms = perfLast ? now - perfLast : 16;
+  perfLast = now;
+  if (ms > 250) return; // (a background tab or a loading hiccup — ignore)
+  perfAcc += ms;
+  perfN++;
+  if (perfN < 90) return; // (judge ~1.5 seconds at a time)
+  const avg = perfAcc / perfN;
+  perfAcc = perfN = 0;
+  const max = Math.min(window.devicePixelRatio || 1, 1.5);
+  let next = autoScale;
+  if (avg > 24) next = Math.max(0.75, autoScale - 0.25); // slower than ~40 fps → fewer pixels
+  else if (avg < 15 && autoScale < max) next = Math.min(max, autoScale + 0.125); // smooth → a bit sharper
+  if (next !== autoScale) {
+    autoScale = next;
+    renderer.setPixelRatio(autoRatio());
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
 }
 
 /** V key: full → 480 → 360 → 240 → full… Returns a label for the HUD. */

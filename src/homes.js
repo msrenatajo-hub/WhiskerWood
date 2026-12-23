@@ -1,3 +1,4 @@
+import {cottagePlan} from './cottagePlan.js';
 // ------------------------------------------------------------
 //  🏡  HOMES — your house in each Great City (and your den's walls).
 //
@@ -135,7 +136,7 @@ export function buildHomeInterior(id) {
     group.add(beam);
   }
   // the door (south, +z)
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.6), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.6), new THREE.MeshBasicMaterial({ color: clover?0x714026:0x000000 }));
   door.position.set(0, 1.3, R - 0.05);
   door.rotation.y = Math.PI;
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), M(0xc8a03a, { metalness: 0.5 }));
@@ -186,6 +187,7 @@ export function buildHomeInterior(id) {
     angles.push(a);
   }
   const slots = makeWallSlots(group, { x: 0, z: 0 }, R, 2.4, angles);
+  const plan=clover?cottagePlan(group,wall,R,solid,buildHomeInterior):null;
   return {
     id,
     name: T.name,
@@ -193,17 +195,12 @@ export function buildHomeInterior(id) {
     slots,
     door: { x: 0, z: R - 1 },
     spawn: { x: 0, z: R - (clover ? 3.8 : 2), face: Math.PI },
-    constrainCamera: clover ? (p) => {
-      const d=Math.hypot(p.x,p.z);
-      if(d>R-.65){p.x*=(R-.65)/d;p.z*=(R-.65)/d}
-      p.y=Math.min(4.03,p.y);
-    } : undefined,
+    plan,
+    constrainCamera:plan?.constrainCamera,
     constrain(p) {
       const d = Math.hypot(p.x, p.z);
-      if (d > R - 0.6) {
-        p.x *= (R - 0.6) / d;
-        p.z *= (R - 0.6) / d;
-      }
+      if(plan)plan.limit(p);
+      else if(d>R-.6){p.x*=(R-.6)/d;p.z*=(R-.6)/d}
       for (const c of solid) {
         const dx = p.x - c.x;
         const dz = p.z - c.z;
@@ -240,7 +237,7 @@ function buildRoom(id, o) {
   const door = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.6), new THREE.MeshBasicMaterial({ color: 0x000000 }));
   door.position.set(0, 1.3, R - 0.05);
   door.rotation.y = Math.PI;
-  group.add(door);
+  if(o.kind!=="addition")group.add(door);
   const lamp = new THREE.PointLight(0xffd0a0, 20, R * 3, 1.4);
   lamp.position.set(0, 4.2, 0);
   const shade = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe0b0 }));
@@ -248,7 +245,7 @@ function buildRoom(id, o) {
   group.add(lamp, shade);
   const solid = [];
   // the name, painted over the far wall
-  {
+  if(o.kind!=="addition"){
     // (🪧 crisp, high-res, unlit — see signs.js)
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.8), new THREE.MeshBasicMaterial({ map: signTexture(o.name, "wood", 5.2 / 0.8), toneMapped: false }));
     sign.position.set(0, 3.1, -R + 0.75); // (in front of the curved wall, so its ends show)
@@ -357,7 +354,7 @@ function buildRoom(id, o) {
   }
   return {
     id,
-    name: o.name,
+    name: o.name,wall,solid,
     constrainCamera(p) {
       const d = Math.hypot(p.x,p.z);
       if (d > R-.28) { p.x *= (R-.28)/d; p.z *= (R-.28)/d; }

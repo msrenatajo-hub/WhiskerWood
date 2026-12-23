@@ -282,6 +282,7 @@ export function initPhase13(api) {
     const s = p13();
     if (ctx.world() === "roothaven") {
       buildDescent();
+      if (descent && near(descent.x, descent.z, 3.4) && !(st.p12 && st.p12.apprentice)) return { label: "🧑‍🎓 you need your apprentice first — ask Headmaster Bramble at the school", act: () => ctx.say("🧑‍🎓 Not without an apprentice! Go to the Fallen Log School and ask Headmaster Bramble first.", true) };
       if (descent && near(descent.x, descent.z, 3.4)) return { label: s.done ? "climb down the Great Descent to the Underglow 🌑" : "climb down the Great Descent 🌑", act: enterUnderglow };
       return null;
     }
@@ -328,7 +329,8 @@ export function initPhase13(api) {
     // (Life Goals are OPTIONAL: the story carries on a little while after Phase 12 begins)
     if (st.phase === 12 && st.p12 && st.p12.started && !p13().started && !ctx.playing() && ctx.quadMouse()) {
       p13Wait = (p13Wait || 0) + dt;
-      if (p13Wait > 90 || st.p12.legend) begin();
+      if (st.p12.apprentice && p13Wait > 5) begin(); // (Sprig MUST join you first — no Underglow without your apprentice)
+      if (!st.p12.apprentice) p13Wait = 0;
     }
     if (st.phase < 13) return;
     const s = p13();

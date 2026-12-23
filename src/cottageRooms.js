@@ -64,7 +64,13 @@ export function addKitchen(room,solid,R){
   pot(k,cream,-1.52,1.42,.55,.45,.14);
   for(const s of [-1,0,1])mesh(k,new T.SphereGeometry(.165,9,7),0xd33b21,-1.52+s*.224,1.64,.55+s*s*.16);
   lamp(k,0,1.6,1.64,6);
-  door(windowBay(room,Math.PI*.75,R-.47),'Cottage additions');
+  const plans=windowBay(room,Math.PI*.75,R-.52);
+  box(plans,wood,0,1.91,0,2.44,1.96,.18);
+  box(plans,cream,0,1.92,.11,2.22,1.75,.06);
+  for(const i of [-1,0,1]){
+    mesh(plans,new T.TorusGeometry(i?.285:.4,.028,6,24),green,i*.73,1.9,.16);
+  }
+  plaque(plans,'Cottage additions',2.74,3.13);
 }
 export function furnishWing(room,solid,id){
   const sun=id==='clover-sunroom';

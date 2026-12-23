@@ -552,17 +552,12 @@ function fillBiomes(group, colliders, landmarks, shade) {
       // one InstancedMesh per sector, so the camera can CULL whole groves
       // it isn't looking at — instead of drawing every plant in the world
       // every frame. Small things also skip the shadow pass entirely.
-      const sectors = new Map();
-      for (const p of list) {
-        const key = Math.floor(p.x / 300) * 97 + Math.floor(p.z / 300);
-        if (!sectors.has(key)) sectors.set(key, []);
-        sectors.get(key).push(p);
-      }
+      const sectors = tilesOf(list, 200);
       const throwsShadow = targetHeightFor(url) >= 6; // trees + bushes only
       for (const src of parts) {
         const geo = src.geometry.clone();
         geo.applyMatrix4(src.matrixWorld); // bake to world size, grounded
-        for (const chunk of sectors.values()) {
+        for (const chunk of sectors) {
           const inst = new THREE.InstancedMesh(geo, src.material, chunk.length);
           chunk.forEach((p, i) => {
             _gq.setFromAxisAngle(_gup, p.rot);
@@ -573,6 +568,7 @@ function fillBiomes(group, colliders, landmarks, shade) {
           inst.castShadow = throwsShadow;
           inst.receiveShadow = true;
           inst.computeBoundingSphere(); // tight bounds -> real frustum culling
+          farCullAdd(inst, url);
           group.add(inst);
         }
       }
@@ -2766,6 +2762,7 @@ function updateCritters(t, center) {
 
 /** Advance every outdoor effect. Called each frame from the game loop. */
 export function updateOutsideFX(time, center, night = 0, rain = 0) {
+  updateFarCull(center);
   // 🏡 the cottage chimney: smoke drifting up and away
   for (const puff of denSmoke) {
     const k = ((time * 0.35 + puff.userData.smoke * 0.25) % 1);
@@ -3610,10 +3607,11 @@ export function buildObject(entry) {
   root.userData.collide = colliderRadius(entry); // 0 = walk-through scenery
 
   if (entry.modelUrl) {
-    getBaseModel(entry.modelUrl).then((base) => {
+    root.userData.model = getBaseModel(entry.modelUrl).then((base) => {
       const m = base.clone(true); // a cheap copy of the shared model
       root.add(m);
       if (entry.textureHint) applyTextureHint(m, entry.textureHint);
+      return m;
     });
   } else {
     const lm = buildPlace(entry.kind, entry);
@@ -3647,7 +3645,7 @@ export function buildObject(entry) {
 
 // Build the whole outdoors from a layout (defaults to the map layout).
 // Returns the group, the list of editable objects, and the ground mesh.
-export function buildOutside(layout) {
+export function buildOutside(layout, opts = {}) {
   const group = new THREE.Group();
   // sculpted terrain must be live BEFORE the ground mesh samples it
   const layIn = layout && layout.length ? layout : DEFAULT_LAYOUT;
@@ -3952,7 +3950,55 @@ export function buildOutside(layout) {
     if (entry.kind === "tallgrass") createTallGrassMaze(group, entry.x || 0, entry.z || 0);
   }
 
+  if (opts.batch) batchLayoutModels(group, objects); // (the game only — editors keep every object separate)
+
   return { group, objects, ground, colliders };
+}
+
+// SPEED: the ~800 hand-placed layout models (clover, grass, ferns, bushes…)
+// were each drawn on their own — thousands of draw calls. Once they've
+// loaded, every model kind is redrawn as a few culled InstancedMeshes (one
+// per map tile) and the originals go invisible. They stay in the world, so
+// colliders, climbing heights and the object list all still work.
+function batchLayoutModels(group, objects) {
+  const list = objects.filter((o) => o.entry.modelUrl && !/\/animals\//.test(o.entry.modelUrl) && !o.entry.textureHint && o.root.userData.model); // (animals move — leave them be)
+  Promise.all(list.map((o) => o.root.userData.model.then((m) => ({ o, m }), () => null))).then((rows) => {
+    const byUrl = new Map();
+    for (const r of rows) {
+      if (!r) continue;
+      const k = r.o.entry.modelUrl;
+      if (!byUrl.has(k)) byUrl.set(k, []);
+      byUrl.get(k).push({ x: r.o.root.position.x, z: r.o.root.position.z, root: r.o.root, m: r.m });
+    }
+    const rel = new THREE.Matrix4();
+    group.updateWorldMatrix(true, false);
+    const toGroup = group.matrixWorld.clone().invert(); // (instances live inside the group)
+    for (const items of byUrl.values()) {
+      if (items.length < 2) continue; // (a one-off is no cheaper batched)
+      for (const it of items) it.root.updateMatrixWorld(true);
+      const parts = []; // the meshes of the model, in the same order on every copy
+      items[0].m.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) parts.push(o); });
+      if (!parts.length) continue;
+      const tall = targetHeightFor(items[0].root.userData.entry?.modelUrl || "") >= 6;
+      for (const tile of tilesOf(items, 200)) {
+        const meshesOf = tile.map((it) => { const a = []; it.m.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) a.push(o); }); return a; });
+        parts.forEach((src, pi) => {
+          const inst = new THREE.InstancedMesh(src.geometry, src.material, tile.length);
+          tile.forEach((it, i) => {
+            const mesh = meshesOf[i][pi] || src;
+            rel.multiplyMatrices(toGroup, mesh.matrixWorld); // (this copy's part, in group space)
+            inst.setMatrixAt(i, rel);
+          });
+          inst.castShadow = tall;
+          inst.receiveShadow = true;
+          inst.computeBoundingSphere();
+          farCullAdd(inst, items[0].root.userData.entry.modelUrl);
+          group.add(inst);
+        });
+        for (const it of tile) it.m.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) o.visible = false; });
+      }
+    }
+  });
 }
 
 // ------------------------------------------------------------
@@ -3961,13 +4007,44 @@ export function buildOutside(layout) {
 //  re-scatters itself around the player as they roam. Placement comes from
 //  hashing the world grid, so the same spot always grows the same grass.
 // ------------------------------------------------------------
+// SPEED: small plants far away are only a pixel or two — so tiles of them
+// stop drawing past a distance that grows with the plant's size (a clover
+// fades out sooner than a bush). Giant trees always draw.
+const farCull = [];
+function farCullAdd(inst, url) {
+  const h = targetHeightFor(url || "");
+  if (h >= 45 || !inst.boundingSphere) return;
+  farCull.push({ inst, c: inst.boundingSphere.center, r: inst.boundingSphere.radius, cut: Math.max(110, 60 * h) });
+}
+let farCullTick = 0;
+function updateFarCull(center) {
+  if (++farCullTick % 12) return; // (a few times a second is plenty)
+  for (const f of farCull) {
+    const d = Math.hypot(f.c.x - center.x, f.c.z - center.z) - f.r;
+    f.inst.visible = d < f.cut;
+  }
+}
+
+// SPEED: chop a list of placements ({x, z, …}) into square map tiles, so
+// each tile can be its own InstancedMesh with tight bounds — the camera then
+// skips every tile it isn't looking at instead of drawing the whole world.
+function tilesOf(list, size, ox = 0, oz = 0) {
+  const tiles = new Map();
+  for (const p of list) {
+    const key = Math.floor((p.x + ox) / size) * 1000 + Math.floor((p.z + oz) / size);
+    if (!tiles.has(key)) tiles.set(key, []);
+    tiles.get(key).push(p);
+  }
+  return [...tiles.values()];
+}
+
 const grassFields = [];
 
 function createGrassFields(group) {
   // Field grass stays SHORT — you can always see over it (only the Tall
   // Grass biome's maze towers overhead). sMin/sVar set each tuft's size.
   const KINDS = [
-    { url: "/models/nature/Grass_Wispy_Tall.gltf", count: 4200, cell: 6, radius: 150, sMin: 0.22, sVar: 0.22 },
+    { url: "/models/nature/Grass_Wispy_Tall.gltf", count: 2300, cell: 6, radius: 110, sMin: 0.22, sVar: 0.22 },
     { url: "/models/nature/Grass_Common_Short.gltf", count: 3200, cell: 5, radius: 115, sMin: 0.35, sVar: 0.3 },
   ];
   // The same hashed grid as the swaying grasses, with clustered wildflowers.
@@ -4044,9 +4121,7 @@ function createTallGrassMaze(group, cx, cz) {
     const R = 130; // how far the maze spreads from the landmark
     const CELL = 2.4; // spacing — tight enough to be a solid wall of stems
     const cap = 11000;
-    const inst = new THREE.InstancedMesh(geo, mat, cap);
-    inst.frustumCulled = false;
-    inst.receiveShadow = true;
+    const spots = []; // (tiled into culled meshes below — SPEED)
 
     let placed = 0;
     const span = Math.ceil(R / CELL);
@@ -4069,13 +4144,19 @@ function createTallGrassMaze(group, cx, cz) {
         const s = 1.6 + hash2(gx * 7.7, gz * 5.1) * 1.2;
         _gq.setFromAxisAngle(_gup, h1 * Math.PI * 2);
         _gm4.compose(_gpos.set(x, terrainHeight(wx, wz), z), _gq, _gscl.set(s * 0.8, s, s * 0.8));
-        inst.setMatrixAt(placed++, _gm4);
-        if (placed >= cap) break outer;
+        spots.push({ x, z, m: _gm4.clone() });
+        if (++placed >= cap) break outer;
       }
     }
-    inst.count = placed;
-    inst.position.set(cx, 0, cz);
-    group.add(inst);
+    // SPEED: ~40 walls-tiles instead of one 11,000-tuft mesh drawn from anywhere in the world
+    for (const tile of tilesOf(spots, 40)) {
+      const inst = new THREE.InstancedMesh(geo, mat, tile.length);
+      tile.forEach((p, i) => inst.setMatrixAt(i, p.m));
+      inst.receiveShadow = true;
+      inst.position.set(cx, 0, cz);
+      inst.computeBoundingSphere();
+      group.add(inst);
+    }
   });
 }
 
@@ -4172,19 +4253,21 @@ function scatterMerged(group, colliders, geo, list, collideK, matOpts = {}) {
     flatShading: true,
     ...matOpts,
   });
-  const inst = new THREE.InstancedMesh(geo, mat, list.length);
   if (!geo.boundingBox) geo.computeBoundingBox();
   const geoTop = geo.boundingBox.max.y;
-  list.forEach((p, i) => {
-    _gq.setFromAxisAngle(_gup, p.rot);
-    _gm4.compose(_gpos.set(p.x, p.y, p.z), _gq, _gscl.set(p.s, p.s, p.s));
-    inst.setMatrixAt(i, _gm4);
-    if (collideK) colliders.push({ x: p.x, z: p.z, r: collideK * p.s, top: p.y + geoTop * p.s }); // (top: for climbing)
-  });
-  inst.castShadow = true;
-  inst.receiveShadow = true;
-  inst.frustumCulled = false;
-  group.add(inst);
+  for (const tile of tilesOf(list, 200)) { // (SPEED: culled map tiles, not one world-wide mesh)
+    const inst = new THREE.InstancedMesh(geo, mat, tile.length);
+    tile.forEach((p, i) => {
+      _gq.setFromAxisAngle(_gup, p.rot);
+      _gm4.compose(_gpos.set(p.x, p.y, p.z), _gq, _gscl.set(p.s, p.s, p.s));
+      inst.setMatrixAt(i, _gm4);
+      if (collideK) colliders.push({ x: p.x, z: p.z, r: collideK * p.s, top: p.y + geoTop * p.s }); // (top: for climbing)
+    });
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    inst.computeBoundingSphere();
+    group.add(inst);
+  }
 }
 
 function decorateWorld(group, colliders, landmarks) {

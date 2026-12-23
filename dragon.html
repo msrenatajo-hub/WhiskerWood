@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WhiskerWood • The Great Red Dragon</title>
+<style>
+body{margin:0;background:radial-gradient(ellipse at 55% 42%,#554056,#201829 60%,#0c0b15);color:#ffdcaa;overflow:hidden}
+header,footer{position:fixed;left:5%;top:6%;font:12px system-ui;letter-spacing:.24em;pointer-events:none}
+h1{font:clamp(23px,4vw,52px) Georgia;margin:8px 0;letter-spacing:0;color:#fff0d9}
+footer{top:auto;bottom:5%;pointer-events:auto;letter-spacing:0}
+button{background:#201624bd;border:1px solid #ac8059;color:inherit;border-radius:24px;padding:10px 16px;cursor:pointer}
+button:hover{background:#79372a}
+</style>
+<header>WHISKERWOOD &nbsp; / &nbsp; BESTIARY<h1>The Great Red Dragon</h1></header>
+<footer><p>Drag to orbit · Scroll to zoom</p><button id="full">Wingspan</button> <button id="face">Fangs</button> <button id="back">Rider view</button> <button id="pause">Pause</button></footer>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {greatDragon,soar} from './src/greatDragon.js';
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(36,1,.03,150),renderer=new T.WebGLRenderer({antialias:true,alpha:true});
+document.body.append(renderer.domElement);
+const controls=new OrbitControls(cam,renderer.domElement),dragon=greatDragon();
+scene.add(dragon,new T.HemisphereLight(0xffeedd,0xb688b0,1.6));
+for(const [color,x,y,z,power] of [[0xffd5aa,5,8,5,3],[0x94bdff,-5,4,-6,4],[0xff6032,0,-4,2,1.4]]){
+ const light=new T.DirectionalLight(color,power);light.position.set(x,y,z);scene.add(light);
+}
+function resize(){cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(innerWidth,innerHeight)}
+resize();window.onresize=resize;
+function shot(x,y,z,a,b){cam.position.set(x,y,z);controls.target.set(0,a,b);controls.update()}
+const button=id=>document.getElementById(id);
+button('full').onclick=()=>shot(12,9,Math.max(21,29/cam.aspect),.5,0);
+button('face').onclick=()=>shot(4.4,4,10.4,3,4.4);
+button('back').onclick=()=>shot(0,7,-22,.5,0);
+button('full').click();
+let paused=false,t=0;
+button('pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'Play':'Pause'};
+const clock=new T.Clock();
+renderer.setAnimationLoop(()=>{const dt=clock.getDelta();if(!paused)t+=dt;soar(dragon.userData,t);renderer.render(scene,cam)});
+</script>

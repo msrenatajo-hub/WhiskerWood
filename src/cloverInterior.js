@@ -20,6 +20,7 @@ export function furnishClover(room, radius, solid, bed, rug) {
     const g=new T.Group();
     g.position.set(Math.sin(angle)*(radius-.38),0,Math.cos(angle)*(radius-.38));
     g.rotation.y=angle+Math.PI;
+    if(Math.abs(Math.cos(angle))<.001)g.userData.bay=Math.sign(Math.sin(angle));
     room.add(g);return g;
   }
   for(let i=-18;i<=18;i++){

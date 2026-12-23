@@ -1,3 +1,4 @@
+import {silverDoors} from './silverRooms.js';
 import {sanctuary} from './moonSanctuary.js';
 import {trimBurrow,workshopDisplay} from './burrowCraft.js';
 import {workshop as burrowKit} from './sceneryKit.js';
@@ -3659,6 +3660,8 @@ function initEverboughMarket(group, H, api) {
 }
 export function initTerraceMarket(city,api){
   const lunar=city.id==="silverveil";
+  const doorway=lunar?silverDoors(city,{register:registerRoom,enter:shopHouseEnter,
+    shop:stall=>openEverStall(stall,api),telescope:api.telescope,mouse:buildThistle}):null;
   const spots=Object.entries(lunar?silverShops:rootShops).map(([id,stall],i)=>{
     const x=(lunar?12:44)+i*6,z=lunar?-44:-20;
     const stand=buildStall(id);
@@ -3692,6 +3695,8 @@ export function initTerraceMarket(city,api){
   const light=new THREE.PointLight(lunar?0xcecdff:0xffcd95,48,21,1.4);
   light.position.set(lunar?18:53,5,lunar?-39:-15);city.group.add(light);
   return p=>{
+    const door=doorway?.(p);
+    if(door)return door;
     const spot=spots.find(({x,z})=>Math.hypot(p.x-x,p.z-z-1.5)<2.15);
     return spot?{label:"browse "+spot.stall.vendor+"’s stall",act:()=>openEverStall(spot.stall,api)}:null;
   };
