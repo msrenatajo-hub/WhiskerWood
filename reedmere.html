@@ -1,0 +1,47 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reedmere · Lighthouse Lagoon</title>
+<style>
+body{margin:0;background:linear-gradient(#80bfc9,#ffefd0);overflow:hidden;color:#fff6d4}
+header,nav{position:fixed;left:50%;transform:translateX(-50%);background:#103c39ed;border:1px solid #d5b65f;box-shadow:0 5px 18px #06252450;text-align:center;border-radius:22px}
+header{top:14px;padding:8px 28px;font:26px Georgia}small{display:block;font:10px system-ui;letter-spacing:.28em;color:#ffe4a0}
+nav{bottom:14px;padding:5px;width:max-content;max-width:94vw}
+button,a{font:600 13px system-ui;padding:8px 12px;color:inherit;background:none;border:0;border-radius:18px;cursor:pointer;text-decoration:none;display:inline-block}
+button:hover,button.active,a:hover{background:#ffdc81;color:#163f33}canvas{display:block;cursor:grab}
+</style>
+<header>Reedmere<small>LIGHTHOUSE LAGOON</small></header>
+<nav><button>Harbor</button><button>Beacon</button><button>Cottages</button><button>Market</button><button>Jetty</button><button>Willows</button><button>Buoys</button><button>Houseboats</button><button>Map</button><button id="night">Night</button><a href="/?reedmere=1">Play ↗</a></nav>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {reedmereFireflies} from './src/riverRun.js';
+import {buildCity} from './src/cities.js';
+import {initCityLife} from './src/cityLife.js';
+const city=buildCity('reedmere');
+const life=initCityLife(city,{mouse:new T.Group()});
+city.props.gates[0].setState("next");
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(46,1,.12,420),renderer=new T.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));document.body.append(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.maxPolarAngle=1.52;controls.minDistance=2;controls.maxDistance=240;
+const sky=new T.HemisphereLight(0xfff7dc,0xb2ae85,1.54),sun=new T.DirectionalLight(0xffe2aa,2.1);
+sun.position.set(35,52,24);
+scene.add(city.group,sky,sun);city.group.visible=true;
+scene.fog=new T.FogExp2(0xc3dfda,.006);
+const views=[[3,13,73,0,6,28],[18,15,34,0,11,0],[59,4.4,-19,70,3.65,-20],[-46,10,96,-46,1,82],[12,6,34,28,1,23],[-4,6,28,-13,5,50],[21,3.25,23,14,1.44,30],[2,5,-27,13,2,-41],[0,162,103,0,0,5]];
+const buttons=[...document.querySelectorAll('button')];
+views.forEach((v,i)=>buttons[i].onclick=()=>{
+  buttons.slice(0,views.length).forEach((b,j)=>b.classList.toggle('active',i===j));
+  camera.position.set(...v.slice(0,3));controls.target.set(...v.slice(3));controls.update();
+});
+buttons[views.length].onclick=()=>{
+ const n=buttons[views.length].classList.toggle('active');
+ sky.color.set(n?0x859bff:0xfff7dc);sky.intensity=n?.64:1.54;sun.intensity=n?.65:2.1;
+ sun.color.set(n?0xa3bfff:0xffe2aa);scene.fog.color.set(n?0x141e40:0xc3dfda);
+ document.body.style.background=n?'#101b34':'';
+ const {beam,lamp,beamLight}=city.props.light;beam.visible=n;lamp.material.color.set(n?0xffdc80:0x56423b);beamLight.intensity=n?60:0;
+};
+onresize=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)};
+onresize();buttons[0].click();
+let last=0;
+renderer.setAnimationLoop(ms=>{if(ms-last<32)return;city.update(ms*.001,(ms-last)*.001,camera.position);life.update(ms*.001,Math.min(.05,(ms-last)*.001));reedmereFireflies(city,ms*.001,buttons[views.length].classList.contains("active")?1:0);last=ms;renderer.render(scene,camera)});
+</script>

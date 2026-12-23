@@ -1,5 +1,6 @@
 import {buildBridge} from './boughBridge.js';
 import * as T from 'three';
+export const fairground={x:12,y:7.1,z:37.5,r:4.1};
 export const cottage={x:1,y:7.85,z:48,r:5.6,step:7.5};
 export const garden={x:10.45,z:cottage.z,y:cottage.y,r:4.9};
 export const beds=[-1,1].flatMap(side=>[-1,0,1].map(i=>({
@@ -188,10 +189,10 @@ export function buildEverbough(game=null){
    const a=i*2.4,r=Math.sqrt(rand())*14;
    bush(-7+Math.sin(a)*r,31-r*.095+rand()*1.9,-17+Math.cos(a)*r,2.86+rand()*2.69);
  }
- game?.solid(-7,-10.79,2.13);
+ for(let j=-4;j<=4;j++)game?.solid(-7+j*1.08,-13.03,.93);
  game?.solid(19,-18,1.57);
  if(game){
-   game.door('library',-7,-10.79,2.13,.95);
+   game.door('library',-7,-12.26,0,0);
    function portal(id,x,y,z,r,a){
      game.door(id,x,z,r,a);
      const panel=(color,d,w,h)=>box(color,x+Math.sin(a)*d,y+h/2,z+Math.cos(a)*d,w,h,.14,0,a);
@@ -205,12 +206,12 @@ export function buildEverbough(game=null){
    portal('archive',-30.8,11,-9.3,1.69*1.12,-1.8);
    portal('studio',-24.83,11,-8,1.28*1.12,1.5);
  }
- box(dark,-7,18,-16,10.1,10,.98);
+ box(dark,-7,18,-14.56,10.1,10,.98);
  for(let i=0;i<7;i++){
-   box(oak,-7,13.59+i*1.19,-15.18,10,.15,1.08);
+   box(oak,-7,13.59+i*1.19,-13.74,10,.15,1.08);
    for(let j=0;j<29;j++){
      const h=rand()*.44+.53;
-     box(pick([0x862e22,0xb07b31,0x40574e,0x654635,0x914531]),-11.65+j*.33,13.68+i*1.19+h/2,-15.13,.288,h,.65);
+     box(pick([0x862e22,0xb07b31,0x40574e,0x654635,0x914531]),-11.65+j*.33,13.68+i*1.19+h/2,-13.69,.288,h,.65);
    }
  }
  const arch=[];
@@ -221,8 +222,47 @@ export function buildEverbough(game=null){
    hut(-7+s*7.45,13,-13,.7,teal,-s*.5,s<0?'inkwell':'glowworth');
    for(let i=0;i<5;i++)bush(-7+s*(4+rand()*3),13.31,-9+rand()*2,1.03);
  }
- cylinder(oak,-7,13.83,-10.79,2.13,.35,disc);cylinder(timber,-7,13.38,-10.79,.52,.84);
- for(let i=0;i<9;i++)box(pick([0x883332,cream]),-8.46+rand()*3,14.07,-10.7+rand(),.51,.12,.67,0,rand());
+ // Keep the seeded placements in the other districts unchanged.
+ for(let i=0;i<36;i++)rand();
+ // Paired panel doors under a fanlight at the centre of the book arch.
+ const walnut=0x57271f,verdigris=0x174544;
+ box(walnut,-7,14.59,-13.04,3.84,3.16,.56);
+ put(disc,verdigris,-7,16.13,-13.03,1.92,.46,1.92,Math.PI/2);
+ for(let i=0;i<=16;i++){
+   const a=Math.PI*i/16;
+   const x=-7+1.91*Math.cos(a),y=16.13+1.91*Math.sin(a);
+   box(i%2?timber:oak,x,y,-12.72,.38,.42,.46,0,0,a);
+   if(i%2===0)beam(brass,[-7,16.13,-12.73],[x,y,-12.73],.036);
+   lump(glow,x,y,-12.47,.049,.049,.049);
+ }
+ for(const r of [.52,1.61,1.74,2.12]){
+   const arc=Array.from({length:33},(_,i)=>[-7+r*Math.cos(i*Math.PI/32),16.13+r*Math.sin(i*Math.PI/32),-12.47]);
+   path(brass,arc,.043);
+ }
+ for(const s of [-1,1]){
+   const x=-7+s*.88;
+   box(verdigris,x,14.65,-12.67,1.69,2.99,.17);
+   for(const y of [13.82,15.31]){
+     box(walnut,x,y,-12.54,1.36,1.23,.13);
+     box(0x773c29,x,y,-12.46,1.21,1.06,.09);
+     for(const d of [-1,1]){
+       box(brass,x+d*.63,y,-12.39,.041,1.14,.04);
+       box(brass,x,y+d*.57,-12.39,1.3,.041,.04);
+     }
+     box(brass,x,y,-12.38,.49,.49,.046,0,0,Math.PI/4);
+     box(verdigris,x,y,-12.34,.39,.39,.057,0,0,Math.PI/4);
+     lump(glow,x,y,-12.3,.083,.129,.065);
+   }
+   cylinder(walnut,-7+s*1.94,14.61,-12.73,.221,3.2);
+   for(const y of [13.21,13.38,15.97,16.12])cylinder(brass,-7+s*1.94,y,-12.73,.28,.1);
+   put(rim,brass,-7+s*.254,14.43,-12.26,.137,.184,.21);
+   lump(brass,-7+s*.254,14.59,-12.29,.087,.095,.095);
+   lamp(-7+s*2.72,13,-12.6);
+ }
+ box(brass,-7,14.65,-12.5,.057,3.04,.14);
+ box(brass,-7,16.13,-12.49,3.76,.098,.12);
+ box(0x772033,-7,13.086,-10.42,3.64,.021,4.26);
+ for(const s of [-1,1])box(brass,-7+s*1.65,13.102,-10.42,.048,.014,4.26);
 
  district(districts[1][0]);
  deck(15,17,-17,7,[-1.57,0]);
@@ -274,12 +314,15 @@ export function buildEverbough(game=null){
      box(pick([0xc6ae83,0xd1bb94,0xbea787]),3+r*Math.sin(a),8.067,9+r*Math.cos(a),r*.126,.091,.61,0,a);
    }
  }
+ const plazaSection=section;
+ if(!game)district("Fountain preview");
  for(const [r,h,y,c] of [[2.91,.26,8.16,slate],[2.64,.39,8.44,stone],[2.41,.1,8.66,0x5dacb2],[.74,1.24,9.2,slate],[1.29,.26,9.86,stone],[1.12,.11,10.04,0x66bbbd],[.41,1.15,10.54,slate]])cylinder(c,3,y,9,r,h,disc);
  put(gem,0x96e3ee,3,11.43,9,.5,.93,.5);
  for(let j=0;j<6;j++){
    const a=j*tau/6;
    path(0x9bdae2,Array.from({length:8},(_,i)=>[3+Math.cos(a)*(1+i*.17),10.04+.113*i-.043*i*i,9+Math.sin(a)*(1+i*.17)]),.055);
  }
+ if(!game)district("Day stalls preview");
  const colors=[0xc5832b,violet,teal,0x993734,0x435589,0xab4834,0xd59b2c,0x895f97];
  if(!game)for(const [i,a] of [.41,1.37,2.06,2.94,3.98,4.38,5.79,5.02].entries()){
    const X=3+8*Math.sin(a),Z=9+8*Math.cos(a),c=colors[i];
@@ -292,6 +335,7 @@ export function buildEverbough(game=null){
    box(brass,...local(0,2.91,0),.11,.114,2.75,0,a);
    lamp(...local(1.27,0,-.92));
  }
+ section=plazaSection;
  // Small merchant balconies outside the trading ring.
  for(const [x,y,z,c] of [[22,10,5,0xb7572f],[-14,9,6,0xb04a5a],[19,13,-4,blue]]){
    deck(x,y,z,4.1,[0,1.57,-1.57]);if(!game)hut(x,y,z-.6,1.04,c,-Math.sign(x)*.47);
@@ -391,12 +435,24 @@ export function buildEverbough(game=null){
      bush(x+Math.sin(a)*r*.96,y-1.75-rand()*.88,z+Math.cos(a)*r*.96,.35+rand()*.81);
    }
  }
+ if(!game)district("Plaza crowd preview");
  if(!game)for(let j=0;j<50;j++){
    const x=-6+rand()*8,z=7+rand()*7;
    if(Math.hypot(x-3,z-9)<3.3||Math.hypot(x-3,z-9)>6.9||j%3)continue;
    cylinder(pick([teal,violet,honey]),x,8.42,z,.19,.6,taper);
    lump(cream,x,8.84,z,.194,.196,.216);
    for(const d of [-1,1])lump(oak,x+.16*d,8.98,z,.093,.101,.08);
+ }
+ if(game){
+   // A separate landing southeast of Greenhollow, clear of the docks and garden.
+   district('Fairground');
+   const f=fairground;
+   deck(f.x,f.y,f.z,f.r,[],false);
+   bridge([[6.74,villageY,32.96],[8.12,f.y,34.15],[9.25,f.y,35.13]],2.2);
+   for(const side of [-1,1]){
+     lamp(f.x+side*3.22,f.y,f.z);
+     lamp(f.x,f.y,f.z+side*3.22);
+   }
  }
  if(game){
    district('Clover Rise');

@@ -16,10 +16,12 @@ export function branchDoors(group,H,api,stalls,registerRoom,buildThistle,openSho
     const vendor=stalls.find(s=>s.display===id);
     const stall=resident?null:vendor;
     const name=names[id], key='room:branch-'+id;
+    if(id!=="library"){
     const sign=signBoard(name,{w:4.6,h:.92,style:resident?'leaf':'wood'});
     sign.rotation.y=face;
     sign.position.set(x,H(x,z)+4.15,z);
     group.add(sign);
+    }
     const rug=vendor?.tunic ?? (id==='observatory'?0x26365b:0x45674d);
     let displays;
     registerRoom(key,{

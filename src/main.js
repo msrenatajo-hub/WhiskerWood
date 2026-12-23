@@ -1,3 +1,7 @@
+import {keeperMantle} from './keeperMantle.js';
+import {openWardrobe} from './wardrobeView.js';
+import {localBounds} from './frostDoors.js';
+import {nightBlend,lampSites,stalls as moonStalls} from './moonMarket.js';
 import {addresses,createBough,visits} from './everboughWalk.js';
 // ============================================================
 //  WhiskerWood — a low-poly mouse life simulator 🐭
@@ -12,6 +16,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RECIPES } from "./recipes.js";
 import { whereToFind, placesFor, keyOf, allIngredientKeys } from "./ingredients.js";
 import { showTutorialOnce } from "./tutorial.js";
+import { glowTexture } from "./phase2.js";
 import { dressPlayer, breathe, stride, stepPhase, hopPose } from "./thistle.js";
 import { buildOutside, terrainHeight, updateOutsideFX, MOUND_RADIUS, WORLD_RADIUS, SPAWN, DEN_ENTRANCE, EVERBOUGH_POS, OWL_NEST_HEIGHT, FALLS_POS, loadModelFile, ANIMAL_YAW, isWater, buildAnimal, JOURNAL_POS, buildThistle, EVERBOUGH_HOLE, SCHOOL_SPOTS, SCHOOL_NPCS, litterNear, takeLitter, biomeAt, CAMPSITE, HOLLOW_CENTER, HOLLOW_DOORS, setWinter, CREEK_BRIDGE, waterSurfaceAt, fallsToWorld, MOON_DOOR, isHollow, moonStepTop, groundTop } from "./outside.js";
 import { playCutscene, updateCutscene, cutscenePlaying, fadeThrough } from "./cutscene.js";
@@ -22,10 +27,11 @@ import { openTravel, travelOpen } from "./travel.js";
 import { initTerraceMarket, initCityLife, hasItem, ownedList, shopIsOpen, showCoins, getCoins, initMuseum, initEverboughShops, applyLook, onLookChange, wardrobeList, toggleWear, setWardrobeCity, homeHung, openHangPicker, makeHouseForSale, buildPony, setRoomEnter, saveCity as saveCityLife, sellableKeys, cityState as cityLifeSave, keepScrollOnRedraw, setEconomySource } from "./cityLife.js";
 import {pitch,playerMarket} from "./thistleMarket.js";
 import { wings } from "./cottageRooms.js";
-import { openCard, closeCard, homeOwned, sellPrice } from "./cityLife.js";
+import { openCard, closeCard, homeOwned, sellPrice, warmthBonus } from "./cityLife.js";
 import { buildHomeInterior, makeWallSlots } from "./homes.js";
 import { initPets, petsHTML, togglePet, petWearHTML, togglePetWear } from "./pets.js";
 import { CREATOR_CREDIT } from "./phase12.js";
+import { startRiverRun, riverRunActive, riverRunFrame, cityFound, markFound, reedmereFireflies, riverRunState, riverRunSkip } from "./riverRun.js";
 import { initStory } from "./story.js";
 import { initExtras } from "./extras.js";
 import { initQuests } from "./quests.js";
@@ -36,6 +42,7 @@ import { power, powerText, powerSummaryHTML, CRAFT_FOOD } from "./powers.js";
 import { chitter, speakerOf } from "./chitter.js";
 import { initGameEditor, toggleEditor, updateEditor } from "./gameEditor.js";
 import { initEverFolk } from "./everFolk.js";
+import { initGreatTelescope } from "./greatTelescope.js";
 import { initFriends } from "./friends.js";
 import { initMore } from "./more.js";
 import { initMore2 } from "./more2.js";
@@ -50,7 +57,10 @@ import { initParadise, buildLlama, buildCamel, MOUNTS } from "./paradise.js";
 import { initConjure, USE } from "./conjure.js";
 import { initAnimals } from "./animals.js";
 import { initSignatures } from "./signatures.js";
-import { signBoard, signTexture } from "./signs.js";
+import { signBoard, signTexture, signPost as roadSign } from "./signs.js";
+import { startWhiteout, whiteoutActive, whiteoutFrame, whiteoutState, whiteoutCheat } from "./whiteoutTrail.js";
+import { startHarvestWind, harvestWindActive, harvestWindFrame, harvestState, harvestSkip } from "./harvestWind.js";
+import { dreamRideActive, dreamRideFrame, startDreamRide, dreamState } from "./dreamRide.js";
 import { initItems } from "./items.js";
 import { MOUNT_BUILDERS } from "./mountModels.js";
 import { initItemPictures } from "./itemArt.js";
@@ -771,7 +781,7 @@ function toggleItemBook() {
   itemBookEl.style.cssText = "position:fixed;inset:0;z-index:9500;background:rgba(60,30,50,.45);display:flex;align-items:center;justify-content:center";
   itemBookEl.innerHTML = `<div style="position:relative;width:min(1040px,96vw);height:92vh;border-radius:30px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.4)">
     <iframe src="/items-book.html" style="width:100%;height:100%;border:0;background:#fff0f6"></iframe>
-    <button style="position:absolute;top:12px;right:14px;font:800 15px system-ui;padding:6px 14px;border-radius:99px;border:0;background:#ff9fc2;color:#fff;cursor:pointer">✕ close (Esc)</button></div>`;
+    <button style="position:absolute;top:12px;right:14px;font:800 15px system-ui;padding:6px 14px;border-radius:99px;border:0;background:#ff9fc2;color:#fff;cursor:pointer">✕ close (E)</button></div>`;
   itemBookEl.querySelector("button").onclick = toggleItemBook;
   itemBookEl.addEventListener("click", (e) => e.target === itemBookEl && toggleItemBook());
   document.body.appendChild(itemBookEl);
@@ -780,7 +790,7 @@ window.addEventListener("message", (e) => e.data === "ww-close-itembook" && item
 window.addEventListener("ww-open-itembook", () => !itemBookEl && toggleItemBook());
 window.addEventListener("keydown", (e) => {
   if (!import.meta.env.DEV || e.repeat) return;
-  if (e.code === "Escape" && itemBookEl) {
+  if ((e.code === "Escape" || e.code === "KeyE") && itemBookEl) {
     e.preventDefault();
     toggleItemBook();
   } else if (e.code === "F2") {
@@ -796,7 +806,7 @@ window.addEventListener("keydown", (e) => {
   // ✨ T by crafted explorer's gear: take it as an ability
   if (e.code === "KeyT" && !e.repeat && !cutscenePlaying() && absorbGear()) {
     // (taken — no clock hop this time)
-  } else if (e.code === "KeyT" && world === "outside") {
+  } else if (e.code === "KeyT" && !e.repeat && !cutscenePlaying() && (world === "outside" || world === "everbough")) {
     // hop the clock forward an eighth of a day — watch the sky change!
     setTimeOfDay(dayTime + 0.125);
     owlSay("🕐 Time slips forward…");
@@ -835,7 +845,7 @@ window.addEventListener("keydown", (e) => {
     startCrafting();
   else if (e.code === "KeyE" && craftMode === "play" && world === "outside" && !inNest)
     tryEatDrink();
-  else if (e.code === "Escape" && craftMode === "menu") closeMenu();
+  else if ((e.code === "Escape" || e.code === "KeyE") && craftMode === "menu") closeMenu();
   else if (e.code === "KeyX" && craftMode === "play") {
     // X = climb into / out of a Moss Bedding nest
     if (inNest) {
@@ -1106,7 +1116,7 @@ journalEl.innerHTML = `
     <p style="line-height:1.55;margin:0 0 .8em">So I am going to write down <b>everything</b>. Every stone, every song,
     every name. If the world ever forgets again, my books will remember.</p>
     <p style="line-height:1.55;margin:0;text-align:right">— Pip Thornwhisker, apprentice ☾</p>
-    <div style="margin-top:1.2em;text-align:center;font-size:13px;color:#8a7357">E or Esc — close the journal</div>
+    <div style="margin-top:1.2em;text-align:center;font-size:13px;color:#8a7357">E or E — close the journal</div>
   </div>`;
 journalEl.addEventListener("click", () => (journalEl.style.display = "none"));
 document.body.appendChild(journalEl);
@@ -1597,11 +1607,60 @@ function cityFloor(x,z) {
   bough ||= createBough();
   return bough.floor(x,z) ?? 0;
 }
+// 🌙 Everbough's MOONKEEPER STONE — in the Market Circle, by the fountain.
+// The roads start (and end) here, and it's where you arrive in the city.
+const EVER_STONE = { x: 13.8, z: 9.9 };
+const EVER_ARRIVE = { x: EVER_STONE.x + 2.3, z: EVER_STONE.z + 1.6, face: Math.atan2(-(EVER_STONE.x + 2.3), -(EVER_STONE.z + 1.6)) }; // (looking across the fountain)
+let everStoneFX = null;
+function buildEverStone() {
+  const g = new THREE.Group();
+  const y = cityFloor(EVER_STONE.x, EVER_STONE.z);
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8c93a8, roughness: 0.9, flatShading: true });
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.9 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.8, 0.35, 8), stoneMat);
+  base.position.y = 0.17;
+  const step = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.3, 8), stoneMat);
+  step.position.y = 0.5;
+  // the tall standing stone, a little tapered
+  const tall = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 3.6, 6), stoneMat);
+  tall.position.y = 2.4;
+  tall.scale.z = 0.6;
+  g.add(base, step, tall);
+  // the crescent moon rune on both faces, and a ring of little rune-dots
+  for (const sd of [1, -1]) {
+    const moon = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.07, 6, 18, Math.PI * 1.25), glowMat);
+    moon.position.set(0, 3.1, sd * 0.33);
+    moon.rotation.z = 0.9;
+    g.add(moon);
+    for (let k = 0; k < 4; k++) {
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 4), glowMat);
+      dot.position.set(0, 1.4 + k * 0.38, sd * 0.36);
+      g.add(dot);
+    }
+  }
+  // a floating moonstone on top, and a soft halo
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.3), new THREE.MeshBasicMaterial({ color: 0xdff2ff }));
+  gem.position.y = 4.65;
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xbfe6ff, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending }));
+  halo.scale.setScalar(3.2);
+  halo.position.y = 4.65;
+  // a glowing ring on the ground (where you step to travel)
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.15, 40), new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.04;
+  g.add(gem, halo, ring);
+  g.position.set(EVER_STONE.x, y, EVER_STONE.z);
+  g.rotation.y = Math.atan2(-EVER_STONE.x, -EVER_STONE.z); // (its rune faces the fountain)
+  cityGroup.add(g);
+  outsideCityCol.push({ x: EVER_STONE.x, z: EVER_STONE.z, r: 1.3 });
+  everStoneFX = { gem, halo, ring };
+}
 function buildEverbough(){
   bough ||= createBough();
   cityBuilt=true;
   cityGroup.add(bough.model);
-  outsideCityCol.push(...bough.solids);
+  buildEverStone();
+  outsideCityCol.push(...bough.solids,...lampSites.map(site=>({...site,r:.4})));
   window.__plazaFloor=bough.model.getObjectByName("Market Circle");
   // A sign at the start of each route, facing the plaza.
   for (const [label,x,z] of [
@@ -1646,6 +1705,12 @@ function buildEverbough(){
 
 }
 const tour = new URLSearchParams(location.search).get("city")==="1" ? document.createElement("select") : null;
+function previewNightMarket(){
+  const {front,face}=moonStalls[2];
+  setTimeOfDay(.84);
+  updateTownLight();
+  placePlayer(front.x*.94,front.z*.94,face+Math.PI);
+}
 if(tour){
   const style=document.createElement("style");
   style.textContent="body.looking-around-everbough :is(#hud,#lessons){display:none!important}";
@@ -1654,7 +1719,9 @@ if(tour){
   tour.style.cssText="position:fixed;bottom:52px;right:12px;z-index:40;background:#18392d;color:#fff4cd;border:1px solid #deb670;border-radius:14px;padding:9px;font:bold 13px system-ui";
   tour.add(new Option("🌳 Visit a district…",""));
   visits.forEach(([name],i)=>tour.add(new Option(name,i)));
+  tour.add(new Option("🌙 Night Market","night-market"));
   tour.onchange=()=>{
+    if(tour.value==="night-market"&&world==="everbough"&&!cutscenePlaying())previewNightMarket();
     const v=visits[tour.value];
     if(v&&world==="everbough"&&!cutscenePlaying())placePlayer(v[1],v[2],v[3]);
     tour.selectedIndex=0;tour.blur();
@@ -1662,7 +1729,269 @@ if(tour){
   tour.hidden=true;document.body.append(tour);
 }
 let myMarket=null;
+// 🔭 For a moment, swap Everbough for the real Great Forest (the Cartography
+// class's view through the Highcanopy telescope) — then put everything back.
+let peekSaved = null;
+function forestPeek(on) {
+  if (on && !peekSaved) {
+    peekSaved = { bg: scene.background, fog: scene.fog, city: cityGroup.visible, out: outsideGroup.visible, sky: skyDome.visible, rig: mouseRig.visible, density: outFog.density };
+    cityGroup.visible = false;
+    outsideGroup.visible = skyDome.visible = true;
+    mouseRig.visible = false;
+    scene.background = skyBg;
+    outFog.density = peekSaved.density * 0.35; // (a clear day — you can see for miles)
+    scene.fog = outFog;
+  } else if (!on && peekSaved) {
+    const p = peekSaved;
+    outFog.density = p.density;
+    scene.background = p.bg;
+    scene.fog = p.fog;
+    cityGroup.visible = p.city;
+    outsideGroup.visible = p.out;
+    skyDome.visible = p.sky;
+    mouseRig.visible = p.rig;
+    peekSaved = null;
+  }
+}
+// 🛶 Hollowbrook Docks: the little raft that takes you downstream — the only way
+// to FIND Reedmere (riverRun.js). It waits on the stream by the docks' west edge.
+const DOCK_RAFT = { x: 46.5, z: 113 };
+let dockRaft = null;
+function buildDockRaft() {
+  if (dockRaft) return;
+  dockRaft = new THREE.Group();
+  const wood = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.92, flatShading: true });
+  for (let k = -2; k <= 2; k++) {
+    const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 3, 6).rotateX(Math.PI / 2), wood(k % 2 ? 0x8a6038 : 0x7a5230));
+    lg.position.set(k * 0.55, 0.2, 0);
+    dockRaft.add(lg);
+  }
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2, 4), wood(0x5a3a22));
+  pole.position.set(1, 1.2, 1);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd27a }));
+  lamp.position.set(1, 2.2, 1);
+  dockRaft.add(pole, lamp);
+  dockRaft.position.set(DOCK_RAFT.x, 0.05, DOCK_RAFT.z);
+  dockRaft.rotation.y = 0.35; // (pointing downstream)
+  cityGroup.add(dockRaft);
+}
+function dockInteract(p) {
+  if (world !== "everbough" || Math.hypot(p.x - (DOCK_RAFT.x + 3), p.z - DOCK_RAFT.z) > 7) return null;
+  return {
+    label: cityFound("reedmere") ? "ride the raft down the Hollowbrook to Reedmere 🛶" : "take the little raft downstream 🛶 (where does the stream go?)",
+    act: () => fadeThrough(() => startRiverRun({ buildThistle, chime: () => story && story.chime(), onWin: arriveReedmere, onQuit: () => owlSay("🛶 You paddle back up to Hollowbrook Docks. (The stream will still be there!)") }), 0.6),
+  };
+}
+/** 🌊 out of the falls — and there it is: Reedmere, found! */
+function arriveReedmere() {
+  const first = !cityFound("reedmere");
+  markFound("reedmere");
+  goCity("reedmere");
+  const c = cityState.current;
+  const A = c.spots.arrive || { x: 0, z: 0 };
+  const h = c.height(A.x, A.z);
+  if (!first) {
+    owlSay("🌊 Splash! Down the falls and into Reedmere's lagoon — the Marsh City, glowing with fireflies.");
+    return;
+  }
+  playCutscene([
+    { dur: 3.4, fadeIn: true, from: [A.x + 30, h + 26, A.z + 40], to: [A.x + 10, h + 14, A.z + 22], look: [0, h + 2, 0], text: "SPLASH! You tumble down the falls… and bob up in a warm, glowing lagoon." },
+    { dur: 3.6, from: [A.x + 10, h + 14, A.z + 22], to: [A.x - 14, h + 9, A.z + 14], look: [0, h + 2, 0], text: "Fireflies drift over the water. Lanterns glow on the reed-houses and the long, rickety jetties…" },
+    { dur: 3.6, from: [A.x - 14, h + 9, A.z + 14], to: [A.x - 4, h + 3, A.z + 6], look: [A.x, h + 1, A.z], who: "✨ You found it! ✨", text: "REEDMERE — the Marsh City. Lost to the Great Forest for a hundred years… and now it's on your map." },
+    { dur: 0.4, gameCam: true, end: () => {
+      story && story.chime();
+      owlSay("🗺️ Reedmere FOUND! It's on the Moonkeepers' roads now (and your dragon knows the way).", true);
+    } },
+  ]);
+}
+// ❄️ The old sled shed at the north edge of the Pine Forest: a husky team waiting
+// for a musher — the only way to FIND Frostpine (whiteoutTrail.js).
+let sledShed = null;
+function buildSledShed() {
+  if (sledShed) return;
+  // (a clear, dry spot near the Pine Forest's northern edge)
+  const clear = (x, z, r) => !isWater(x, z) && !outsideColliders.some((c) => (c.type === "trunk" ? Math.hypot(x - c.samples[0].x, z - c.samples[0].z) < c.samples[0].r + r : c.type ? false : Math.hypot(x - c.x, z - c.z) < (c.r || 0) + r));
+  let at = { x: -420, z: -480 };
+  search: for (let rr = 0; rr < 90; rr += 3) for (let a = 0; a < 6.3; a += 0.4) {
+    const x = -420 + Math.cos(a) * rr, z = -480 + Math.sin(a) * rr;
+    if (clear(x, z, 7) && clear(x + 5, z, 3) && clear(x - 5, z, 3)) {
+      at = { x, z };
+      break search;
+    }
+  }
+  const g = new THREE.Group();
+  const M = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, flatShading: true });
+  const y = terrainHeight(at.x, at.z);
+  g.position.set(at.x, y, at.z);
+  // a patch of snow — the north starts here
+  const patch = new THREE.Mesh(new THREE.CircleGeometry(9, 18).rotateX(-Math.PI / 2), M(0xf2f6fa));
+  patch.position.y = 0.06;
+  g.add(patch);
+  // the shed
+  const hut = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 4), M(0x6a4a2c));
+  hut.position.set(0, 1.5, -3);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.2, 2.2, 4), M(0xffffff));
+  roof.rotation.y = Math.PI / 4;
+  roof.position.set(0, 4.1, -3);
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.2), new THREE.MeshBasicMaterial({ color: 0x1a120a }));
+  door.position.set(0, 1.1, -0.99);
+  g.add(hut, roof, door);
+  // the sled out front, and the team lying in the snow
+  const sled = new THREE.Group();
+  for (const s of [-1, 1]) {
+    const run = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 2.6), M(0x5a3a22));
+    run.position.set(s * 0.5, 0.06, 0);
+    sled.add(run);
+  }
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, 2.1), M(0x9a6a3a));
+  deck.position.y = 0.3;
+  const blanket = new THREE.Mesh(new THREE.BoxGeometry(1, 0.08, 0.8), M(0xb83a3a));
+  blanket.position.set(0, 0.38, -0.4);
+  sled.add(deck, blanket);
+  sled.position.set(0, 0, 2.5);
+  g.add(sled);
+  for (let k = 0; k < 4; k++) {
+    const dog = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.95), M(k % 2 ? 0x8a8f98 : 0x5a5e66));
+    body.position.y = 0.2;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.36), M(k % 2 ? 0x8a8f98 : 0x5a5e66));
+    head.position.set(0, 0.32, -0.6);
+    dog.add(body, head);
+    for (const s of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.18, 4), M(0x5a5e66));
+      ear.position.set(s * 0.1, 0.55, -0.55);
+      dog.add(ear);
+    }
+    dog.position.set((k % 2 ? 0.6 : -0.6), 0, 5 + Math.floor(k / 2) * 1.4);
+    dog.rotation.y = Math.PI + (k - 1.5) * 0.3;
+    g.add(dog);
+  }
+  const sign = roadSign("🐕 OLD SLED SHED · north to the whiteout ❄️", { w: 4.2, h: 0.9, style: "ice" });
+  sign.position.set(3.6, 0, 1);
+  g.add(sign);
+  outsideGroup.add(g);
+  outsideColliders.push({ x: at.x, z: at.z - 3, r: 2.6 });
+  sledShed = { x: at.x, z: at.z + 2.5 };
+}
+function shedInteract() {
+  if (world !== "outside" || !sledShed) return null;
+  const p = mouseRig.position;
+  if (Math.hypot(p.x - sledShed.x, p.z - sledShed.z) > 4.5) return null;
+  return {
+    label: cityFound("frostpine") ? "mush north to Frostpine 🐕🛷" : "take the husky sled north into the whiteout 🐕🛷",
+    act: () => fadeThrough(() => startWhiteout({
+      buildThistle,
+      warmth: () => warmthBonus(),
+      chime: () => story && story.chime(),
+      onWin: arriveFrostpine,
+      onQuit: () => owlSay("🐕 The huskies turn round and pull you back to the old sled shed. (The whiteout will still be there!)"),
+    }), 0.6),
+  };
+}
+/** ❄️ out of the storm — and there it is: Frostpine, found! */
+function arriveFrostpine() {
+  const first = !cityFound("frostpine");
+  markFound("frostpine");
+  goCity("frostpine");
+  const c = cityState.current;
+  const A = c.spots.arrive || { x: 0, z: 0 };
+  const h = c.height(A.x, A.z);
+  if (!first) {
+    owlSay("🐕 The huskies pull you down out of the hills and into Frostpine, under the shimmering sky.");
+    return;
+  }
+  playCutscene([
+    { dur: 3.4, fadeIn: true, from: [A.x + 26, h + 24, A.z + 36], to: [A.x + 10, h + 13, A.z + 22], look: [0, h + 4, 0], text: "Down the long white slope you go, the huskies yipping… and through Frostpine's gates." },
+    { dur: 3.6, from: [A.x + 10, h + 13, A.z + 22], to: [A.x - 12, h + 8, A.z + 14], look: [0, h + 4, 0], text: "Towers of ice glow blue and gold. Smoke curls from the chimneys. Somewhere, someone's baking." },
+    { dur: 3.6, from: [A.x - 12, h + 8, A.z + 14], to: [A.x - 4, h + 3, A.z + 6], look: [A.x, h + 1, A.z], who: "✨ You found it! ✨", text: "FROSTPINE — the Northern City, home of the Snow King. Lost behind the whiteout for a hundred years… and now it's on your map." },
+    { dur: 0.4, gameCam: true, end: () => {
+      story && story.chime();
+      owlSay("🗺️ Frostpine FOUND! It's on the Moonkeepers' roads now (and your dragon knows the way).", true);
+    } },
+  ]);
+}
+// 🎈 The old patched balloon at the sunny east edge of the forest, tied to a
+// stump with a farmer's note — the only way to FIND Golden Hollow (harvestWind.js).
+let oldBalloon = null;
+function buildOldBalloon() {
+  if (oldBalloon) return;
+  const clear = (x, z, r) => !isWater(x, z) && !outsideColliders.some((c) => (c.type === "trunk" ? Math.hypot(x - c.samples[0].x, z - c.samples[0].z) < c.samples[0].r + r : c.type ? false : Math.hypot(x - c.x, z - c.z) < (c.r || 0) + r));
+  let at = { x: 430, z: 40 };
+  search: for (let rr = 0; rr < 120; rr += 3) for (let a = 0; a < 6.3; a += 0.4) {
+    const x = 430 + Math.cos(a) * rr, z = 40 + Math.sin(a) * rr;
+    if (clear(x, z, 6)) {
+      at = { x, z };
+      break search;
+    }
+  }
+  const M = (c, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true, ...extra });
+  const g = new THREE.Group();
+  g.position.set(at.x, terrainHeight(at.x, at.z), at.z);
+  const cols = [0xe8a23a, 0xc8452e, 0xf2d27a, 0x6a8a3a];
+  for (let k = 0; k < 8; k++) {
+    const gore = new THREE.Mesh(new THREE.SphereGeometry(3.4, 4, 10, (k / 8) * Math.PI * 2, Math.PI / 4), M(cols[k % 4]));
+    gore.scale.y = 1.2;
+    gore.position.y = 8.2;
+    g.add(gore);
+  }
+  const basket = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.1, 1.6), M(0x9a6a3a));
+  basket.position.y = 0.55;
+  g.add(basket);
+  for (const [x, z] of [[-0.75, -0.75], [0.75, -0.75], [-0.75, 0.75], [0.75, 0.75]]) {
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 3.6, 3), M(0xc8b48a));
+    rope.position.set(x * 0.9, 2.8, z * 0.9);
+    g.add(rope);
+  }
+  // tied to a stump, with the farmer's note pinned on it
+  const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.85, 0.9, 7), M(0x6a4a2c));
+  stump.position.set(2.6, 0.45, 0.6);
+  const tie = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 3).rotateZ(Math.PI / 2.4), M(0xc8b48a));
+  tie.position.set(1.4, 0.9, 0.3);
+  const sign = roadSign("🎈 \"Ride the warm wind EAST — it'll bring you home to the Hollow.\"", { w: 5.2, h: 0.9, style: "wood" });
+  sign.position.set(3.6, 0, 2.4);
+  g.add(stump, tie, sign);
+  outsideGroup.add(g);
+  outsideColliders.push({ x: at.x, z: at.z, r: 1.1 });
+  oldBalloon = { x: at.x, z: at.z, g };
+}
+function balloonInteract() {
+  if (world !== "outside" || !oldBalloon) return null;
+  const p = mouseRig.position;
+  if (Math.hypot(p.x - oldBalloon.x, p.z - oldBalloon.z) > 4.5) return null;
+  return {
+    label: cityFound("golden") ? "ride the harvest wind east to Golden Hollow 🎈" : "climb into the old balloon and untie the rope 🎈",
+    act: () => fadeThrough(() => startHarvestWind({
+      buildThistle,
+      chime: () => story && story.chime(),
+      onWin: arriveGolden,
+      onQuit: () => owlSay("🎈 You let the air out and drift back down by the old stump. (The harvest wind will still be blowing!)"),
+    }), 0.6),
+  };
+}
+/** 🌅 down into the haystack — and there it is: Golden Hollow, found! */
+function arriveGolden() {
+  const first = !cityFound("golden");
+  markFound("golden");
+  goCity("golden");
+  const c = cityState.current;
+  const A = c.spots.arrive || { x: 0, z: 0 };
+  const h = c.height(A.x, A.z);
+  if (!first) {
+    owlSay("🎈 Flump! Down into a haystack — and here you are in Golden Hollow, all windmills and warm bread.");
+    return;
+  }
+  playCutscene([
+    { dur: 3.4, fadeIn: true, from: [A.x + 28, h + 24, A.z + 36], to: [A.x + 10, h + 13, A.z + 22], look: [0, h + 3, 0], text: "FLUMP! Right into a haystack. You sit up, all straw and giggles…" },
+    { dur: 3.6, from: [A.x + 10, h + 13, A.z + 22], to: [A.x - 12, h + 8, A.z + 14], look: [0, h + 3, 0], text: "Windmills turning in the sunset. Lanterns strung between the barns. The smell of bread from the great Hearth." },
+    { dur: 3.6, from: [A.x - 12, h + 8, A.z + 14], to: [A.x - 4, h + 3, A.z + 6], look: [A.x, h + 1, A.z], who: "✨ You found it! ✨", text: "GOLDEN HOLLOW — the City of the Plains. Lost beyond the fields for a hundred years… and now it's on your map." },
+    { dur: 0.4, gameCam: true, end: () => {
+      story && story.chime();
+      owlSay("🗺️ Golden Hollow FOUND! It's on the Moonkeepers' roads now (and your dragon knows the way).", true);
+    } },
+  ]);
+}
 let everFolk = null; // 🐭 Everbough's townsfolk (everFolk.js)
+let telescope = null; // 🔭 the Highcanopy's Great Telescope (greatTelescope.js)
 let museum = null; // 🏛️ the Museum & Gallery of the Alliance (cityLife.js)
 // The city tour constructs the scene before the pack and friendship APIs.
 function connectVillagePost(){
@@ -1713,8 +2042,15 @@ function goEverbough() {
     });
     everFolk = initEverFolk(cityGroup, bough, { say: owlSay,visit:(name,text)=>friends.visit(name,text) });
     connectVillagePost();
+    // 🔭 the Great Telescope of the Highcanopy: spot lost things + shooting stars (greatTelescope.js)
+    telescope = initGreatTelescope({
+      group: cityGroup, bough, folk: everFolk.folk, camera, floor: cityFloor, dayTime: () => dayTime,
+      say: owlSay, chime: () => story && story.chime(),
+      forestPeek, forestY: (x, z) => terrainHeight(x, z),
+    });
     const m0 = museum;
-    museum = { interactable: (p) => m0.interactable(p) || shops.interactable(p) || everFolk.interactable(p) };
+    buildDockRaft();
+    museum = { interactable: (p) => dockInteract(p) || telescope.interactable(p) || m0.interactable(p) || shops.interactable(p) || everFolk.interactable(p) };
   }
   denGroup.visible = false;
   outsideGroup.visible = false;
@@ -1736,28 +2072,41 @@ function goEverbough() {
   setSunShadowRange(70);
   // wake at the south of the Market Circle, looking north across the
   // fountain to the Heartwood — the whole city of branches ahead of you
-  const [,sx,sz,facing] = visits[0];
+  // (you arrive at the Moonkeeper Stone by the fountain, in the Market Circle)
+  const { x: sx, z: sz, face: facing } = EVER_ARRIVE;
   mouseRig.position.set(sx, cityFloor(sx, sz), sz);
   mouseRig.rotation.y = facing;
   jumpVel = 0;
   stand = 0;
-  if (cityDuskOn) applyCityDusk();
+  updateTownLight();
 }
-// 🏮 Lantern Night (Phase 8): Everbough at dusk
-let cityDuskOn = false;
-function applyCityDusk() {
-  scene.background = new THREE.Color(0x221c38);
-  scene.fog = new THREE.FogExp2(0x221c38, 0.0028);
-  ambientLight.intensity = 0.32;
-  ambientLight.color.set(0x9a90d0);
-  hemiLight.intensity = 0.4;
-  hemiLight.color.set(0x8a80c0);
-  sunLight.intensity = 0.6;
-  sunLight.color.set(0xff9a5a);
-}
-function cityDusk(on) {
-  cityDuskOn = on;
-  if (on && world === "everbough") applyCityDusk();
+// Cinematic dusk lasts for the celebration. Regular visits follow the clock.
+let cityDuskOn=false;
+function cityDusk(on){cityDuskOn=on}
+const branchDay={bg:0xbcd8ea,fogColor:0xcfe0ea,amb:.42,ambC:0xffe9c4,
+  hemi:RETRO?.75:.95,sun:RETRO?1.9:2.6,sunC:0xffedbe};
+const moonTint=new THREE.Color();
+function updateTownLight(){
+  if(peekSaved)return;
+  const branches=world==='everbough';
+  const id=cityState.current?.id;
+  if(!branches && !(world==='city' && ['reedmere','golden','frostpine'].includes(id)))return;
+  const day=branches?branchDay:CITY_LOOK[id];
+  if(cityDuskOn&&!cutscenePlaying())cityDuskOn=false;
+  const n=branches&&cityDuskOn?1:nightBlend(dayTime);
+  if(!branches&&id==="frostpine")cityState.current.props.aurora.material.opacity=n;
+  const dusk=4*n*(1-n);
+  const tint=(color,base,evening,night)=>color.setHex(base)
+    .lerp(moonTint.setHex(evening),dusk).lerp(moonTint.setHex(night),n);
+  tint(scene.background,day.bg,0xb16b76,0x101733);
+  tint(scene.fog.color,day.fogColor??day.bg,0xb77d82,0x202749);
+  tint(ambientLight.color,day.ambC,0xffc593,0xa7adf1);
+  tint(hemiLight.color,branches?0xcfe0ff:0xdde8ff,0xc29ddd,0x89a2ff);
+  tint(hemiLight.groundColor,branches?0x5a6a34:0x6a5a3a,0x814639,0x432c50);
+  tint(sunLight.color,day.sunC,0xff9047,0xa6caff);
+  ambientLight.intensity=THREE.MathUtils.lerp(day.amb,.24,n);
+  hemiLight.intensity=THREE.MathUtils.lerp(day.hemi,.38,n);
+  sunLight.intensity=THREE.MathUtils.lerp(day.sun,.54,n);
 }
 
 // ------------------------------------------------------------
@@ -2161,12 +2510,12 @@ function goRoothaven() {
   tunnels.group.visible = false;
   roothaven.group.visible = true;
   rootMarket ||= initTerraceMarket(roothaven,marketApi());
-  scene.background = new THREE.Color(0x0c0907);
-  scene.fog = new THREE.Fog(0x0c0907, 40, 170);
-  ambientLight.intensity = 0.8;
+  scene.background = new THREE.Color(0x191626);
+  scene.fog = new THREE.Fog(0x191626, 40, 170);
+  ambientLight.intensity = 1.06;
   ambientLight.color.set(0xffd8a8);
-  hemiLight.intensity = 0.45;
-  hemiLight.color.set(0xffe0b0);
+  hemiLight.intensity = 0.86;
+  hemiLight.color.set(0xadcaff);
   hemiLight.groundColor.set(0x3a2a20);
   sunLight.intensity = 0;
   const A = roothaven.spots.arrive;
@@ -2215,19 +2564,23 @@ function getCity(id) {
       iconFor: (k) => ITEM_ICON[k] || (k === "fish" ? "🐟" : k === "ice crystal shard" ? "🧊" : k === "egg" ? "🥚" : "📦"),
     });
   }
+  if(id==="golden") cooking?.buildStore(cityState.all[id]);
   return cityState.all[id];
 }
 function hideCities() {
+  document.body.classList.remove("harvest-walk");
   if (typeof cityState === "undefined") return;
   if (cityState.current && cityState.current.life) cityState.current.life.leave(); // (stop any race)
   for (const c of Object.values(cityState.all)) c.group.visible = false;
+  // (Everbough too — it used to stay drawn, the whole city standing in the middle of the Great Forest)
+  if (world !== "everbough" && typeof cityGroup !== "undefined") cityGroup.visible = false;
   if (world !== "city") cityState.current = null;
   if (typeof homeState !== "undefined") for (const h of Object.values(homeState.all)) h.group.visible = false;
 }
 const CITY_LOOK = {
-  reedmere: { bg: 0xa8c0c0, fog: 0.006, amb: 0.45, ambC: 0xe8f0e0, hemi: 0.7, sun: 1.6, sunC: 0xfff0d0 },
-  golden: { bg: 0xf0d8a0, fog: 0.004, amb: 0.45, ambC: 0xffe8c0, hemi: 0.75, sun: 2.0, sunC: 0xffe0a0 },
-  frostpine: { bg: 0xc8d8e8, fog: 0.008, amb: 0.5, ambC: 0xe0ecff, hemi: 0.6, sun: 1.2, sunC: 0xf0f4ff },
+  reedmere: { bg: 0xa6d4dc, fog: 0.009, amb: 0.47, ambC: 0xfff2d6, hemi: 0.92, sun: 1.95, sunC: 0xfff0d0 },
+  golden: { bg: 0x9acfe6, fogColor:0xffe0ac, fog: 0.007, amb: 0.47, ambC: 0xffecd5, hemi: 0.92, sun: 1.86, sunC: 0xffedc2 },
+  frostpine: { bg: 0x649bd4, fogColor:0xd4e6fa, fog: 0.005, amb: 0.41, ambC: 0xc5daff, hemi: 0.88, sun: 1.78, sunC: 0xffe2b5 },
   silverveil: { bg: 0x2a2e4a, fog: 0.007, amb: 0.55, ambC: 0xc8d4ff, hemi: 0.55, sun: 0.9, sunC: 0xd8e0ff },
   peaks: { bg: 0xb8c8e0, fog: 0.0045, amb: 0.55, ambC: 0xe8f0ff, hemi: 0.7, sun: 1.5, sunC: 0xfff4e0 },
   deep: { bg: 0x0b3a55, fog: 0.022, amb: 0.75, ambC: 0x8ad8ff, hemi: 0.5, sun: 0.6, sunC: 0x9fe8ff },
@@ -2262,7 +2615,7 @@ const CITY_LOOK = {
   sky: { bg: 0xf0a878, fog: 0.0028, amb: 0.75, ambC: 0xffd8b8, hemi: 0.8, sun: 1.6, sunC: 0xffc890 },
   underglow: { bg: 0x16123a, fog: 0.0065, amb: 0.95, ambC: 0x9a9ae8, hemi: 0.65, sun: 0.45, sunC: 0xbfa0ff },
 };
-CITY_LOOK.paradise = { bg: 0x9ad8ff, fog: 0.006, amb: 0.7, ambC: 0xfff0f0, hemi: 0.8, sun: 1.8, sunC: 0xfff0d0 }; // 🌺
+CITY_LOOK.paradise = { bg: 0x85d5ed, fog: 0.009, amb: 0.48, ambC: 0xffeddb, hemi: 1.05, sun: 1.94, sunC: 0xfff1cc }; // 🌺
 CITY_LOOK.wispglade = { bg: 0x0a1018, fog: 0.022, amb: 0.65, ambC: 0xb8d8e8, hemi: 0.35, sun: 0.45, sunC: 0xc8e0ff }; // ✨ Phase 35
 CITY_LOOK.giantgarden = { bg: 0x9ad0f0, fog: 0.007, amb: 0.75, ambC: 0xfff4e0, hemi: 0.75, sun: 1.6, sunC: 0xfff0c8 }; // 🌻 Phase 36
 CITY_LOOK.amberwood = { bg: 0xe8b878, fog: 0.012, amb: 0.7, ambC: 0xffe0b8, hemi: 0.6, sun: 1.4, sunC: 0xffc888 }; // 🍂 Phase 37
@@ -2322,13 +2675,16 @@ const raftActive = () =>
 // 🛷 CAPS LOCK on snow: belly-sledding! Zoom around on your stomach
 // across the snow, as fast as Reedmere's raft. (anywhere snowy.)
 let capsLock = false;
+// Temporary ride for the Frostpine preview, without changing inventory.
+let stagWalk = null;
+const previewStag = () => stagWalk && world === "city" && cityState.current === stagWalk;
 const trackCaps = (e) => {
   if (e.getModifierState) capsLock = (window.__wwForceCaps ?? e.getModifierState("CapsLock")) && controlUnlocked("caps"); // (tests can hold Caps Lock on · 🔓 it's earned)
 };
 window.addEventListener("keydown", trackCaps);
 window.addEventListener("keyup", trackCaps);
 const SNOWY = ["frostpine", "pass", "aurora", "peaks", "rink"];
-const bellySledding = () => capsLock && world === "city" && cityState.current && (SNOWY.includes(cityState.current.id) || (window.__wwSandboard && cityState.current.id === "dunes")) && !rideMode; // (🏜️ sandboarding too)
+const bellySledding = () => !previewStag() && capsLock && world === "city" && cityState.current && (SNOWY.includes(cityState.current.id) || (window.__wwSandboard && cityState.current.id === "dunes")) && !rideMode; // (🏜️ sandboarding too)
 const sledMesh = new THREE.Group();
 {
   const wood = new THREE.MeshStandardMaterial({ color: 0x9a6a3a, flatShading: true });
@@ -2365,23 +2721,7 @@ const raft = new THREE.Group();
 let cloak = null;
 function setCloak(on) {
   if (!quadMouse) return;
-  if (on && !cloak) {
-    cloak = new THREE.Group();
-    const cape = new THREE.Mesh(
-      // a short shoulder CAPELET (over the robe's narrow top, so it shows —
-      // and the Owl-Feather Cloak, if you wear it, flows out beneath it)
-      new THREE.CylinderGeometry(0.15, 0.25, 0.24, 14, 1, true, Math.PI * 0.55, Math.PI * 0.9),
-      new THREE.MeshStandardMaterial({ color: 0x3a5a8a, emissive: 0x1a2a4a, emissiveIntensity: 0.4, side: THREE.DoubleSide, flatShading: true })
-    );
-    cape.position.set(0, 0.46, -0.02); // (y 0.34 → 0.58: just the shoulders)
-    const trim = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.014, 5, 18), new THREE.MeshBasicMaterial({ color: 0xd8e8ff }));
-    trim.rotation.x = Math.PI / 2;
-    trim.position.set(0, 0.58, 0);
-    const clasp = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: 0xbfe6ff }));
-    clasp.position.set(0, 0.57, 0.15);
-    cloak.add(cape, trim, clasp);
-    quadMouse.add(cloak);
-  }
+  if(on&&!cloak)cloak=keeperMantle(quadMouse);
   if (cloak) cloak.visible = on;
 }
 
@@ -2390,8 +2730,7 @@ function travelTo(id) {
   fadeThrough(() => {
     if (id === "forest") goOutside();
     else if (id === "everbough") {
-      goEverbough();
-      placePlayer(8, 58, Math.PI);
+      goEverbough(); // (you step off the road at the Moonkeeper Stone, by the fountain)
     } else if (id === "roothaven") goRoothaven();
     else if (id === "silverveil" && !hasItem("silverclimbed")) {
       // 🧗 the only way to Silverveil (the first time): the Moonlit Cliffs
@@ -2404,7 +2743,16 @@ function travelTo(id) {
     owlSay(`🛤️ Along the Moonkeepers' road… to ${name}.`);
   }, 0.7);
 }
+// 🛤️ the first time you use the roads, a few cards explain how they work
+const ROADS_HELP = [
+  { title: "🛤️ The Moonkeepers' Roads", text: "Long ago the Moonkeepers built magic roads between the Great Cities. Step onto one and — <b>whoosh</b> — you're there in a blink!" },
+  { title: "🪨 The Roadstones", text: "Find a roadstone: the tall glowing <b>waystone</b> in every city, or a relit <b>Moonkeeper station</b> in the Great Forest. Walk right up to it and press <kbd>E</kbd>." },
+  { title: "🗺️ Pick Where to Go", text: "A list of places pops up. Click one (the place you're standing in is marked). Changed your mind? Press <kbd>E</kbd> to stay put." },
+  { title: "🔍 Only Places You've FOUND", text: "The roads only go to cities you've <b>found</b> with your own paws. A lost city has to be reached the hard way first — follow the <b>⭐ golden trail</b> on your map! After that, its road is open forever." },
+  { title: "🌙 Anywhere, Anytime", text: "Once you're the Moonkeeper you can open the roads from anywhere with <kbd>K</kbd>. (The Help Book, <kbd>Z</kbd>, has all of this too.)", button: "Got it!" },
+];
 function openRoads() {
+  if (localStorage.getItem("ww.tut.roads") !== "1") return showTutorialOnce("roads", ROADS_HELP).then(() => openRoads());
   const T = story ? story.travelInfo() : { unlocked: ["forest"] };
   const here = world === "city" ? cityState.current.id : world === "outside" ? "forest" : world;
   const D = {
@@ -2416,6 +2764,8 @@ function openRoads() {
     frostpine: { icon: "❄️", name: "Frostpine", sub: "the Northern City" },
     silverveil: { icon: "🌙", name: "Silverveil", sub: "the Lost Sixth City" },
   };
+  // (you haven't FOUND Silverveil until you've climbed to it — until then the road only goes to the cliffs below)
+  if (!hasItem("silverclimbed")) D.silverveil = { icon: "🧗", name: "The Moonlit Cliffs", sub: "something silver shines at the top…" };
   openTravel(T.unlocked.map((id) => ({ id, ...D[id], here: id === here })), travelTo);
 }
 function travelInteract() {
@@ -2423,12 +2773,13 @@ function travelInteract() {
   const T = story.travelInfo();
   if (T.unlocked.length < 3) return null; // (the roads open in Phase 9)
   const p = mouseRig.position;
-  const act = { label: "travel the Moonkeepers' roads", act: openRoads };
+  const act = { label: "travel the Moonkeepers' roads 🛤️ (a roadstone)", act: openRoads };
   if (world === "city" && cityState.current) {
     const w = cityState.current.spots.waystone;
     if (Math.hypot(p.x - w.x, p.z - w.z) < 2.6) return act;
   }
-  if (world === "everbough" && Math.hypot(p.x + 29, p.z - 4) < 2.6) return act;
+  // 🌙 Everbough's Moonkeeper Stone, by the fountain (the way to REEDMERE is still down the Hollowbrook, until it's found)
+  if (world === "everbough" && Math.hypot(p.x - EVER_STONE.x, p.z - EVER_STONE.z) < 3.2) return act;
   if (world === "roothaven" && Math.hypot(p.x - roothaven.spots.arrive.x, p.z - roothaven.spots.arrive.z) < 3) return act;
   if (world === "outside") for (const s2 of T.stations) if (Math.hypot(p.x - s2.x, p.z - s2.z) < 3.2) return act;
   return null;
@@ -2463,6 +2814,7 @@ function enterHome(id, back) {
     world = "home";
     homeState.current = h;
     homeState.back = from;
+    window.dispatchEvent(new CustomEvent("ww-enter-room", { detail: { id } })); // (🐈 Biscuit notices you went in…)
     h.group.visible = true;
     showHung(id, h.slots);
     scene.background = new THREE.Color(0x1a120c);
@@ -2473,6 +2825,12 @@ function enterHome(id, back) {
     sunLight.intensity = 0;
     const spawn=back?.indoor || h.spawn;
     placePlayer(spawn.x, spawn.z, spawn.face);
+    if(spawn.y!=null){mouseRig.position.y=spawn.y;snapCamera();}
+    if(id==="room:moon-sanctuary"){
+      scene.background=new THREE.Color(0x080e28);
+      scene.fog=new THREE.Fog(0x080e28,12,31);
+      ambientLight.color.set(0xabcaff);
+    }
     owlSay(h.slots.length ? `🏡 Welcome home — ${h.name}. Press E on a hook to hang something.` : `🚪 ${h.name}`);
   }, 0.5);
 }
@@ -2495,7 +2853,7 @@ function cottageAdditions(){
     <div class="coins">🪙 ${state.coins} · Each room includes a furniture chest and four picture hooks.</div>
     ${wings.map(w=>`<div class="item"><span class="ic">${w.icon}</span><span class="nm">${w.name}<small>${w.description}</small></span>
     <button data-wing="${w.id}" ${!homeOwned(w.id)&&state.coins<w.price?'disabled':''}>${homeOwned(w.id)?'Enter':'Build 🪙 '+w.price}</button></div>`).join('')}
-    <div class="close">Esc — back to the cottage</div></div>`,el=>{
+    <div class="close">E — back to the cottage</div></div>`,el=>{
       el.querySelectorAll('[data-wing]').forEach(btn=>btn.onclick=()=>{
         const w=wings.find(w=>w.id===btn.dataset.wing);
         if(!w||homeState.current?.id!=="everbough")return;
@@ -2524,7 +2882,9 @@ function homeInteract() {
       }};
       if(Math.hypot(p.x,p.z-h.door.z)<1.6)return {label:"return to the cottage",act:()=>enterHome("everbough",{indoor:{x:4,z:-4,face:-Math.PI/4}})};
     }
-    if (Math.hypot(p.x - h.door.x, p.z - h.door.z) < 1.6) return { label: "go back outside", act: leaveHome };
+    if(h.id==="room:moon-sanctuary" && p.y>4 && Math.hypot(p.x-h.door.x,p.z-h.door.z)<1.6)
+      return {label:"return through the bookshelf",act:()=>enterHome("room:branch-library",{indoor:{x:0,z:-9,face:0}})};
+    if (h.id!=="room:moon-sanctuary" && Math.hypot(p.x - h.door.x, p.z - h.door.z) < 1.6) return { label: "go back outside", act: leaveHome };
     const inside = h.interact && h.interact(p);
     if (inside) return inside;
     for (let i = 0; i < h.slots.length; i++) {
@@ -2569,7 +2929,7 @@ function rhHouseInteract() {
     addCollider: (x, z, r) => roothaven.colliders.push({ x, z, r }),
     enterHome: (id, back) => enterHome(id, back),
   });
-  return rhHouse.interactable(mouseRig.position) || rootMarket?.(mouseRig.position);
+  return roothaven.district.interact(mouseRig.position,{mouseRig,camera,pets,playCutscene,placePlayer,enterHome}) || rhHouse.interactable(mouseRig.position) || rootMarket?.(mouseRig.position);
 }
 
 // 🐴 Buttercup the pony (bought at Dapple's Stable in Golden Hollow):
@@ -2592,6 +2952,7 @@ const SNOW_MOUNTS = ["goat", "eagle", "bison", "stag", "leopard"]; // (these don
 const hasMount = () => MOUNTS.some((m) => hasItem(m.key));
 /** which animal you're riding: your pick (if you own it), else the first one you have */
 const mountNow = () => {
+  if (previewStag()) return "stag";
   const pick = cityLifeSave().mount;
   return pick && hasItem(pick) ? pick : (MOUNTS.find((m) => hasItem(m.key)) || {}).key;
 };
@@ -2624,7 +2985,7 @@ const onReindeer = () => !!(rideMode && rideMode.reindeer);
 const petRiding = () => false; // (pets stay by your side — they're friends, not mounts)
 const riding = () =>
   onReindeer() || petRiding() ||
-  capsLock && hasMount() && !rideMode && (!swimming || mountNow() === "turtle") && // (🐢 the turtle swims you across the water)
+  (previewStag() || (capsLock && hasMount())) && !rideMode && (!swimming || mountNow() === "turtle") && // (🐢 the turtle swims you across the water)
   (world === "outside" || world === "everbough" || world === "roothaven" || (world === "city" && cityState.current && (!SNOWY.includes(cityState.current.id) || SNOW_MOUNTS.includes(mountNow()))));
 
 function leaveRoothaven() {
@@ -2821,7 +3182,7 @@ function currentInteract() {
   const museumHere = world === "everbough" && museum && museum.interactable(mouseRig.position);
   const homeHere = (world === "home" && extras?.placement()) || homeInteract() || rhHouseInteract();
   if (homeHere) return homeHere;
-  return travelInteract() || (secrets && secrets.priority()) || (paradise && paradise.interactable()) || (itemUses && itemUses.interactable()) || (signatures && signatures.interactable()) || (animals && animals.interactable()) || (story && story.interactable()) || (quests && quests.interactable()) || (balloons && balloons.interactable()) || (extras && extras.interactable()) || museumHere || (life && life.interactable()) || (cooking && cooking.interactable()) || (friends && friends.interactable()) || (rink && rink.interactable()) || (trophies && trophies.interactable()) || (secrets && secrets.interactable()) || (more2 && more2.interactable()) || (more3 && more3.interactable()) || (more && more.interactable()) || tunnelInteract() || journalInteract() || gatherInteract();
+  return travelInteract() || shedInteract() || balloonInteract() || (secrets && secrets.priority()) || (paradise && paradise.interactable()) || (itemUses && itemUses.interactable()) || (signatures && signatures.interactable()) || (animals && animals.interactable()) || (story && story.interactable()) || (quests && quests.interactable()) || (balloons && balloons.interactable()) || (extras && extras.interactable()) || museumHere || (life && life.interactable()) || (cooking && cooking.interactable()) || (friends && friends.interactable()) || (rink && rink.interactable()) || (trophies && trophies.interactable()) || (secrets && secrets.interactable()) || (more2 && more2.interactable()) || (more3 && more3.interactable()) || (more && more.interactable()) || tunnelInteract() || journalInteract() || gatherInteract();
 }
 function journalInteract() {
   if (world !== "outside") return null;
@@ -3245,8 +3606,8 @@ function updateOwl(dt, t, nightF) {
 const DAY_LENGTH = 900; // real seconds per full day-night cycle (15 min)
 let dayTime = 0.34; // 0 = midnight, 0.25 = sunrise, 0.5 = noon, 0.75 = sunset
 const PAL = {
-  dayTop: new THREE.Color(0x3f7ad8),
-  dayHor: new THREE.Color(0xe4edf4),
+  dayTop: new THREE.Color(0x1f61af),
+  dayHor: new THREE.Color(0xc1defa),
   duskTop: new THREE.Color(0x4a4276),
   duskHor: new THREE.Color(0xf4a05a),
   nightTop: new THREE.Color(0x0a1124),
@@ -3345,7 +3706,7 @@ function updateDayNight(dt) {
 
   // fog + clear color follow the horizon; rain pulls the world in close
   outFog.color.copy(_colB);
-  outFog.density = 0.00042 * FOG_MULT * (1 + cloudAmt * 0.35 + rainAmt * 2.1);
+  outFog.density = 0.00062 * FOG_MULT * (1 + cloudAmt * 0.35 + rainAmt * 2.1);
   skyBg.copy(_colB);
   if (world === "outside") scene.background = skyBg;
 
@@ -3389,7 +3750,7 @@ const skyDome = new THREE.Mesh(
       horizonColor: { value: SKY_HORIZON.clone() },
       sunColor: { value: SUN_TINT.clone() },
       sunDir: { value: SUN_DIR.clone() },
-      exponent: { value: 0.6 },
+      exponent: { value: 2.75 },
       uTime: { value: 0 },
       uNight: { value: 0 },
       uDusk: { value: 0 },
@@ -3460,13 +3821,17 @@ const skyDome = new THREE.Mesh(
         // weather turns (uCloud spreads them, uRain darkens them).
         if (dir.y > 0.03) {
           vec2 uv = dir.xz / dir.y * 0.6 + uTime * 0.005;
-          float cover = mix(0.50, 0.14, uCloud);
-          float c = smoothstep(cover, 0.92, fbm(uv * 1.3 + vec2(3.0, 1.0)));
-          float fade = smoothstep(0.03, 0.4, dir.y);
+          float cover = mix(0.51, 0.14, uCloud);
+          float billow=fbm(uv*1.17+vec2(3.,1.));
+          float c=smoothstep(cover,cover+.08,billow);
+          float rim=smoothstep(cover,cover+.047,billow)*(1.-smoothstep(cover+.046,cover+.12,billow));
+          float fade = smoothstep(0.04, 0.23, dir.y);
           vec3 cloudCol = mix(vec3(1.0), vec3(1.0, 0.66, 0.45), uDusk * 0.85);
           cloudCol = mix(cloudCol, vec3(0.42, 0.45, 0.50), uRain * 0.85);
-          cloudCol *= 1.0 - uNight * 0.82;
-          col = mix(col, cloudCol, c * fade * mix(0.62, 0.9, uCloud));
+          cloudCol *= mix(vec3(.63,.75,.94),vec3(1.12,1.04,.98),smoothstep(cover+.06,cover+.245,billow+az*.058));
+          cloudCol+=vec3(.42,.33,.24)*rim*(.16+az*az)*(1.-uRain);
+          cloudCol *= 1.0 - uNight * 0.92;
+          col = mix(col, cloudCol, c * fade * .95);
         }
         gl_FragColor = vec4(col, 1.0);
         // Match the scene's tone-mapping + sRGB so the sky's colors agree
@@ -3557,6 +3922,19 @@ function animate() {
   // clamp dt so slow frames / returning to a background tab never
   // teleport the mouse or fast-forward the day
   const dt = Math.min(clock.getDelta(), 0.05); // seconds since last frame
+  // 🛶 the Hollowbrook Run is its own little world — while it's on, it has the frame
+  if (riverRunActive() || whiteoutActive() || harvestWindActive() || dreamRideActive()) {
+    try {
+      updateCutscene(dt, camera); // (so the fade in/out around the run still plays)
+      if (riverRunActive()) riverRunFrame(dt, renderer);
+      else if (whiteoutActive()) whiteoutFrame(dt, renderer); // ❄️ the Whiteout Trail
+      else if (harvestWindActive()) harvestWindFrame(dt, renderer); // 🎈 the Harvest Wind
+      else dreamRideFrame(dt, renderer); // 🎠 the Field of Imagination
+    } catch (err) {
+      gameError(err);
+    }
+    return;
+  }
 
   // Everything the game does this frame is guarded: if one part ever fails,
   // the rest (fades, the camera, drawing) keeps going — no frozen black screen.
@@ -3581,10 +3959,13 @@ function animate() {
   // The clock keeps turning in the cities, homes and tunnels too (so the
   // Night Market opens, the afternoon Bonfire gets lit…) — only the den waits.
   if (world !== "outside" && world !== "den" && !cutscenePlaying()) dayTime = (dayTime + dt / DAY_LENGTH) % 1;
+  if(world==="everbough"||world==="city")updateTownLight();
   // Outside: the day turns, and the light (sun by day, moon by night)
   // follows the mouse so shadows always land nearby.
   if (world === "outside") {
     const nightF = updateDayNight(dt);
+    if (!sledShed) buildSledShed(); // ❄️ (the Whiteout Trail's start)
+    if (!oldBalloon) buildOldBalloon(); // 🎈 (the Harvest Wind's start)
     sunLight.position.set(
       mouseRig.position.x + _lightDir.x * 85,
       Math.max(24, _lightDir.y * 110),
@@ -3606,6 +3987,7 @@ function animate() {
     }
   } else if (world === "city" && cityState.current) {
     cityState.current.update(clock.elapsedTime, dt, mouseRig.position);
+    if (cityState.current.id === "reedmere") reedmereFireflies(cityState.current, clock.elapsedTime,nightBlend(dayTime)); // ✨
     if (cityState.current.life) cityState.current.life.update(clock.elapsedTime, dt);
   } else if (world === "roothaven") {
     roothaven.update(clock.elapsedTime, dt, { wheelOn: story ? story.wheelOn() : false });
@@ -3632,7 +4014,25 @@ function animate() {
   }
   if (minimapCtl) {
     const goal = trailTarget || (story ? story.goal() : null);
-    minimapCtl.update(world, mouseRig.position, mouseRig.rotation.y, goal);
+    // ⭐ stars on the map = current quests only (finding Frostpine: the sled shed)
+    // ⭐ ONE star = the current quest: the next lost city's journey (the balloon → Golden Hollow,
+    // then the sled shed → Frostpine). Golden trails lead ONLY to stars; once every city's
+    // found, the story's own goal gets the star (and its trail).
+    let star = null;
+    if (everStoneFX && world === "everbough") {
+      const tt = clock.elapsedTime;
+      everStoneFX.gem.rotation.y = tt * 1.2;
+      everStoneFX.gem.position.y = 4.65 + Math.sin(tt * 1.6) * 0.12;
+      everStoneFX.halo.material.opacity = 0.5 + Math.sin(tt * 2) * 0.2;
+      everStoneFX.ring.material.opacity = 0.35 + Math.sin(tt * 2.4) * 0.15;
+    }
+    if (world === "outside") {
+      if (story) story.travelInfo(); // (marks cities an older save has already been to as found — so the star never sends you back)
+      if (oldBalloon && !cityFound("golden")) star = { x: oldBalloon.x, z: oldBalloon.z };
+      else if (sledShed && !cityFound("frostpine")) star = { x: sledShed.x, z: sledShed.z };
+      else if (goal) star = { x: goal.x, z: goal.z };
+    }
+    minimapCtl.update(world, mouseRig.position, mouseRig.rotation.y, star, star ? [star] : []);
   }
 
   jumpRequested = false; // a Space tap only triggers one jump
@@ -3742,7 +4142,7 @@ function animate() {
   showCoins(world === "city");
   pets.update(dt, clock.elapsedTime, mouseRig.position, mouseRig.rotation.y, world !== "den" || true, waterMode(), mouseRig.position.y + SWIM_DEPTH);
   {
-    const wc = world === "city" && cityState.current ? cityState.current.wardrobe || cityState.current.id : world === "everbough" ? "everbough" : null;
+    const wc = world === "city" && cityState.current ? cityState.current.wardrobe || cityState.current.id : world === "everbough" ? "everbough" : world === "home" ? (homeState.back?.cityId ?? homeState.back?.world) : null;
     if (setWardrobeCity(wc) && quadMouse) applyLook(quadMouse); // (back in a city: last time's outfit goes on)
   }
   updateCompass();
@@ -3771,6 +4171,7 @@ function animate() {
   if (everFolk && world === "everbough") {
     try {
       everFolk.update(dt, dayTime, clock.elapsedTime, mouseRig.position);
+      if (telescope) telescope.update(dt, clock.elapsedTime); // (when you're looking through it, it holds the camera)
     } catch (err) {
       gameError(err);
     }
@@ -3838,7 +4239,7 @@ function updatePlay(dt) {
   // ⛸️ on ice, with Ice Skates on: REAL skating (momentum, carving, spins…)
   const skateNow = !!skating && onIce && hasItem("skates") && !rideMode && !swimming && !riding() && !bellySledding();
   if (skateNow && !skating.on()) skating.start(Math.abs(moveVel));
-  else if (!skateNow && skating && skating.on()) skating.stop();
+  else if (!skateNow && skating && skating.on()) {skating.stop();applyLook(quadMouse)}
 
   // Look up / stand up: hold F
   // 🔍 holding F right by a secret? Then you look closely at IT (a glowing blue
@@ -3849,7 +4250,7 @@ function updatePlay(dt) {
   stand += ((wantStand ? 1 : 0) - stand) * Math.min(1, dt * STAND_SPEED);
   // 🔍 looking closely at a secret zooms in a little
   {
-    const wantFov = secretFocus ? BASE_FOV / 1.5 : BASE_FOV;
+    const wantFov = secretFocus ? BASE_FOV / 1.5 : BASE_FOV + 28*frostVista();
     if (Math.abs(camera.fov - wantFov) > 0.05) {
       camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 5);
       camera.updateProjectionMatrix();
@@ -4177,7 +4578,7 @@ function updatePlay(dt) {
     // ledges and rooftops you can stand on (Frostpine's ice stair…)
     for (const pl of c.platforms) {
       const d = Math.hypot(mouseRig.position.x - pl.x, mouseRig.position.z - pl.z);
-      if (d < pl.r && mouseRig.position.y > pl.y - 3 && floorY < pl.y) floorY = pl.y;
+      if ((pl.sn!=null?localBounds(mouseRig.position,pl):d < pl.r) && mouseRig.position.y > pl.y - (pl.reach ?? 3) && floorY < pl.y) floorY = pl.y; // (reach: how far below it you can be and still step up — the lighthouse footholds say "land from above")
     }
   }
   // High ledges (Everbough's top, the city's tree-decks) are floors too — but
@@ -5568,6 +5969,11 @@ const actPromptEl = document.createElement("div");
 actPromptEl.id = "act-prompt";
 document.body.appendChild(actPromptEl);
 
+function frostVista(){
+  return world==="city"&&cityState.current?.id==="frostpine"
+    ? (1-THREE.MathUtils.smoothstep(Math.hypot(mouseRig.position.x-35,mouseRig.position.z+10),6,18))
+      * THREE.MathUtils.smoothstep(-Math.cos(mouseRig.rotation.y),.58,.99) : 0;
+}
 function updateCamera(dt) {
   if (window.__devSelfie) {
     const d = window.__devSelfie;
@@ -5641,10 +6047,23 @@ function updateCamera(dt) {
   // DEFAULT view: camera sits behind and a bit above, looking slightly
   // up over the mouse so you see the top of its back and head.
   // SKY LOOK: the camera swings down close behind and aims way up high.
+  // Let the palace rise into view on the south bank, then ease back to
+  // the usual follow angle as Thistle turns or leaves the shore.
+  const avenue=world==="roothaven" ? THREE.MathUtils.smoothstep(-mouseRig.position.z,48,72)
+    * (1-THREE.MathUtils.smoothstep(Math.abs(mouseRig.position.x),3,11))
+    * THREE.MathUtils.smoothstep(Math.cos(mouseRig.rotation.y),.62,.99) : 0;
+  const grotto=world==="outside"&&HOLLOW_DOORS.ready&&isHollow(mouseRig.position.x,mouseRig.position.z)
+    ? THREE.MathUtils.smoothstep(Math.cos(mouseRig.rotation.y-HOLLOW_DOORS.intoHollow),.42,1) : 0;
+  const forestView=world==="outside"&&!isHollow(mouseRig.position.x,mouseRig.position.z)?1:0;
+  const gorgeView=forestView*(1-THREE.MathUtils.smoothstep(Math.hypot(mouseRig.position.x-FALLS_POS.x,mouseRig.position.z-FALLS_POS.z),120,210));
+  const libraryView=world==="everbough" ?
+    (1-THREE.MathUtils.smoothstep(Math.hypot(mouseRig.position.x+34,mouseRig.position.z+69),9,20))
+    * THREE.MathUtils.smoothstep(-Math.cos(mouseRig.rotation.y),.54,1) : 0;
+  const lakeView=world==="roothaven"?avenue:grotto||frostVista();
   camOffset.set(
     0,
-    mix(world==="everbough"?3.25:1.8, 0.9, skyLook) - lookPitch * 0.9, // mouse-look tilts the camera
-    mix(world==="everbough"?-5.65:-3, -1.8, skyLook)
+    mix(world==="everbough"?3.25:1.8+.28*forestView, 0.9, skyLook) - lookPitch * 0.9, // mouse-look tilts the camera
+    mix(world==="everbough"?-5.65-2*libraryView:-3-2*lakeView-1.48*forestView, -1.8, skyLook)
   );
 
   const desired = camOffset
@@ -5687,7 +6106,7 @@ function updateCamera(dt) {
   // Where we look: a touch above the mouse by default, but WAY up high
   // when looking up, so the view points straight at the sky.
   tmpTarget.copy(mouseRig.position);
-  tmpTarget.y += mix(1.1, 6.0, skyLook) + lookPitch * 5;
+  tmpTarget.y += mix(1.1+.78*forestView+.25*gorgeView+1.84*libraryView+1.59*lakeView-.84*avenue-.94*grotto, 6.0, skyLook) + lookPitch * 5;
   focusK += ((secretFocus ? 1 : 0) - focusK) * Math.min(1, dt * 5);
   if (lastFocus && focusK > 0.001) tmpTarget.lerp(new THREE.Vector3(lastFocus.x, lastFocus.y, lastFocus.z), focusK * 0.85);
   camera.lookAt(tmpTarget);
@@ -5743,6 +6162,7 @@ if (import.meta.env.DEV) {
   if (devQ.get("y")) mouseRig.position.y = parseFloat(devQ.get("y"));
   if (devQ.get("cave")) goCave();
   if (devQ.get("city")) goEverbough();
+  if(tour&&devQ.has("nightmarket"))previewNightMarket();
   if (devQ.get("tut") === "book") setTimeout(openMenu, 800);
   if (devQ.get("trailfor")) {
     // set a material trail once the world is in (e.g. &trailfor=Moss)
@@ -5893,6 +6313,19 @@ if (import.meta.env.DEV) {
       placePlayer(CAMPSITE.x + d, CAMPSITE.z + d, Math.atan2(-1, -1));
     }, 200);
   }
+  if (devQ.get("goto")) {
+    // ?goto=everbough (forest · roothaven · reedmere · golden · frostpine…): travel there
+    // on a REAL save, once the game's ready (save-safe, one-shot — like ?coins)
+    const dest = devQ.get("goto");
+    const iv = setInterval(() => {
+      if (cutscenePlaying() || !quadMouse) return;
+      clearInterval(iv);
+      // (only somewhere you've FOUND — the same places the Moonkeepers' roads go)
+      const found = story ? story.travelInfo().unlocked : ["forest"];
+      if (found.includes(dest)) travelTo(dest);
+      else owlSay(`🗺️ You haven't found ${CITY_INFO[dest] ? CITY_INFO[dest].name : dest} yet — you can only travel to places you've found!`, true);
+    }, 500);
+  }
   if (devQ.get("hole")) {
     // wait for Everbough to load, then stand a few steps out from its secret hole
     const iv = setInterval(() => {
@@ -5968,12 +6401,12 @@ const devParams = [...new URLSearchParams(location.search).keys()];
 // Test URLs that set up their own scene (cpos, cam, city…) never load or
 // overwrite a save — but the designer's helpers (story jumps, cheats) DO save,
 // so you never lose your progress on a refresh.
-const SAVE_SAFE = ["hd", "res", "newgame", "savetest", "showpack", "designer", "give", "story", "coins", "season", "shards", "tut", "finishquests", "lifegoals", "growdragon", "nextphase", "gophase"];
+const SAVE_SAFE = ["goto", "hd", "res", "newgame", "savetest", "showpack", "designer", "give", "story", "coins", "season", "shards", "tut", "finishquests", "lifegoals", "growdragon", "nextphase", "gophase"];
 const saving = devParams.every((k) => SAVE_SAFE.includes(k));
 // One-shot helpers (wipe, story jump, cheats) come OFF the address bar once
 // they've run — so pressing refresh just reloads your game, it never repeats them.
 {
-  const ONE_SHOT = ["newgame", "story", "give", "coins", "designer", "season", "shards", "tut", "finishquests", "lifegoals", "growdragon", "nextphase", "gophase"];
+  const ONE_SHOT = ["goto", "newgame", "story", "give", "coins", "designer", "season", "shards", "tut", "finishquests", "lifegoals", "growdragon", "nextphase", "gophase"];
   const url = new URL(location.href);
   if (ONE_SHOT.some((k) => url.searchParams.has(k)) && saving) {
     setTimeout(() => {
@@ -6072,7 +6505,7 @@ function drawPack() {
   const pw = powerSummaryHTML();
   const jumps = [
     ["mat", "🧺 Materials", true], ["tools", "🧰 Tools", kit.tools.length], ["abil", "🌟 Abilities", kit.abilities.length], ["pow", "✨ Powers", pw],
-    ["treas", "💎 Treasures", ownedList().length], ["use", "✨ Use", itemUses && itemUses.usableHTML()], ["rep", "🏅 Reputation", kit.rep.length], ["purse", "🪙 Purse", true], ["ride", "🐴 Ride", hasMount()], ["pets", "🐾 Pets", true], ["wear", "👕 Clothes", true],
+    ["treas", "💎 Treasures", ownedList().length], ["use", "✨ Use", itemUses && itemUses.usableHTML()], ["rep", "🏅 Reputation", kit.rep.length], ["purse", "🪙 Purse", true], ["ride", "🐴 Ride", hasMount()], ["pets", "🐾 Pets", true], ["wear", "👕 Wardrobe", true],
   ].filter((j) => j[2]);
   const A = (id) => `<a class="pk-anchor" id="pk-${id}"></a>`;
   packEl.innerHTML = `
@@ -6092,16 +6525,17 @@ function drawPack() {
       ${A("pets")}<h3>🐾 Pets</h3>
       <div class="wear">${petsHTML()}</div>
       ${petWearHTML() ? `<h3>🎀 Pet clothes <small style="font:12px system-ui;opacity:.7">(fit every pet — swap them any time)</small></h3><div class="wear">${petWearHTML()}</div>` : ""}
-      ${A("wear")}<h3>👕 Clothing & Accessories <button class="mirror">${window.__devSelfie ? "🙈 Stop looking" : "👀 Look in the mirror"}</button></h3>
+      ${A("wear")}<h3>👕 Wardrobe <button class="closet">Try on in 3D</button> <button class="mirror">${window.__devSelfie ? "🙈 Stop looking" : "👀 Look in the mirror"}</button></h3>
       <div class="wear">${wardrobeList().length
         ? wardrobeList().map((w) => `<button class="wcell ${w.worn ? "on" : ""} ${w.here ? "" : "away"}" data-w="${w.key}"><span class="ic">${w.icon}</span><span class="nm">${w.name}</span><small>${!w.here ? "only in " + w.cityName : w.slotName + " · " + (w.worn ? "✓ wearing — click to take off" : "click to put on")}</small></button>`).join("")
         : `<div class="empty">Nothing to wear yet — the city markets, the Tailor in Everbough and Frostpine's knitters sell clothes.</div>`}</div>
-      <div class="close">B or Esc — close</div>
+      <div class="close">B or E — close</div>
     </div>`;
 }
 const packOpen = () => packEl.classList.contains("open");
 // clicks inside the backpack: put clothes on / take them off, the mirror
 packEl.addEventListener("click", (e) => {
+  if(e.target.closest('.closet,[data-jump="wear"]')){openWardrobe(drawPack);return}
   // ✨ use one of your treasures
   const ui = e.target.closest("[data-useitem]");
   if (ui) {
@@ -6192,7 +6626,7 @@ window.addEventListener("keydown", (e) => {
       drawPack();
       packEl.classList.add("open");
     }
-  } else if (e.code === "Escape" && packOpen()) {
+  } else if ((e.code === "Escape" || e.code === "KeyE") && packOpen()) {
     packEl.classList.remove("open");
     window.__devSelfie = 0;
   }
@@ -6289,6 +6723,8 @@ story = initStory({
   cityDusk,
   // the height of a great tree's deck in Everbough (Infinity until it's built)
   deckY: (k) => bough?.heights[k] ?? Infinity,
+  forestPeek: (on) => forestPeek(on), // 🔭 show the real Great Forest for a moment (the Highcanopy telescope)
+  forestY: (x, z) => terrainHeight(x, z),
   isHollow,
   hole: EVERBOUGH_HOLE,
   playing: () => cutscenePlaying(),
@@ -6326,6 +6762,13 @@ initControls({
 // ✨ seasons, festivals, furniture, the Collection Book, guilds, rescues,
 // the Night Market, photo mode, and Silverveil (extras.js)
 extras = initExtras({
+  setNightCounters(counters,open){
+    if(open)outsideCityCol.push(...counters);
+    else for(const c of counters){
+      const index=outsideCityCol.indexOf(c);
+      if(index>=0)outsideCityCol.splice(index,1);
+    }
+  },
   harvest: (name,count) => {
     const available=packLimit()-(inventory[keyOf(name)]||0);
     if(available<count)return false;
@@ -6357,6 +6800,8 @@ extras = initExtras({
   isWater,
   addToPack: (it, n) => addToPack(it, n, true),
   deckY: (k) => bough?.heights[k] ?? Infinity,
+  forestPeek: (on) => forestPeek(on), // 🔭 show the real Great Forest for a moment (the Highcanopy telescope)
+  forestY: (x, z) => terrainHeight(x, z),
   camera,
   renderer,
   renderNow: () => renderer.render(scene, camera),
@@ -6377,6 +6822,8 @@ quests = initQuests({
   cityPlatforms: () => bough?.decks || [],
   cityCols: () => outsideCityCol,
   deckY: (k) => bough?.heights[k] ?? Infinity,
+  forestPeek: (on) => forestPeek(on), // 🔭 show the real Great Forest for a moment (the Highcanopy telescope)
+  forestY: (x, z) => terrainHeight(x, z),
   say: owlSay,
   chime: () => story && story.chime(),
   bite: () => (biteTimer = BITE_TIME),
@@ -6511,6 +6958,12 @@ initItemPictures(); // 🖼️ real pictures of items (instead of emoji) in ever
 window.__wwTeleport = (x, z, f = 0) => placePlayer(x, z, f); // (for tests)
 window.__wwRoom = (id) => enterHome(id, { x: 0, z: 0, face: 0 }); // (for tests: step into any room)
 window.__wwRig = mouseRig;
+window.__wwDream = { start: () => startDreamRide({ onEnd: (s) => console.log("dream stars", s) }), state: dreamState };
+window.__wwHarvest = { start: () => balloonInteract.call(null) || startHarvestWind({ buildThistle, onWin: arriveGolden }), state: harvestState, skip: harvestSkip, balloon: () => oldBalloon && { x: oldBalloon.x, z: oldBalloon.z } }; // (for tests: the Harvest Wind)
+window.__wwWhite = { state: whiteoutState, cheat: whiteoutCheat, shed: () => sledShed }; // (for tests: the Whiteout Trail)
+window.__wwRiver = { state: riverRunState, skip: riverRunSkip, found: () => cityFound("reedmere") }; // (for tests: the Hollowbrook Run)
+window.__wwAct = () => { const it = currentInteract(); return it ? it.label : null; }; // (for tests: what would E do right here?)
+window.__wwTele = () => telescope && telescope.state();
 window.__wwFolk = {
   list: () => (everFolk ? everFolk.folk.map((p) => ({ n: p.name, x: +p.x.toFixed(1), z: +p.z.toFixed(1), v: p.m.visible, what: p.plan && p.plan.what, at: p.place, path: p.path.length })) : null),
   time: (t) => (t == null ? dayTime : (dayTime = t)),
@@ -6528,7 +6981,7 @@ initGameEditor({
   teleport: (x, z) => placePlayer(x, z),
   say: (t) => owlSay(t),
 });
-window.__wwTravel = (id) => fadeThrough(() => (id === "forest" ? goOutside() : goCity(id)), 0.4); // (for tests: straight to forest · reedmere · golden · frostpine · silverveil …)
+window.__wwTravel = (id) => fadeThrough(() => (id === "forest" ? goOutside() : id === "everbough" ? goEverbough() : goCity(id)), 0.4); // (for tests: straight to forest · reedmere · golden · frostpine · silverveil …)
 window.__wwPos = () => ({ x: +mouseRig.position.x.toFixed(2), y: +mouseRig.position.y.toFixed(2), z: +mouseRig.position.z.toFixed(2), world }); // (for tests)
 // 🪙 prices grow the further you get in the story (economy.js)
 setEconomySource(() => (story ? story.state().phase : 1), () => cityLifeSave());
@@ -6729,6 +7182,87 @@ balloons = initBalloons({
 setFoodAdder((name, n) => addToPack(name, n, true)); // 🍴 bought + cooked food → the bag
 
 loadGame(); // pick up where you left off
+if(devParams.includes("frostpine")){
+  goCity("frostpine");
+  if(devParams.includes("night")||devParams.includes("day")){
+    const toggle=document.createElement("button");
+    toggle.style.cssText="position:fixed;top:14px;left:16px;z-index:90;border:1px solid #cda963;border-radius:24px;background:#16284bef;color:#fff2ce;padding:10px 17px;cursor:pointer;font:bold 14px system-ui";
+    document.body.append(toggle);
+    const style=document.createElement("style");
+    style.textContent="body.frost-walk :is(#hud,#lessons,.birthday-notice){display:none!important}";
+    document.head.append(style);
+    let moonlit=devParams.includes("night");
+    const lightWalk=()=>{
+      setTimeOfDay(moonlit?.8:.34);
+      toggle.textContent=moonlit?"☀  See daylight":"☾  See moonlight";
+      updateTownLight();
+    };
+    toggle.onclick=()=>{moonlit=!moonlit;lightWalk();toggle.blur()};
+    lightWalk();
+    placePlayer(34,-12,Math.PI-.09);
+    const walk=cityState.current;
+    if(devParams.includes("stag")) stagWalk=walk;
+    document.body.classList.add("frost-walk");
+    const timer=setInterval(()=>{
+      if(world!=="city"||cityState.current!==walk){
+        stagWalk=null;clearInterval(timer);toggle.remove();document.body.classList.remove("frost-walk");return;
+      }
+      window.dispatchEvent(new Event("ww-warm"));
+      if((nightBlend(dayTime)>.5)!==moonlit)lightWalk();
+    },1000);
+  }
+}
+if(devParams.includes("wildvista")){
+  goOutside();
+  setTimeOfDay(.39);
+  const start=fallsToWorld(53,-78),aim=fallsToWorld(9,26);
+  placePlayer(start.x,start.z,Math.atan2(aim.x-start.x,aim.z-start.z));
+  document.getElementById("hud").style.display="none";
+}
+if(devParams.includes("moonstairs")){
+  goEverbough();
+  enterHome("room:branch-library",{x:-34,z:-68,face:0,indoor:{x:0,z:-9,face:Math.PI}});
+}
+if(devParams.includes("heartwood")){
+  goEverbough();
+  setTimeOfDay(.36);
+  setCloak(true);
+  placePlayer(-34,-60,Math.PI);
+  document.getElementById("hud").style.display="none";
+}
+if(devParams.includes("moonhollow")){
+  goOutside();
+  const start=fallsToWorld(0,90);
+  const ready=setInterval(()=>{
+    if(!quadMouse||!HOLLOW_DOORS.ready)return;
+    clearInterval(ready);
+    placePlayer(start.x,start.z,HOLLOW_DOORS.intoHollow);
+  },150);
+  document.getElementById("hud").style.display="none";
+}
+if(devParams.includes("roothaven")){goRoothaven();placePlayer(0,-78,0)}
+if(devParams.includes("paradise")){
+  goCity("paradise");
+  setTimeOfDay(.38);
+  placePlayer(0,11,Math.PI);
+}
+if(devParams.includes("golden")){
+  goCity("golden");
+  setTimeOfDay(.36);
+  if(devParams.includes("stable")){
+    const face=Math.atan2(40,76);
+    placePlayer(40-17*Math.sin(face),76-17*Math.cos(face),face);
+  }else placePlayer(0,56,Math.PI);
+  const compact=document.createElement("style");
+  compact.textContent="body.harvest-walk :is(#hud,#lessons,.birthday-notice){display:none!important}";
+  document.head.append(compact);
+  document.body.classList.add("harvest-walk");
+  updateTownLight();
+}
+if(devParams.includes("reedmere")){
+  goCity("reedmere");
+  placePlayer(0,60,Math.PI);
+}
 // 👕 dress Thistle (dyes + clothes) as soon as her model is ready
 {
   const iv = setInterval(() => {

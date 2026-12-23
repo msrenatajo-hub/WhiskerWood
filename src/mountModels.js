@@ -1,231 +1,185 @@
-// ------------------------------------------------------------
-//  🦌🦅🐎🐐🐢🦬 the animals you can RIDE (bought in hidden places all over
-//  the cities — see animals.js). Each is a little low-poly model with
-//  userData { legs, tail } so the riding code can make it gallop, and a
-//  saddle about the same height as Buttercup the pony's.
-// ------------------------------------------------------------
-import * as THREE from "three";
+import { buildStag } from "./silverStag.js";
+export { buildStag };
+import * as T from "three";
+import { joint, oval, taper, eye, finish, shade, ink, cream, gold, companion, plumage } from "./fauna.js";
 
-const Mat = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true, ...e });
-const box = (w, h, d, c, x = 0, y = 0, z = 0) => {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), Mat(c));
-  m.position.set(x, y, z);
-  return m;
-};
-function legs4(g, coat, legH, spread, front, back, hoof = 0x2a2018, thick = 0.13) {
-  const legs = [];
-  for (const [lx, lz] of [[-spread, front], [spread, front], [-spread, back], [spread, back]]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(thick, legH, thick), Mat(coat));
-    leg.geometry.translate(0, -legH / 2, 0);
-    leg.position.set(lx, legH + 0.03, lz);
-    const h = box(thick + 0.02, 0.08, thick + 0.03, hoof, 0, -legH + 0.02, 0);
-    leg.add(h);
-    g.add(leg);
-    legs.push(leg);
+function saddle(g,y,c,width=.34){
+  oval(g,c,0,y-.085,0,width,.103,.32);
+  oval(g,0x693521,0,y-.034,0,width*.78,.076,.25);
+  for(const s of [-1,1]){
+    oval(g,0x8c4a27,0,y+.014,s*.201,width*.7,.069,.064);
+    oval(g,c,s*width*.87,y-.18,0,.063,.186,.273);
+    oval(g,gold,s*width*.92,y-.18,0,.064,.19,.046);
+    oval(g,0x794429,s*width*.94,y-.18,0,.064,.19,.029);
+    oval(g,gold,s*(width+.034),y-.225,0,.029);
   }
-  return legs;
 }
-function tailOf(g, c, y, z, len = 0.4) {
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, len, 0.08), Mat(c));
-  tail.geometry.translate(0, -len / 2, 0);
-  tail.position.set(0, y, z);
-  tail.rotation.x = 0.4;
-  g.add(tail);
-  return tail;
-}
-const saddle = (g, y, c = 0x6a3a1a) => g.add(box(0.62, 0.1, 0.46, c, 0, y, -0.05));
 
-/** 🦌 the White Stag — tall, pale, with a crown of antlers */
-export function buildStag() {
-  const g = new THREE.Group();
-  const coat = 0xf2efe6;
-  g.add(box(0.5, 0.5, 1.2, coat, 0, 0.95, 0));
-  const neck = box(0.24, 0.6, 0.26, coat, 0, 1.4, 0.52);
-  neck.rotation.x = 0.35;
-  g.add(neck, box(0.26, 0.26, 0.48, coat, 0, 1.72, 0.74));
-  for (const sx of [-1, 1]) {
-    const beam = box(0.05, 0.6, 0.05, 0xe8dcc0, sx * 0.14, 2.05, 0.66);
-    beam.rotation.z = -sx * 0.45;
-    g.add(beam);
-    for (let t = 0; t < 3; t++) {
-      const tine = box(0.04, 0.25, 0.04, 0xe8dcc0, sx * (0.22 + t * 0.07), 2.1 + t * 0.12, 0.62 + t * 0.04);
-      tine.rotation.x = -0.5;
-      g.add(tine);
+function hoofed(kind,coat,mane,size=1,rearing=false){
+  const g=new T.Group(), legs=[];
+  const goat=kind==="goat", cow=kind==="cow", bull=kind==="bison", horse=kind==="horse";
+  const heavy=bull||cow;
+  const [y,w,h,d,hy,hz]=heavy?[1,.392,.358,.748,bull?1.096:1.35,.88]:
+    goat?[.825,.277,.27,.513,1.274,.574]:[.9,.283,.279,.629,1.551,.818];
+  const skin=(x,b,z)=>{
+    if(cow&&Math.sin(9*z+2*x)+Math.cos(6*b-2*z)>.41) return mane;
+    return b<-.58?shade(coat,1.27):coat;
+  };
+  oval(g,skin,0,y,0,w,h,d);
+  for(const f of [-1,1]) oval(g,skin,0,y,f*d*.585,w*.95,h*.99,d*.47);
+  const r=heavy?.297:goat?.17:.184;
+  taper(g,bull?mane:coat,[0,y,d*.55],[0,hy,hz],w*.94,r*.78);
+  if(bull) oval(g,mane,0,1.15,.51,.445,.487,.42);
+  const head=joint(g,0,hy,hz);
+  oval(head,bull?mane:coat,0,0,0,r,r*1.1,r*1.22);
+  const snout=horse?.303:r*1.26;
+  oval(head,coat,0,-.083,snout*.48,r*.78,r*.8,snout*.89).rotation.x=.44;
+  oval(head,cow?0xde998a:horse?0x604338:goat?0xb9a79b:bull?0x51322a:cream,0,-.153,snout,r*.77,r*.56,r*.64);
+  if(!bull) oval(head,cream,0,.023,r*1.05,r*.217,r*.81,.048).rotation.x=-.34;
+  if(goat||bull) taper(head,mane,[0,-.177,.117],[0,-.464,.101],.098);
+  if(horse){
+    for(let i=0;i<9;i++){
+      const t=i/8;
+      oval(g,mane,0,1.614-.46*t,.71-.49*t,.093,.149,.084).rotation.x=.36;
     }
-    g.add(box(0.05, 0.05, 0.05, 0x1a1a2a, sx * 0.12, 1.78, 0.96));
+    oval(head,mane,.029,.162,.096,.097,.09,.155).rotation.z=.41;
   }
-  saddle(g, 1.22, 0x3a5a8a);
-  const legs = legs4(g, coat, 0.72, 0.17, 0.45, -0.45, 0x5a4a3a, 0.11);
-  g.userData = { legs, tail: tailOf(g, 0xffffff, 1.1, -0.62, 0.25) };
-  const glow = new THREE.PointLight(0xdfe8ff, 2, 4);
-  glow.position.y = 1.5;
-  g.add(glow);
-  return g;
+  for(const s of [-1,1]){
+    eye(head,s*r*.78,.006,r*.697,r*.215,0xb16629);
+    oval(head,ink,s*r*.339,-.133,snout+r*.553,.022,.016,.014);
+    const ear=oval(head,coat,s*r*.9,r*.86,0,.068,.141,.052);
+    ear.rotation.z=-s*(horse?.32:1.02);
+    oval(head,0xc8816a,s*r*.92,r*.86,.029,.043,.108,.033).rotation.z=ear.rotation.z;
+    if(heavy||goat){
+      const path=goat?[[.076,.122,0],[.122,.317,-.041],[.139,.391,-.271],[.151,.349,-.363]]:
+        [[.211,.154,0],[.404,.193,.019],[.486,.339,.041]];
+      const pts=path.map(([x,y,z])=>[s*x,y,z]);
+      const horn=goat?0x564137:cream;
+      for(let i=1;i<pts.length;i++){
+        const a=pts[i-1],b=pts[i],thick=.028;
+        taper(head,horn,a,b,thick*(pts.length-i),thick*(pts.length-i-1)+.004);
+      }
+    }
+    if(bull) for(let i=0;i<6;i++) taper(g,mane,[s*.31,1.22,.27+i*.083],[s*.363,.644+.08*Math.sin(i*4),.343+i*.084],.126);
+    for(const f of [-1,1]){
+      const top=y-.043;
+      const leg=joint(g,s*w*.61,top,f*d*.649);
+      legs.push(leg);
+      if(rearing&&f===1){
+        const knee=[0,-.38,.18+s*.089],ankle=[0,-.529,-.117+s*.072];
+        oval(leg,coat,0,-.084,.03,.123,.213,.119);
+        taper(leg,coat,[0,-.08,0],knee,.113,.067);
+        oval(leg,coat,...knee,.078);
+        taper(leg,cream,knee,ankle,.061,.048);
+        taper(leg,0x452122,ankle,[0,-.624,ankle[2]-.047],.061,.084);
+        continue;
+      }
+      const bend=f===1?.024:-.103, a=heavy?.117:.082;
+      oval(leg,coat,0,-.093,0,a*1.32,.244,a*1.43);
+      taper(leg,coat,[0,-.08,0],[0,-top*.58,bend],a*1.2,a*.68);
+      oval(leg,shade(coat,.81),0,-top*.58,bend,a*.736);
+      taper(leg,horse||cow?cream:shade(coat,.75),[0,-top*.58,bend],[0,-top+.075,0],a*.62,a*.54);
+      taper(leg,0x37272a,[0,-top,.017],[0,-top+.114,0],a*1.04,a*.732);
+    }
+  }
+  const tail=joint(g,0,y+.118,-d*.96);
+  oval(tail,horse||heavy?mane:cream,0,horse||heavy?-.25:.012,-.086,.08,horse||heavy?.34:.136,.103).rotation.x=horse||heavy?.29:-.68;
+  if(cow){
+    oval(g,0x893824,0,1.168,.642,.359,.061,.328);
+    taper(g,gold,[0,.868,1.065],[0,1.029,1.024],.11,.046);
+  }else if(!rearing) saddle(g,bull?1.38:goat?1.12:1.2,bull?0x953833:goat?0x277468:0x904425,w*1.18);
+  g.userData={legs,tail};
+  return finish(g,size);
 }
 
-/** 🦅 the Great Eagle — you sit between its wings */
-export function buildEagle() {
-  const g = new THREE.Group();
-  const brown = 0x6a4a2a, gold = 0xd8a840;
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), Mat(brown));
-  body.scale.set(0.9, 0.8, 1.5);
-  body.position.y = 0.95;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), Mat(0xf4f0e6));
-  head.position.set(0, 1.35, 0.85);
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.3, 6), Mat(gold));
-  beak.rotation.x = Math.PI / 2;
-  beak.position.set(0, 1.3, 1.15);
-  g.add(body, head, beak);
-  for (const sx of [-1, 1]) g.add(box(0.05, 0.05, 0.05, 0x1a1a1a, sx * 0.13, 1.42, 1.05));
-  const wings = [];
-  for (const sx of [-1, 1]) {
-    const w = new THREE.Group();
-    const feather = box(1.6, 0.06, 0.8, brown, sx * 0.8, 0, 0);
-    const tip = box(0.6, 0.05, 0.5, 0x3a2a1a, sx * 1.7, 0, -0.1);
-    w.add(feather, tip);
-    w.position.set(sx * 0.4, 1.1, 0);
-    g.add(w);
-    wings.push({ w, sx });
+export const buildGoat=()=>hoofed("goat",0xe7dbbf,0xa28663);
+export const buildMustang=(coat=0x8a5a3a,mane=0x2a1a10,size=1)=>hoofed("horse",coat,mane,size);
+export const buildBison=()=>hoofed("bison",0x875033,0x472920);
+export const buildCow=(calf=false)=>hoofed("cow",calf?0xeec497:0xfff6dd,calf?0x8b4529:0x35272a,calf?1.07:1.79);
+
+export function buildTurtle(){
+  const g=new T.Group(), legs=[], sea=0x388c79;
+  oval(g,cream,0,.427,0,.85,.268,1.083);
+  oval(g,(x,y,z)=>{
+    const row=Math.floor(z*4+.5),u=x*3.4+(row%2)*.5;
+    const edge=Math.max(Math.abs(u-Math.round(u)),Math.abs(z*4-row)*.82+Math.abs(u-Math.round(u))*.38);
+    return edge>.422?0x93bc84:(row+Math.round(u))%2?0x126261:0x247975;
+  },0,.553,0,.917,.498,1.14);
+  oval(g,sea,0,.637,1.189,.303,.248,.397);
+  oval(g,cream,0,.528,1.301,.275,.138,.317);
+  for(const s of [-1,1]){
+    eye(g,s*.229,.684,1.394,.071);
+    for(const f of [-1,1]){
+      const l=joint(g,s*.591,.394,f*.558);
+      legs.push(l);
+      oval(l,sea,s*.369,-.078,-.118,f>0?.619:.434,.089,.212).rotation.y=s*.44;
+      for(let i=0;i<3;i++) oval(l,0x80bea0,s*(.309+i*.119),.006,-.109-i*.047,.038,.014,.054);
+    }
   }
-  saddle(g, 1.25, 0x8a3a2a);
-  const legs = [];
-  for (const sx of [-0.18, 0.18]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 0.1), Mat(gold));
-    leg.geometry.translate(0, -0.25, 0);
-    leg.position.set(sx, 0.55, 0.1);
-    g.add(leg);
-    legs.push(leg);
-  }
-  const tail = tailOf(g, brown, 0.95, -0.75, 0.5);
-  tail.scale.set(4, 1, 1);
-  g.userData = { legs, tail, wings };
-  return g;
+  const tail=joint(g,0,.484,-1);
+  taper(tail,sea,[0,0,0],[0,0,-.42],.102);
+  saddle(g,1.07,0x993e28,.49);
+  g.userData={legs,tail,swims:true};
+  return finish(g);
 }
 
-/** 🐎 a wild mustang — every one a different coat */
-export function buildMustang(coat = 0x8a5a3a, mane = 0x2a1a10) {
-  const g = new THREE.Group();
-  g.add(box(0.55, 0.52, 1.25, coat, 0, 0.9, 0));
-  const neck = box(0.28, 0.6, 0.3, coat, 0, 1.28, 0.58);
-  neck.rotation.x = 0.45;
-  g.add(neck, box(0.26, 0.28, 0.55, coat, 0, 1.55, 0.84));
-  const m = box(0.08, 0.62, 0.26, mane, 0, 1.38, 0.5);
-  m.rotation.x = 0.45;
-  g.add(m);
-  for (const sx of [-0.1, 0.1]) g.add(box(0.05, 0.14, 0.05, coat, sx, 1.75, 0.74), box(0.04, 0.04, 0.04, 0x1a1a1a, sx * 1.45, 1.6, 1.0));
-  saddle(g, 1.2, 0x8a6a3a);
-  const legs = legs4(g, coat, 0.66, 0.18, 0.47, -0.47);
-  g.userData = { legs, tail: tailOf(g, mane, 1.05, -0.65, 0.6) };
-  return g;
+export function buildEagle(){
+  const g=new T.Group(),legs=[],wings=[];
+  oval(g,0x64412d,0,.95,0,.49,.437,.83);
+  oval(g,cream,0,1.274,.694,.34,.388,.372);
+  oval(g,gold,0,1.236,1.073,.161,.119,.186);
+  taper(g,gold,[0,1.26,1.18],[0,1.065,1.224],.099);
+  const tail=joint(g,0,.904,-.591);
+  for(let i=-3;i<=3;i++) oval(tail,cream,i*.085,0,-.421,.113,.049,.481).rotation.y=-i*.087;
+  for(const sx of [-1,1]){
+    eye(g,sx*.191,1.352,.977,.069,gold);
+    const w=plumage(g,sx,0x734932,.432);
+    w.position.set(sx*.328,1.092,.24);
+    w.scale.set(4.62,3,3.5);
+    wings.push({w,sx});
+    const l=joint(g,sx*.22,.732,.113);
+    legs.push(l);
+    oval(l,0x593323,0,-.13,0,.157,.239,.157);
+    taper(l,gold,[0,-.242,0],[0,-.651,.012],.068,.046);
+    for(let i=-1;i<=1;i++) taper(l,gold,[0,-.653,0],[i*.119,-.69,.241],.059,.012);
+  }
+  saddle(g,1.346,0x9b3626,.44);
+  g.userData={legs,wings,tail};
+  return finish(g);
 }
 
-/** 🐐 a mountain goat — stocky, with curled horns */
-export function buildGoat() {
-  const g = new THREE.Group();
-  const coat = 0xe8e0d0;
-  g.add(box(0.52, 0.5, 1.0, coat, 0, 0.82, 0));
-  const shag = box(0.56, 0.2, 0.9, 0xd8d0c0, 0, 0.6, 0);
-  g.add(shag);
-  g.add(box(0.26, 0.3, 0.42, coat, 0, 1.25, 0.6));
-  for (const sx of [-1, 1]) {
-    const horn = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.04, 6, 10, Math.PI * 1.3), Mat(0x5a4a3a));
-    horn.position.set(sx * 0.11, 1.45, 0.52);
-    horn.rotation.y = Math.PI / 2;
-    g.add(horn, box(0.04, 0.04, 0.04, 0x1a1a1a, sx * 0.1, 1.3, 0.82));
-  }
-  g.add(box(0.1, 0.18, 0.08, 0xc8c0b0, 0, 1.02, 0.8)); // (beard)
-  saddle(g, 1.12, 0x2a5a3a);
-  const legs = legs4(g, coat, 0.58, 0.17, 0.36, -0.36, 0x3a3a3a, 0.12);
-  g.userData = { legs, tail: tailOf(g, coat, 1.0, -0.5, 0.2) };
+export function buildLeopardMount(){
+  const g=new T.Group();
+  const cat=companion("leopard",0xdddfe8,0xffffff);
+  cat.scale.setScalar(1.45);
+  g.add(cat);
+  const tack=new T.Group();
+  saddle(tack,1.26,0x32568b,.41);
+  g.add(finish(tack));
+  g.userData={legs:cat.userData.legs,tail:cat.userData.tail};
   return g;
 }
-
-/** 🐢 the sea turtle — slow on land, swims you across the water */
-export function buildTurtle() {
-  const g = new THREE.Group();
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), Mat(0x4a6a3a));
-  shell.scale.set(1, 0.55, 1.25);
-  shell.position.y = 0.55;
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.12, 14), Mat(0x8a7a4a));
-  rim.scale.z = 1.25;
-  rim.position.y = 0.55;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), Mat(0x7a9a5a));
-  head.position.set(0, 0.6, 1.25);
-  g.add(shell, rim, head);
-  for (const sx of [-0.09, 0.09]) g.add(box(0.04, 0.04, 0.04, 0x1a1a1a, sx, 0.68, 1.42));
-  for (let k = 0; k < 5; k++) {
-    const plate = new THREE.Mesh(new THREE.CircleGeometry(0.22, 6), Mat(0x5a8a4a));
-    plate.rotation.x = -Math.PI / 2;
-    plate.position.set(Math.cos(k * 1.26) * 0.4, 1.02, Math.sin(k * 1.26) * 0.5);
-    g.add(plate);
-  }
-  saddle(g, 1.07, 0x3a6a8a);
-  const legs = [];
-  for (const [lx, lz] of [[-0.75, 0.6], [0.75, 0.6], [-0.65, -0.65], [0.65, -0.65]]) {
-    const fl = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.25), Mat(0x7a9a5a));
-    fl.geometry.translate(lx > 0 ? 0.2 : -0.2, 0, 0);
-    fl.position.set(lx, 0.45, lz);
-    g.add(fl);
-    legs.push(fl);
-  }
-  g.userData = { legs, tail: tailOf(g, 0x7a9a5a, 0.5, -1.1, 0.2), swims: true };
-  return g;
-}
-
-/** 🦬 a great shaggy bison */
-export function buildBison() {
-  const g = new THREE.Group();
-  const coat = 0x5a3e28, shag = 0x3a2818;
-  g.add(box(0.75, 0.7, 1.4, coat, 0, 1.0, -0.05));
-  const hump = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), Mat(shag));
-  hump.scale.set(0.85, 0.8, 0.9);
-  hump.position.set(0, 1.2, 0.35);
-  g.add(hump, box(0.5, 0.5, 0.45, shag, 0, 1.0, 0.85));
-  for (const sx of [-1, 1]) {
-    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.3, 6), Mat(0xe8e0c8));
-    horn.position.set(sx * 0.3, 1.25, 0.9);
-    horn.rotation.z = -sx * 1.1;
-    g.add(horn, box(0.05, 0.05, 0.05, 0x1a1a1a, sx * 0.17, 1.08, 1.08));
-  }
-  g.add(box(0.2, 0.25, 0.12, shag, 0, 0.7, 1.0)); // (beard)
-  saddle(g, 1.38, 0x8a2a2a);
-  const legs = legs4(g, coat, 0.66, 0.24, 0.5, -0.55, 0x1a1410, 0.17);
-  g.userData = { legs, tail: tailOf(g, shag, 1.2, -0.75, 0.45) };
-  return g;
-}
-
-/** 🐆 Frost, the great snow leopard — big, silver-white, with grey rosettes */
-export function buildLeopardMount() {
-  const g = new THREE.Group();
-  const coat = 0xeeeef2;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.55, 1.5), Mat(coat));
-  body.position.y = 0.95;
-  g.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), Mat(coat));
-  head.scale.set(1, 0.9, 1.05);
-  head.position.set(0, 1.35, 0.92);
-  const muzzle = box(0.24, 0.16, 0.18, 0xf8f8fa, 0, 1.24, 1.22);
-  g.add(head, muzzle, box(0.08, 0.06, 0.05, 0xd8a0a8, 0, 1.3, 1.32));
-  for (const sx of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 5), Mat(coat));
-    ear.scale.z = 0.5;
-    ear.position.set(sx * 0.2, 1.66, 0.86);
-    g.add(ear, box(0.07, 0.05, 0.04, 0x6ab8d8, sx * 0.14, 1.42, 1.2));
-  }
-  for (let k = 0; k < 18; k++) {
-    const spot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 5, 4), Mat(0x5a5a66));
-    spot.position.set((k % 2 ? 1 : -1) * (0.22 + (k % 3) * 0.04), 1.05 + (k % 3) * 0.12, -0.6 + Math.floor(k / 2) * 0.15);
-    g.add(spot);
-  }
-  saddle(g, 1.26, 0x3a5a8a);
-  const legs = legs4(g, coat, 0.66, 0.22, 0.55, -0.55, 0xd8d8e0, 0.16);
-  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.4, 7), Mat(coat));
-  tail.geometry.translate(0, -0.7, 0);
-  tail.position.set(0, 1.1, -0.75);
-  tail.rotation.x = 1.1;
-  g.add(tail);
-  g.userData = { legs, tail };
-  return g;
-}
-
 export const MOUNT_BUILDERS = { leopard: buildLeopardMount, stag: buildStag, eagle: buildEagle, mustang: () => buildMustang(0x9a5a2a), goat: buildGoat, turtle: buildTurtle, bison: buildBison };
+
+// The bronze turntable rotates around the hind hooves, not the torso.
+export function stableWeatherVane(){
+  const base=new T.Group(), rotor=new T.Group();
+  const horse=hoofed("horse",0xb75b29,0xffce67,1,true);
+  const lift=.93;
+  horse.rotation.x=-lift;
+  for(const leg of horse.userData.legs)if(leg.position.z<0)leg.rotation.x=lift;
+  horse.userData.tail.rotation.x=lift+.31;
+  const hip=horse.userData.legs[0].position.clone().applyQuaternion(horse.quaternion);
+  horse.position.set(0,.857-hip.y,-hip.z);
+  rotor.add(horse);
+  rotor.scale.setScalar(2.05);
+  const brass=new T.MeshStandardMaterial({color:0xffba44,metalness:.24,roughness:.35,emissive:0x713907});
+  const wood=new T.MeshStandardMaterial({color:0x533220});
+  for(const [y,r,h,m] of [[-.66,.41,1.21,wood],[-.48,.53,.18,brass],[-.24,.94,.29,wood],[-.07,1.01,.14,brass]]){
+    const disc=new T.Mesh(new T.CylinderGeometry(r,r,h,24),m);
+    disc.position.y=y;
+    base.add(disc);
+  }
+  base.add(rotor);
+  return {base,rotor};
+}

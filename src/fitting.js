@@ -1,3 +1,4 @@
+import {iceSkate} from './iceSkate.js';
 import * as T from 'three';
 import {splitTint} from './restock.js';
 export const WEAR = {
@@ -25,6 +26,51 @@ export const WEAR = {
 
 // Keep the shop catalog independent of legacy designs and registered tints.
 export const shopKeys=Object.freeze(Object.keys(WEAR));
+
+// Accessories are also sold by non-clothing vendors. Keep their existing stock.
+export const accessories={
+  rh_satchel:['bag','💼','Miniature Satchel'],
+  seedpouch:['bag','👝','Embroidered Seed Pouch'],
+  pipsatchel:['bag','🎒',"Pip’s Satchel"],
+  rh_roll:['bag','🧰','Leather Tool Roll'],
+  anchorcharm:['neck','⚓','Little Anchor Charm'],
+  sv_moon:['neck','🌙','Crescent Charm'],
+  whispercharm:['neck','❄️','Frozen-Whisper Charm'],
+  eb_beads:['neck','📿','Acorn-Bead Necklace'],
+  eb_brooch:['pin','💎','Dewdrop Brooch'],
+  eb_moonring:['ring','💍','Moonstone Ring'],
+  wovenscarf:['neck','🧣',"Thimble’s Woven Scarf"],
+  owlcloak:['back','🪶','Owl-Feather Cloak'],
+  coralcomb:['ears','🪸','Coral Comb'],
+  br_mermaidcomb:['ears','🪮',"The Mermaid’s Comb"],
+  skates:['feet','⛸️','Ice Skates']
+};
+// Crafted keepsakes retain their recipe keys, so old saves unlock the same fits.
+const recipes={
+  'Travel Backpack':['travelPack',0xb76e37,'back','🎒'],
+  'Waterproof Leaf Pack':['travelPack',0x397a42,'back','🎒'],
+  'Leaf Rain Cloak':['explorercape',0x508d40],
+  'Dew Water Pouch':['seedpouch',0x5296ae],
+  'Scent Mask Pouch':['seedpouch',0x597a32],
+  'Glow Dust Satchel':['rh_satchel',0x8964a6],
+  'Snack Pouch':['seedpouch',0xbb5f33],
+  'Moonstone Necklace':['moonpendant',null],
+  'Braided Grass Bracelet':['shellbracelet',0x85a642],
+  'Feather Charm':['feather',null,'neck','🪶'],
+  'Button Backpack Pin':['button',null,'pin','🧷'],
+  'Berry Seed Charm':['berry',null,'neck','🍓'],
+  'Flower Crown':['flower',null,'head','🌼'],
+  'Acorn Pendant':['acornpendant',null],
+  'Lavender Anklet':['anklet',null,'ankle','🪻'],
+  'Crystal Ear Charm':['seaglassearring',0xb986ff],
+  'Moonstone Crown':['crown',null,'head','👑'],
+  'Climbing Spikes':['spikes',null,'feet','🥾']
+};
+for(const [name,[base,,slot,icon]] of Object.entries(recipes)){
+  const source=WEAR[base]||{};
+  accessories['craft:'+name]=[slot||source.slot||accessories[base][0],icon||source.icon||accessories[base][1],name];
+}
+for(const [key,[slot,icon,name]] of Object.entries(accessories))WEAR[key]={slot,icon,name};
 
 // Local distances are pixels in the turnaround, measured from each joint.
 const unit=.9/668;
@@ -60,8 +106,9 @@ export function fitClothes(model,outfit){
   const gold=0xeab454, ivory=0xffeed1;
   for(const id of Object.values(outfit)){
     if(!id)continue;
-    const [k,tint]=splitTint(id);
-    if(!WEAR[k]||WEAR[k].design)continue;
+    const [key,color]=splitTint(id);
+    if(!WEAR[key]||WEAR[key].design)continue;
+    const [k,tint]=recipes[key.slice(6)]??[key,color];
     function mat(color){
       const m=new T.MeshStandardMaterial({color,roughness:color===gold?.35:.82,metalness:color===gold?.34:0,side:T.DoubleSide});
       if(tint!=null)m.color.lerp(new T.Color(tint),.8);
@@ -94,7 +141,91 @@ export function fitClothes(model,outfit){
     function fabric(parent,colors){
       for(const m of parent.children)if(m.isMesh&&Object.hasOwn(colors,m.name))set(m,'material',mat(colors[m.name]));
     }
-    if(WEAR[k].slot==='head'){
+    if(k==='travelPack'){
+      const pack=model.getObjectByName('pack');
+      if(pack)set(pack,'visible',false);
+      const g=group(u.torso??model);
+      piece(g,new T.BoxGeometry(154,158,82),tint,0,323,-112);
+      for(const s of [-1,1]){
+        piece(g,new T.BoxGeometry(16,165,89),0x513523,s*48,323,-112);
+        hoop(g,gold,s*48,321,-159,12,3);
+      }
+      piece(g,new T.CylinderGeometry(27,27,179,18),0xd9a667,0,413,-122).rotation.z=Math.PI/2;
+    }else if(k==='anklet'||k==='spikes'){
+      for(const leg of [u.legL,u.legR]){
+        const g=group(leg.userData.ankle);
+        if(k==='anklet'){
+          hoop(g,0xb593e6,0,27,0,39,5).rotation.x=Math.PI/2;
+          oval(g,0x814cba,0,26,42,9,11,6);
+        }else for(let i=-1;i<=1;i++)
+          piece(g,new T.ConeGeometry(8,23,6),0xa9c6cd,i*19,-34,78).rotation.x=Math.PI/2;
+      }
+    }else if(k==='flower'||k==='crown'){
+      const g=group(head);
+      hoop(g,k==='flower'?0x4f8239:gold,0,151,0,98,7).rotation.x=Math.PI/2;
+      for(let i=0;i<14;i++){
+        const a=i*Math.PI/7,x=98*Math.sin(a),z=98*Math.cos(a);
+        if(k==='flower'){
+          for(let j=0;j<5;j++)oval(g,i%2?ivory:0xff81a8,x+11*Math.cos(j*1.257)*Math.cos(a),154+11*Math.sin(j*1.257),z-11*Math.cos(j*1.257)*Math.sin(a),8,8,8);
+          oval(g,gold,x*1.08,154,z*1.08,7,7,7);
+        }else{
+          piece(g,new T.ConeGeometry(17,43,5),gold,x,171,z);
+          piece(g,new T.OctahedronGeometry(10),0x69d5ff,x,195,z);
+        }
+      }
+    }else if(k==='button'){
+      const g=group(u.torso??model);
+      oval(g,gold,-53,355,85,15,15,5);
+      for(const x of [-58,-48])for(const y of [350,360])oval(g,0x583124,x,y,90,2,2,2);
+    }else if(k==='berry'||k==='feather'){
+      const g=group(u.torso??model);
+      cord(g,gold,[[-69,403,22],[-63,377,70],[0,341,94],[63,377,70],[69,403,22]],3);
+      if(k==='berry')for(let i=-1;i<=1;i++)oval(g,0xc82336,i*10,316+12*Math.abs(i),104,9,11,9);
+      else{
+        oval(g,ivory,0,321,105,10,23,5).rotation.z=-.38;
+        cord(g,gold,[[-9,299,110],[8,341,110]],1.4);
+      }
+    }else if(WEAR[k].slot==='bag'){
+      const g=group(u.torso??model),seed=k==='seedpouch',roll=k==='rh_roll';
+      const leather=seed?0x8e5625:k==='pipsatchel'?0x285969:0x74351d;
+      cord(g,leather,[[-66,414,10],[-62,394,59],[-11,350,92],[52,303,90],[81,281,64]],6);
+      const bag=new T.Group();g.add(bag);bag.position.set(72,257,83);bag.rotation.y=.49;
+      if(roll){
+        piece(bag,new T.CylinderGeometry(22,22,77,18),leather,0,0,0).rotation.z=Math.PI/2;
+        for(const x of [-21,21])hoop(bag,gold,x,0,0,23,4).rotation.y=Math.PI/2;
+      }else if(seed){
+        oval(bag,0xd99a4c,0,-4,0,33,33,20);
+        oval(bag,leather,0,25,0,24,9,12);
+        cord(bag,ivory,[[0,-24,17],[0,-5,21],[0,14,18]],1.6);
+        for(let j=0;j<3;j++)for(const side of [-1,1])oval(bag,ivory,side*6,j*8-10,21,3,6,2).rotation.z=-side*.78;
+      }else{
+        piece(bag,new T.BoxGeometry(70,54,28),leather,0,0,0);
+        piece(bag,new T.BoxGeometry(73,28,33),k==='pipsatchel'?0x42848a:0xb2602e,0,15,1);
+        for(let i=-5;i<=5;i++)oval(bag,0xf3bf76,i*6,5,18,1.9,.88,1);
+        piece(bag,new T.BoxGeometry(14,27,5),leather,0,-2,20);
+        hoop(bag,gold,0,-6,24,7,2.3);
+        oval(bag,gold,0,-5,25,2,3,2);
+      }
+    }else if(k==='eb_brooch'){
+      const g=group(u.torso??model);
+      hoop(g,gold,-52,349,86,15,3);
+      piece(g,new T.OctahedronGeometry(13),0x5ce2f7,-52,349,89).scale.y=1.26;
+    }else if(k==='eb_moonring'){
+      const g=group(u.legR.userData.elbow);
+      hoop(g,gold,25,-94,19,17,3).rotation.x=Math.PI/2;
+      piece(g,new T.OctahedronGeometry(8),0x9bdaff,25,-94,37).material.emissive.setHex(0x287aaa);
+    }else if(k==='coralcomb'||k==='br_mermaidcomb'){
+      const g=group(head),col=k==='coralcomb'?0xff805e:0x4acdb6;
+      cord(g,gold,[[104,113,37],[128,107,37],[147,113,34]],4);
+      for(let i=-2;i<=2;i++)oval(g,col,126+i*10,122,38,6,22-3*Math.abs(i),5).rotation.z=-i*.2;
+    }else if(k==='skates'){
+      for(const leg of [u.legL,u.legR]){
+        const knee=leg.userData.knee;
+        for(const child of knee.children)if(child.name!=='pants'&&!child.userData.skating)set(child,'visible',false);
+        const skate=iceSkate();skate.position.y=-153*unit;knee.add(skate);
+        resets.push(()=>{knee.remove(skate);skate.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose()}})});
+      }
+    }else if(WEAR[k].slot==='head'){
       const g=group(head);
       const wheat=k==='harvestcrown';
       // Seat the rim around the tapered hood, above the brow.
@@ -168,19 +299,34 @@ export function fitClothes(model,outfit){
           bar.rotation.z=i*Math.PI/3;
         }
       }
-    }else if(k==='scarf'){
+    }else if(k==='scarf'||k==='wovenscarf'){
+      const wool=k==='scarf'?0xb52b35:0x237c78;
       const g=group(u.torso??model);
       for(let i=0;i<2;i++){
-        const wrap=hoop(g,0xb52b35,0,397-i*14,0,83,20);
+        const wrap=hoop(g,wool,0,397-i*14,0,83,20);
         wrap.rotation.set(Math.PI/2,.12*(i?1:-1),0);
       }
-      const tail=piece(g,new T.BoxGeometry(43,109,12),0xb52b35,40,336,87);
+      const tail=piece(g,new T.BoxGeometry(43,109,12),wool,40,336,87);
       tail.rotation.z=.21;
       for(let i=0;i<3;i++)piece(g,new T.BoxGeometry(43,6,3),ivory,49-i*3,295+i*14,94).rotation.z=.21;
     }else if(WEAR[k].slot==='neck'){
       const g=group(u.torso??model);
       cord(g,k==='frostpendant'?0xe0efff:gold,[[-69,403,22],[-63,377,70],[0,341,94],[63,377,70],[69,403,22]],3);
-      if(k==='moonpendant'){
+      if(k==='anchorcharm'){
+        hoop(g,gold,0,336,105,7,2.8);
+        cord(g,gold,[[0,330,105],[0,313,106],[0,297,105]],3);
+        cord(g,gold,[[-19,313,105],[0,297,105],[19,313,105]],3.5);
+        piece(g,new T.BoxGeometry(28,5,6),gold,0,325,105);
+        for(const sign of [-1,1])piece(g,new T.ConeGeometry(6,11,5),gold,sign*19,315,105);
+      }else if(k==='sv_moon'){
+        cord(g,0xc5e5ff,[[8,339,103],[-9,335,103],[-16,319,103],[-5,303,103],[13,304,103]],5);
+        piece(g,new T.OctahedronGeometry(7),0x539bff,9,320,103);
+      }else if(k==='eb_beads'){
+        for(let i=-4;i<=4;i++){
+          oval(g,0xb46023,i*15,337+2.2*i*i,99-i*i*1.55,8,12,8);
+          oval(g,gold,i*15,345+2.2*i*i,99-i*i*1.55,9,5,9);
+        }
+      }else if(k==='moonpendant'){
         hoop(g,gold,0,337,96,6,2);
         hoop(g,gold,0,316,100,15,2.6);
         const moon=piece(g,new T.OctahedronGeometry(12),0x76e4ff,0,316,102);
@@ -189,7 +335,7 @@ export function fitClothes(model,outfit){
         moon.material.roughness=.16;
         oval(g,ivory,-3,320,111,2.1,3,1.1);
         oval(g,gold,0,297,100,3,4,3);
-      }else if(k==='frostpendant'){
+      }else if(k==='frostpendant'||k==='whispercharm'){
         const silver=0xe0efff;
         hoop(g,silver,0,337,99,5,1.8);
         for(let i=0;i<6;i++){
@@ -225,7 +371,7 @@ export function fitClothes(model,outfit){
     }else if(WEAR[k].slot==='back'){
       const pack=model.getObjectByName('pack');
       if(pack)set(pack,'visible',false);
-      const g=group(u.torso??model),col={scholarcape:0x33457b,explorercape:0x46643c,royalcape:0x702a76}[k];
+      const g=group(u.torso??model),col={owlcloak:0x694433,scholarcape:0x33457b,explorercape:0x46643c,royalcape:0x702a76}[k];
       const trim=k==='royalcape'?gold:k==='scholarcape'?0xa3bdd7:0xc6ac6a;
       const v=[],idx=[],hem=[];
       for(let j=0;j<=12;j++)for(let i=0;i<=32;i++){
@@ -238,6 +384,10 @@ export function fitClothes(model,outfit){
       }
       const geo=new T.BufferGeometry();
       geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setIndex(idx);geo.computeVertexNormals();
+      if(k==='owlcloak')for(let i=-7;i<=7;i++){
+        const a=i*.17;
+        oval(g,i%2?0x9f7653:0xdcb88e,154*Math.sin(a),203+17*a*a,-19-154*Math.cos(a),16,49,6).rotation.y=-a;
+      }
       piece(g,geo,col,0,0,0);cord(g,trim,hem,4);
       for(const s of [-1,1])cord(g,col,[[s*80,407,-35],[s*83,394,17],[s*54,380,67],[0,368,85]],10);
       oval(g,trim,0,368,90,14,14,6);

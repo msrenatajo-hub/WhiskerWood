@@ -1,8 +1,10 @@
+import {secretShelf,lostPage} from './moonSanctuary.js';
+import {lectern,browseLibrary} from './readingStand.js';
 // ============================================================
 //  📚 THE GRAND LIBRARY — inside the Great Heartwood of Everbough.
 //  A tall round hall carved out of the living tree: bookcases right up
 //  the walls, three galleries you climb by curving stairs, a reading
-//  table and a giant globe in the middle, lanterns, a great round
+//  stand and a giant globe in the middle, lanterns, a great round
 //  window at the top — and books you can actually read (E at a lectern).
 //
 //  It's a room like any shop room (homes.js registerRoom), plus a
@@ -36,16 +38,17 @@ const BOOKS = [
   ["📘 Stars of the Great Forest", "The Acorn has a little cap of three stars. The Lantern points north. And the Sleeping Mouse curls up by the moon every autumn."],
 ];
 const LIBRARIAN_LINES = [
-  "Welcome to the Grand Library, dearie. Shoes wiped? Whiskers tidy? Lovely.",
+  "See that silver spine on the far wall, opposite the door? That book has never once been checked out.",
   "The stairs curve up round the walls — three whole galleries of books. The good ones are at the top. They always are.",
-  "Read anything on a lectern you like. Just press E. And no dog-earing!",
+  "Press E at the central reading stand to choose a book. And no dog-earing!",
   "Every city sent us a book when the Alliance began. We've been rather busy since.",
   "Shh… the Heartwood is listening. It likes a good story too.",
 ];
 
-export function buildGrandLibrary({ buildThistle, say }) {
+export function buildGrandLibrary({ buildThistle, say, openCard, closeCard, state, save, enter }) {
   const group = new THREE.Group();
   group.visible = false;
+  const secret=secretShelf(group,state,save,enter,say);
   const M = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true, ...e });
   const wood = M(0x6a4128), darkWood = M(0x4a2c1a), gold = M(0xe0a848, { metalness: 0.3, roughness: 0.5 }), floorWood = M(0x8a5a34);
   const solid = [];
@@ -100,6 +103,7 @@ export function buildGrandLibrary({ buildThistle, say }) {
       const a = (i + 0.5) * ((Math.PI * 2) / BAYS);
       if (lv === 0 && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.22) continue; // (the door)
       if (lv === LEVELS && Math.abs(Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI))) < 0.32) continue; // (the great window)
+      if(lv===0 && (i===19||i===20))continue;
       const rr = R - 0.3;
       o.position.set(Math.sin(a) * rr, y0 + (LV - 0.5) / 2 + 0.05, Math.cos(a) * rr);
       o.rotation.set(0, a, 0);
@@ -205,35 +209,8 @@ export function buildGrandLibrary({ buildThistle, say }) {
   }
 
   // ---- the middle of the hall ----
-  // a great round reading table with chairs and candles
-  const table = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.0, 0.16, 32), wood);
-  table.position.y = 1.0;
-  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 1.0, 10), darkWood);
-  leg.position.y = 0.5;
-  group.add(table, leg);
-  solid.push({ x: 0, z: 0, r: 2.4 });
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const chair = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 0.6), M(0x7a2e3a));
-    chair.position.set(Math.sin(a) * 2.6, 0.35, Math.cos(a) * 2.6);
-    chair.rotation.y = a;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 0.1), darkWood);
-    back.position.set(Math.sin(a) * 2.9, 0.8, Math.cos(a) * 2.9);
-    back.rotation.y = a;
-    group.add(chair, back);
-    // open books and candles on the table
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.36), M(0xf4e8c8));
-    b.position.set(Math.sin(a) * 1.4, 1.1, Math.cos(a) * 1.4);
-    b.rotation.y = a;
-    group.add(b);
-    if (i % 2 === 0) {
-      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 6), M(0xfff4d8));
-      c.position.set(Math.sin(a + 0.5) * 0.9, 1.25, Math.cos(a + 0.5) * 0.9);
-      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffc860 }));
-      fl.position.set(c.position.x, 1.45, c.position.z);
-      group.add(c, fl);
-    }
-  }
+  lectern(group);
+  solid.push({x:0,z:0,r:1.14});
   // the giant globe of the Great Forest
   const globe = new THREE.Group();
   const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.95, 2), M(0x3a7a6a));
@@ -296,33 +273,6 @@ export function buildGrandLibrary({ buildThistle, say }) {
     group.add(seat);
   }
 
-  // ---- lecterns with books you can read (one or more on every floor) ----
-  const LECTERNS = [
-    { a: -0.55, lv: 0, r: 7.6 }, { a: 2.0, lv: 0, r: 7.6 }, { a: 3.9, lv: 0, r: 7.0 },
-    { a: 1.8, lv: 1, r: 10.6 }, { a: 4.3, lv: 1, r: 10.6 },
-    { a: 0.2, lv: 2, r: 10.6 }, { a: 3.6, lv: 2, r: 10.6 },
-    { a: 2.2, lv: 3, r: 10.6 }, { a: 5.6, lv: 3, r: 10.6 },
-  ].map((L, i) => {
-    const x = Math.sin(L.a) * L.r, z = Math.cos(L.a) * L.r, y = L.lv * LV;
-    const g = new THREE.Group();
-    g.position.set(x, y, z);
-    g.rotation.y = L.a + Math.PI;
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.25, 1.1, 8), darkWood);
-    post.position.y = 0.55;
-    const top = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 0.5), wood);
-    top.position.y = 1.15;
-    top.rotation.x = -0.4;
-    const book = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.05, 0.42), M([0x8a2e22, 0x2e4a7a, 0x3a6a3a][i % 3]));
-    book.position.y = 1.2;
-    book.rotation.x = -0.4;
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), new THREE.MeshBasicMaterial({ color: 0xfff0a0 }));
-    glow.position.set(0, 1.45, 0);
-    g.add(post, top, book, glow);
-    group.add(g);
-    solid.push({ x, z, r: 0.45, lv: L.lv });
-    return { x, z, y, book: BOOKS[i % BOOKS.length], glow };
-  });
-
   // ---- the librarian, at her desk by the door ----
   const deskAt = { x: 3.4, z: R - 3.6 };
   const desk = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.0, 0.9), wood);
@@ -355,6 +305,8 @@ export function buildGrandLibrary({ buildThistle, say }) {
   arch.position.set(0, 2.8, R - 0.1);
   group.add(door, arch);
 
+  let upstairs = false; // (were you up on a gallery or a stair last step?)
+
   // ---------------------------------------------------------------- floors
   /** every floor under (x, z): the ground, the galleries, the stairs */
   function floorAt(x, z, y = 0) {
@@ -385,15 +337,15 @@ export function buildGrandLibrary({ buildThistle, say }) {
     floorAt,
     refresh() {},
     update(t) {
+      secret.update(t);
       globe.rotation.y = t * 0.15;
       lanterns.forEach((l, i) => (l.rotation.y = t * 0.4 + i));
-      for (const L of LECTERNS) L.glow.scale.setScalar(1 + Math.sin(t * 2 + L.x) * 0.25);
     },
     interact(p) {
-      for (const L of LECTERNS) {
-        if (Math.abs(p.y - L.y) < 1.5 && Math.hypot(p.x - L.x, p.z - L.z) < 1.6)
-          return { label: `read “${L.book[0].slice(3)}”`, act: () => say(`${L.book[0]} — ${L.book[1]}`, true) };
-      }
+      const hidden=secret.interact(p);
+      if(hidden)return hidden;
+      if(p.y<1.5&&Math.hypot(p.x,p.z)<3.1)
+        return {label:"browse the Grand Library",act:()=>browseLibrary(state.moonTrace?[lostPage,...BOOKS]:BOOKS,openCard,closeCard)};
       if (p.y < 1.5 && Math.hypot(p.x - librarian.position.x, p.z - librarian.position.z) < 2.4)
         return {
           label: "talk to Librarian Parchment",
@@ -409,12 +361,13 @@ export function buildGrandLibrary({ buildThistle, say }) {
         p.z *= (R - 1.15) / r;
       }
       // up on a gallery or a stair: the railing keeps you from tumbling into the middle
-      const fl = floorAt(p.x, p.z, p.y);
-      if (fl > 1 && Math.hypot(p.x, p.z) < RI + 0.3) {
+      // (judged by where you WERE standing — one step over the edge, the floor under you is already the ground)
+      if (upstairs && Math.hypot(p.x, p.z) < RI + 0.3) {
         const r2 = Math.hypot(p.x, p.z) || 1;
         p.x *= (RI + 0.3) / r2;
         p.z *= (RI + 0.3) / r2;
       }
+      upstairs = floorAt(p.x, p.z, p.y) > 1;
       // furniture on your own floor
       for (const s of solid) {
         if ((s.lv || 0) * LV > p.y + 1 || (s.lv || 0) * LV < p.y - 2) continue;

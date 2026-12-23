@@ -1,3 +1,4 @@
+import {underIce} from './frostpine.js';
 // ------------------------------------------------------------
 //  🗝️ EVEN MORE SECRET PLACES — nineteen hidden doors to nineteen hidden
 //  rooms, tucked all over the land. Each one has a way in that you have to
@@ -135,7 +136,7 @@ export const PLACES = [
     label: "crawl into the giant shell 🐚", arrive: "🐚 You crawl round and round the spiral… and come out in a pearly room under the sea!",
     key: ["singingpearl", "🫧", "The Singing Pearl", "air", 0.15], coins: 80,
     theme: { r: 11, floor: 0xf0d8e0, wall: 0xe8c8d8, light: 0xffe8f8, deco: "shell", bg: 0x203a5a } },
-  { id: "p_icepalace", where: "frostpine", at: { ring: [290, 38] }, entrance: "iceplate", kind: "look", room: "pr_icepalace",
+  { id: "p_icepalace", where: "frostpine", at: { c:true, dx:42, dz:-28 }, entrance: "iceplate", kind: "look", room: "pr_icepalace",
     name: "The Palace Under the Ice", icon: "❄️", hint: "A patch of perfectly clear ice in Frostpine. Look DOWN through it…",
     rumour: "“There's clear ice north of the square. Look down through it. There are towers down there!”",
     look: "❄️ Through the clear ice… TOWERS! A whole palace, down below! There's a hole in the ice by your paw. (E)",
@@ -392,18 +393,21 @@ export function buildEntrance(type, x, y, z, faceY = 0) {
     g.add(mouth);
     fy = 1.2; r = 1.7;
   } else if (type === "iceplate") {
-    const plate = mesh(new THREE.CircleGeometry(3, 18), M(0x9ad8ff, { transparent: true, opacity: 0.55 }), 0, 0.04, 0);
-    plate.rotation.x = -Math.PI / 2;
+    const plate=mesh(new THREE.CircleGeometry(2.65,32),M(0x8de6fa,{transparent:true,opacity:.32}),0,.17,0);
+    plate.rotation.x=-Math.PI/2;
     g.add(plate);
-    // the palace's towers, tiny and far down
-    for (let k = 0; k < 5; k++) {
-      const tw = mesh(new THREE.ConeGeometry(0.25, 0.8, 6), B(0x5a8ab8), Math.cos(k * 1.3) * 1.4, 0.02, Math.sin(k * 1.3) * 1.4);
-      tw.rotation.x = -Math.PI / 2;
-      tw.scale.set(1, 1, 0.02);
-      g.add(tw);
+    // A miniature skyline seen through the ice.
+    for(let i=-2;i<=2;i++){
+      const h=2.26-.52*Math.abs(i),x=i*.68;
+      g.add(mesh(new THREE.BoxGeometry(.59,.018,h),B(0x39749d),x,.104,1.1-h/2));
+      const roof=mesh(new THREE.ConeGeometry(.44,.87,6),B(0x2c597e),x,.122,.69-h);
+      roof.rotation.x=-Math.PI/2;
+      roof.scale.z=.023;
+      g.add(roof);
+      for(let k=-1;k<=1;k++)g.add(mesh(new THREE.BoxGeometry(.075,.012,.28),B(0xa3edf4),x+.16*k,.14,1.42-h));
     }
-    g.add(mesh(new THREE.CircleGeometry(0.5, 12), B(0x0a2a4a), 2.2, 0.05, 0.5));
-    g.children[g.children.length - 1].rotation.x = -Math.PI / 2;
+    const opening=mesh(new THREE.CircleGeometry(.46,16),B(0x173b5d),2.08,.18,.43);
+    opening.rotation.x=-Math.PI/2;g.add(opening);
     fy = 0.1; r = 0;
   } else if (type === "cave") {
     const rock = mesh(new THREE.SphereGeometry(4, 10, 8), M(0x6a6058), 0, 0, -2);
@@ -818,8 +822,7 @@ export function decorPlace(deco, G, R, Z, live) {
       G.add(mesh(new THREE.CylinderGeometry(0.5, 0.7, 6, 6), M(0xc8e8ff, { transparent: true, opacity: 0.8, emissive: 0x4a7aaa, emissiveIntensity: 0.2 }), x, 3, z));
       solid(x, z, 0.8);
     });
-    G.add(mesh(new THREE.BoxGeometry(2.4, 0.6, 2), M(0xd8f0ff), 0, 0.3, -R + 3));
-    G.add(mesh(new THREE.BoxGeometry(2.4, 3.4, 0.4), M(0xbfe8ff, { emissive: 0x6aa8d8, emissiveIntensity: 0.3 }), 0, 1.7, -R + 2));
+    underIce(G,R);
     solid(0, -R + 2.8, 1.5);
     sparkles(40, 0xffffff, R * 1.6, 0.5, 5.5, 0.3);
   } else if (deco === "hoard") {

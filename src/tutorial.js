@@ -5,7 +5,7 @@
 //
 //    showTutorialOnce("book", [{ title, text }, …])
 //
-//  Next / Enter / Space = next card, Esc = skip the rest.
+//  Next / Enter / Space = next card, E = skip the rest.
 //  Dev: ?tut=reset forgets which tutorials you've seen.
 // ------------------------------------------------------------
 const style = document.createElement("style");
@@ -72,7 +72,7 @@ window.addEventListener(
   (e) => {
     if (!cards) return;
     if (e.code === "Enter" || e.code === "Space") next();
-    else if (e.code === "Escape") close();
+    else if ((e.code === "Escape" || e.code === "KeyE")) close();
     else return;
     e.preventDefault();
     e.stopImmediatePropagation(); // the game doesn't see keys while a card is up

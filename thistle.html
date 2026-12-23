@@ -146,7 +146,7 @@ function change(){
  for(const [slot,id] of Object.entries(outfit))if(id)chosen[slot]=colors[slot]?tintKey(id,Number(colors[slot])):id;
  fitClothes(model,chosen);
 }
-for(const [slot,title] of Object.entries({head:'Headwear',ears:'Ears',neck:'Neck',body:'Sweater',wrist:'Wrist',feet:'Footwear',back:'Cape'})){
+for(const [slot,title] of Object.entries({head:'Headwear',ears:'Ears',neck:'Neck',body:'Sweater',wrist:'Wrist',feet:'Footwear',back:'Cape',bag:'Bag',ring:'Ring',pin:'Brooch',ankle:'Anklet'})){
  const label=document.createElement('label'),select=document.createElement('select');
  label.textContent=title;
  select.add(new Option('None',''));

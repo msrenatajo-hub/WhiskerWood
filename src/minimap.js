@@ -278,7 +278,7 @@ function drawBanner(ctx, x, y, text, scale = 1) {
   ctx.fillText(text, x, y + h / 2 + 0.5);
 }
 
-// ⭐ the way to your next task: a dotted golden trail ending in a star
+// the way to your next task: a dotted golden trail ending in a golden dot
 function drawTrail(ctx, x0, y0, x1, y1, dpr, t) {
   ctx.save();
   ctx.lineCap = "round";
@@ -294,8 +294,21 @@ function drawTrail(ctx, x0, y0, x1, y1, dpr, t) {
   ctx.lineWidth = 2.6 * dpr;
   ctx.stroke();
   ctx.setLineDash([]);
-  // the star
+  // the trail ends in a golden dot (the shed's ⭐ is the ONLY star on the map)
+  const r = (5 + Math.sin(t * 4) * 0.8) * dpr;
+  ctx.beginPath();
+  ctx.arc(x1, y1, r, 0, Math.PI * 2);
+  ctx.fillStyle = "#ffd84a";
+  ctx.strokeStyle = "#5a3a10";
+  ctx.lineWidth = 1.5 * dpr;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+/** ⭐ a golden star (only ever for a CURRENT quest) */
+function drawStar(ctx, x1, y1, dpr, t) {
   const r = (7 + Math.sin(t * 4) * 1.2) * dpr;
+  ctx.save();
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
     const a = -Math.PI / 2 + (i * Math.PI) / 5;
@@ -402,7 +415,7 @@ export function initMinimap(entries, onTeleport, opts = {}) {
 
   // the travel hint under the big map
   const hint = document.createElement("div");
-  hint.innerHTML = "📌 click to drop a marker (a golden trail leads there) · click a marker to remove it · Esc to close";
+  hint.innerHTML = "📌 click to drop a marker (a golden trail leads there) · click a marker to remove it · E to close";
   hint.style.cssText =
     "margin-top:10px;text-align:center;color:#f0e0b0;font:600 15px Georgia,serif;text-shadow:0 1px 3px #000;";
   big.appendChild(hint);
@@ -413,9 +426,9 @@ export function initMinimap(entries, onTeleport, opts = {}) {
       bigOpen = e.code === "Slash" ? true : !bigOpen; // / always OPENS
       // ✨ from Phase 9 on, Shift-click on the map teleports you
       hint.innerHTML = "📌 click to drop a marker (a golden trail leads there) · click a marker to remove it" +
-        (!opts.showTeleportHint || opts.showTeleportHint() ? " · <b>⇧ Shift-click to TELEPORT there</b>" : "") + " · Esc to close";
+        (!opts.showTeleportHint || opts.showTeleportHint() ? " · <b>⇧ Shift-click to TELEPORT there</b>" : "") + " · E to close";
       big.classList.toggle("open", bigOpen);
-    } else if (e.code === "Escape" && bigOpen) {
+    } else if ((e.code === "Escape" || e.code === "KeyE") && bigOpen) {
       bigOpen = false;
       big.classList.remove("open");
     }
@@ -452,7 +465,7 @@ export function initMinimap(entries, onTeleport, opts = {}) {
     }
   });
 
-  function drawMini(pos, ry, goal) {
+  function drawMini(pos, ry, goal, stars = []) {
     const S = MINI_SIZE * dpr;
     // zoom in when the next goal is close, so its trail is easy to see
     let view = MINI_VIEW;
@@ -493,6 +506,16 @@ export function initMinimap(entries, onTeleport, opts = {}) {
       }
       drawTrail(mctx, S / 2, S / 2, S / 2 + gx, S / 2 + gy, dpr, performance.now() / 1000);
     }
+    // ⭐ current-quest places (pinned to the rim if they're off the map)
+    for (const st of stars) {
+      let sx = ((st.x - pos.x) / view) * S, sy = ((st.z - pos.z) / view) * S;
+      const sd = Math.hypot(sx, sy), lim = S * 0.42;
+      if (sd > lim) {
+        sx *= lim / sd;
+        sy *= lim / sd;
+      }
+      drawStar(mctx, S / 2 + sx, S / 2 + sy, dpr, performance.now() / 1000);
+    }
     // the mouse, always center. Heading: the rig faces (sin ry, cos ry) in
     // world (x,z), and the map is x-right / z-down, so the canvas angle is:
     drawYou(mctx, S / 2, S / 2, 10 * dpr, Math.atan2(Math.cos(ry), Math.sin(ry)));
@@ -503,7 +526,7 @@ export function initMinimap(entries, onTeleport, opts = {}) {
     mctx.fillText("N", S / 2, 13 * dpr);
   }
 
-  function drawBig(pos, ry, goal) {
+  function drawBig(pos, ry, goal, stars = []) {
     const vw = Math.min(window.innerWidth, window.innerHeight) * 0.92;
     const S = vw * dpr;
     if (bigCanvas.width !== S) {
@@ -526,6 +549,7 @@ export function initMinimap(entries, onTeleport, opts = {}) {
     if (goal) {
       drawTrail(bctx, toS(wx2m(pos.x)), toS(wz2m(pos.z)), toS(wx2m(goal.x)), toS(wz2m(goal.z)), dpr, performance.now() / 1000);
     }
+    for (const st of stars) drawStar(bctx, toS(wx2m(st.x)), toS(wz2m(st.z)), dpr * 1.4, performance.now() / 1000); // ⭐ current quests
     for (const m of markers) {
       const isGoal = goal && Math.hypot(goal.x - m.x, goal.z - m.z) < 1;
       drawPin(bctx, toS(wx2m(m.x)), toS(wz2m(m.z)), dpr * 1.3, isGoal);
@@ -539,7 +563,7 @@ export function initMinimap(entries, onTeleport, opts = {}) {
     },
     isBigOpen: () => bigOpen,
     /** goal = { x, z } of the next task (or null) — drawn as a dotted trail */
-    update(world, pos, ry, goal = null) {
+    update(world, pos, ry, goal = null, stars = []) {
       const outside = world === "outside";
       wrap.style.display = outside ? "" : "none";
       if (!outside) {
@@ -549,8 +573,8 @@ export function initMinimap(entries, onTeleport, opts = {}) {
         }
         return;
       }
-      drawMini(pos, ry, goal);
-      if (bigOpen) drawBig(pos, ry, goal);
+      drawMini(pos, ry, goal, stars);
+      if (bigOpen) drawBig(pos, ry, goal, stars);
     },
   };
 }

@@ -1,3 +1,4 @@
+import {farmhouses} from "./goldenHollow.js";
 // ------------------------------------------------------------
 //  🍲  COOKING + THE HARVEST FEAST — the Great Cauldron in Golden Hollow.
 //  Turn your crops, milk, eggs, fish and forest finds into dishes: eat
@@ -185,7 +186,10 @@ export function initCooking(ctx) {
       }
       if (ok) break;
     }
-    const sh = shopHouse(c.group, c.height, at, 0xe8c888, "General Store", "Shopkeeper Oats", 0x8a6a3a, () => openStore(), (x, z, r) => c.colliders.push({ x, z, r }));
+    const town=farmhouses(c.group);
+    const sh = shopHouse(c.group, c.height, at, 0xe8c888, "General Store", "Shopkeeper Oats", 0x8a6a3a, () => openStore(), (x, z, r) => c.colliders.push({ x, z, r }),town);
+    town.finish();
+    c.life.doors.push(sh.door);
     (c.props ||= {}).generalStore = { x: at.x, z: at.z }; // (🐈 Biscuit the shop cat lives here)
     store = { c, sh };
   }
@@ -222,5 +226,5 @@ export function initCooking(ctx) {
     if (near(H.x, H.z, 3.6)) return { label: "cook at the Great Cauldron 🍲", act: () => openKitchen() };
     return null;
   }
-  return { interactable,openKitchen };
+  return { interactable,openKitchen,buildStore };
 }

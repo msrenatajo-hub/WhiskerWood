@@ -1,3 +1,4 @@
+import {circusLanding} from './everboughWalk.js';
 // ------------------------------------------------------------
 //  🌟  MORE TO DO, part five.
 //
@@ -184,9 +185,9 @@ export function initMore3(ctx) {
     head.position.set(0, 1.65, 2.25);
     const skull = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), scale);
     skull.scale.set(0.9, 0.75, 1.2);
-    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.3, 0.6), scale);
+    const snout = new THREE.Mesh(new THREE.SphereGeometry(1,14,10).scale(.246,.164,.337), scale);
     snout.position.set(0, -0.08, 0.5);
-    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.5), gold);
+    const jaw = new THREE.Mesh(new THREE.SphereGeometry(1,14,8).scale(.212,.079,.319), gold);
     jaw.position.set(0, -0.24, 0.45);
     head.add(skull, snout, jaw);
     for (const sx of [-1, 1]) {
@@ -198,7 +199,11 @@ export function initMore3(ctx) {
       const horn2 = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.4, 5), gold);
       horn2.position.set(sx * 0.32, 0.18, -0.15);
       horn2.rotation.set(-0.6, 0, sx * -0.6);
-      head.add(eye, horn, horn2);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(.044, 10, 8), M(0x171024));
+      pupil.position.set(sx*.246,.109,.345);
+      const nostril = new THREE.Mesh(new THREE.SphereGeometry(.029, 8, 6), M(0x391625));
+      nostril.position.set(sx*.091,-.008,.768);
+      head.add(eye, pupil, nostril, horn, horn2);
     }
     g.add(head);
     // a mane of flame down the neck and back
@@ -958,7 +963,7 @@ export function initMore3(ctx) {
         <div class="dl-grid">${DRAGON_DESTS.filter((x) => x.when() && x.id !== here()).map((x) => `<div class="item"><span class="ic">${x.icon}</span><span class="nm"><b>${x.name}${x.fun ? " ⭐" : ""}</b>${x.fun ? `<small>⭐ ${x.fun}</small>` : ""}</span><button data-x="${x.id}">fly!</button></div>`).join("")}</div>
         <h4>…or fly far away to:</h4>
         <div class="dl-grid">${dests.map((d) => `<div class="item"><span class="ic">🐉</span><span class="nm">${{ forest: "the Great Forest", everbough: "Everbough", roothaven: "Roothaven", reedmere: "Reedmere", golden: "Golden Hollow", frostpine: "Frostpine", silverveil: "Silverveil" }[d] || d}</span><button data-d="${d}">fly!</button></div>`).join("")}</div>
-        <div class="close">Esc — not now</div></div>`, (el) => {
+        <div class="close">E — not now</div></div>`, (el) => {
         el.querySelectorAll("button[data-r]").forEach((b) => (b.onclick = () => {
           S.dragonPick = b.dataset.r;
           save();
@@ -1130,7 +1135,7 @@ export function initMore3(ctx) {
         const can = Object.entries(p.cost).every(([k, v]) => (k === "coins" ? S.coins >= priceNow(v, "castle") : ctx.packCount(k) >= v));
         return `<div class="item"><span class="ic">${p.icon}</span><span class="nm">${p.name}<small>${has ? "✓ built!" : cost} <b>${powerText("castle:" + p.key)}</b></small></span>${has ? "" : `<button data-p="${p.key}" ${can ? "" : "disabled"}>build</button>`}</div>`;
       }).join("")}
-      <div class="msg">${msg}</div><div class="close">Esc — close</div></div>`, (el) => el.querySelectorAll("button[data-p]").forEach((b) => (b.onclick = () => {
+      <div class="msg">${msg}</div><div class="close">E — close</div></div>`, (el) => el.querySelectorAll("button[data-p]").forEach((b) => (b.onclick = () => {
       const p = PIECES.find((x) => x.key === b.dataset.p);
       for (const [k, v] of Object.entries(p.cost)) k === "coins" ? (S.coins -= priceNow(v, "castle")) : ctx.packTake(k, v);
       S.castle[p.key] = true;
@@ -1148,12 +1153,30 @@ export function initMore3(ctx) {
   const CIRCUS_CITIES = ["everbough", "reedmere", "golden", "frostpine"];
   const circusCity = () => CIRCUS_CITIES[Math.floor(day() / 7) % 4];
   let tent = null;
+  // 🎪 Reedmere is mostly lagoon — pitch the tent on the dry ring past the shore, door facing along the land
+  function reedLand() {
+    for (let a = -Math.PI / 2; a < Math.PI * 1.5; a += 0.12) {
+      const x = Math.sin(a) * 53, z = Math.cos(a) * 53;
+      const dx = x + Math.cos(a) * 6.35, dz = z - Math.sin(a) * 6.35; // (the door spot, along the ring)
+      const trees = (ctx.city() && ctx.city().group.userData.willows) || [];
+      if (free(x, z, 5.4) && free(dx, dz, 1.5) && !trees.some((t) => Math.hypot(x - t.x, z - t.z) < 11)) return { x, z, face: a + Math.PI / 2 };
+    }
+    return { x: 0, z: -53, face: -Math.PI / 2 };
+  }
   function tentBuild() {
     const w = here();
-    if (w !== circusCity()) return;
-    const g0 = groupHere();
-    if (!g0 || (tent && tent.g.parent === g0)) return;
-    const at = spotNear(w === "everbough" ? 30 : 20, w === "everbough" ? 40 : -10, 5);
+    const stop=circusCity();
+    if(tent && tent.stop!==stop){
+      tent.g.removeFromParent();
+      tent=null;
+    }
+    if(w!==stop || tent)return;
+    const g0=groupHere();
+    if(!g0)return;
+    const at=w==="everbough"?circusLanding:
+      w==="frostpine"?{x:-39,z:56,face:Math.PI/2}:
+      w==="reedmere"?reedLand():spotNear(20,-10,9);
+    const face=at.face??0;
     const g = new THREE.Group();
     g.position.set(at.x, H()(at.x, at.z), at.z);
     for (let k = 0; k < 12; k++) {
@@ -1180,7 +1203,8 @@ export function initMore3(ctx) {
     }
     g.add(roof, flag, sign, doorway, arch);
     g0.add(g);
-    tent = { g, x: at.x, z: at.z + 6.8 };
+    g.rotation.y=face;
+    tent={g,stop,face,x:at.x+Math.sin(face)*6.35,z:at.z+Math.cos(face)*6.35};
   }
   const game = document.createElement("div");
   game.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:58;width:min(520px,92vw);padding:16px 20px;border-radius:18px;background:rgba(58,20,30,.95);color:#fff;font:15px system-ui;text-align:center;display:none";
@@ -1189,7 +1213,7 @@ export function initMore3(ctx) {
   // ---- walking in and out of the tent ----
   let tentBack = null;
   function enterTent() {
-    tentBack = { city: here(), x: tent.x, z: tent.z + 1.5 };
+    tentBack={city:here(),face:tent.face,x:tent.x+Math.sin(tent.face)*1.5,z:tent.z+Math.cos(tent.face)*1.5};
     fadeThrough(() => {
       ctx.goCity("circus");
       ctx.placePlayer(CIRCUS.door.x, CIRCUS.door.z - 3, Math.PI);
@@ -1201,7 +1225,7 @@ export function initMore3(ctx) {
     fadeThrough(() => {
       if (b.city === "everbough") ctx.goEverbough();
       else ctx.goCity(b.city);
-      ctx.placePlayer(b.x, b.z, 0);
+      ctx.placePlayer(b.x,b.z,b.face??0);
     }, 0.6);
   }
   function openCircus() {
@@ -1209,7 +1233,7 @@ export function initMore3(ctx) {
       <div class="item"><span class="ic">🎢</span><span class="nm">The High Wire<small>climb the ladder on the LEFT (stand at its foot + E), then walk the rope to the golden flag. <b>W</b> walks · <b>A / D</b> keep your balance — the wind pushes you!</small></span><button id="ct">how?</button></div>
       <div class="item"><span class="ic">🎩</span><span class="nm">The Greatest Show<small>take a seat and watch the juggler, the acrobats and the Great Whiskerini (🪙 ${priceNow(3, "circus")})</small></span><button id="cm" ${S.coins < priceNow(3, "circus") ? "disabled" : ""}>watch!</button></div>
       <div class="item"><span class="ic">🤹</span><span class="nm">Juggling School<small>balls fall in 3 lanes — press 1, 2 or 3 as each crosses the line. Catch 15!</small></span><button id="cj">play</button></div>
-      <div class="close">Esc — close · win the high wire AND juggling for the Circus Star!</div></div>`, (el) => {
+      <div class="close">E — close · win the high wire AND juggling for the Circus Star!</div></div>`, (el) => {
       el.querySelector("#cj").onclick = () => (closeCard(), startJuggle());
       el.querySelector("#ct").onclick = () => {
         closeCard();
@@ -1461,7 +1485,7 @@ export function initMore3(ctx) {
       if (!mini) return;
       e.stopImmediatePropagation();
       e.preventDefault();
-      if (e.code === "Escape") {
+      if ((e.code === "Escape" || e.code === "KeyE")) {
         mini = null;
         game.style.display = "none";
         return;
@@ -1505,7 +1529,7 @@ export function initMore3(ctx) {
           <div style="position:absolute;left:0;right:0;top:${0.8 * 230}px;height:40px;border-top:2px dashed #ffe08a"></div>
         </div>
         <div style="display:flex;justify-content:center;gap:58px;font:bold 22px system-ui">${[1, 2, 3].map((n) => `<span>${n}</span>`).join("")}</div>
-        <div style="font:12px system-ui;color:#d8b8c8;margin-top:6px">press 1 2 3 when a ball crosses the dashed line · Esc — stop</div>`;
+        <div style="font:12px system-ui;color:#d8b8c8;margin-top:6px">press 1 2 3 when a ball crosses the dashed line · E — stop</div>`;
       if (mini.caught >= 15) {
         mini = null;
         game.style.display = "none";
@@ -1527,7 +1551,7 @@ export function initMore3(ctx) {
           <div style="position:absolute;left:${160 + mini.x * 160 - 4}px;top:-8px;width:8px;height:76px;background:#fff;border-radius:4px;box-shadow:0 0 8px #000"></div>
         </div>
         <div style="font:14px system-ui">wind: ${mini.wind > 0.1 ? "→→" : mini.wind < -0.1 ? "←←" : "calm"} · tap A ← and D → to keep the needle in the GREEN</div>
-        <div style="font:12px system-ui;color:#d8b8c8;margin-top:6px">Esc — stop</div>`;
+        <div style="font:12px system-ui;color:#d8b8c8;margin-top:6px">E — stop</div>`;
       if (Math.abs(mini.x) >= 1) {
         mini = null;
         game.style.display = "none";
@@ -1587,7 +1611,7 @@ export function initMore3(ctx) {
       <ul style="font:14px Georgia;line-height:1.5">${C.clues.map((c) => `<li>🔎 ${c}</li>`).join("")}</ul>
       <div class="coins">Who did it?</div>
       ${C.suspects.map(([n, d], i) => `<div class="item"><span class="ic">🐭</span><span class="nm">${n}<small>${d}</small></span><button data-i="${i}">it was them!</button></div>`).join("")}
-      <div class="close">Esc — think some more</div></div>`, (el) => el.querySelectorAll("button[data-i]").forEach((b) => (b.onclick = () => {
+      <div class="close">E — think some more</div></div>`, (el) => el.querySelectorAll("button[data-i]").forEach((b) => (b.onclick = () => {
       closeCard();
       const s = caseState(C.key);
       if (+b.dataset.i === C.culprit) {
@@ -1666,7 +1690,7 @@ export function initMore3(ctx) {
           ${dots.map((d, i) => `<circle data-i="${i}" cx="${d.x}" cy="${d.y}" r="${d.ci >= 0 ? 5 : 2}" fill="${d.ci >= 0 ? "#fff8e0" : "#8a98c8"}" style="cursor:pointer"/>`).join("")}
           ${comet ? `<g data-comet="1" style="cursor:pointer"><circle cx="${comet.x * W}" cy="${comet.y * Hh}" r="6" fill="#bfffef"/><line x1="${comet.x * W}" y1="${comet.y * Hh}" x2="${comet.x * W + 40}" y2="${comet.y * Hh - 18}" stroke="#bfffef" stroke-width="3" opacity=".6"/></g>` : ""}
         </svg>
-        <div class="msg" style="color:#a8ffb8">${msg}</div><div class="close">Esc — step away${comet ? " · ✨ something's MOVING up there…" : ""}</div></div>`, (el) => {
+        <div class="msg" style="color:#a8ffb8">${msg}</div><div class="close">E — step away${comet ? " · ✨ something's MOVING up there…" : ""}</div></div>`, (el) => {
         el.querySelectorAll("circle[data-i]").forEach((c) => (c.onclick = () => {
           const d = dots[+c.dataset.i];
           if (d.ci < 0) return draw("Just a faint star… try the BRIGHT ones.");
@@ -1730,7 +1754,7 @@ export function initMore3(ctx) {
       <canvas id="pnt" width="400" height="280" style="width:100%;max-width:400px;background:#fbf8f0;border-radius:8px;cursor:crosshair;touch-action:none;box-shadow:0 2px 10px rgba(0,0,0,.3)"></canvas>
       <div style="margin:8px 0">${cols.map((c) => `<button data-c="${c}" style="width:28px;height:28px;border-radius:50%;border:2px solid #fff;background:${c};margin:2px"></button>`).join("")}</div>
       <div><button data-b="3">fine</button> <button data-b="8">medium</button> <button data-b="18">big</button> <button id="pclear">🧽 clear</button> <button id="psave" style="font-weight:bold">🖼️ Finish & keep it!</button></div>
-      <div class="msg"></div><div class="close">Esc — put the brush down</div></div>`, (el) => {
+      <div class="msg"></div><div class="close">E — put the brush down</div></div>`, (el) => {
       const cv = el.querySelector("#pnt");
       const g = cv.getContext("2d");
       g.fillStyle = "#fbf8f0";

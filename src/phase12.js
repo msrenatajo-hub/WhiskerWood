@@ -20,6 +20,7 @@ const ALL_MEDALS = ["reedmere", "golden", "frostpine", "swim", "dash", "climb", 
 // 🎬 the creator, in HUGE letters
 export const CREATOR_CREDIT = [
   { dur: 6, black: true, gameCam: true, big: true, who: "✨ Created by ✨", text: "Renata Rudy :)" },
+  { dur: 6, black: true, gameCam: true, big: true, who: "🎮 Playtester & Full-Scale Editor 🎨", text: "✨🌟 Ethan Rudy 🌟✨ — especially graphics & animations" },
 ];
 export const LORE_STONES = [
   ["🌊 Reedmere", ["The Founding of Reedmere", "The Lighthouse of Reeds", "The Drowned Library"]],

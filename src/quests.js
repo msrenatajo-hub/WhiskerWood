@@ -444,7 +444,7 @@ export function initQuests(ctx) {
       <div class="coins">Reward: 🪙 ${reward(q).coins} and ${reward(q).icon} ${reward(q).name}</div>
       <div style="text-align:center;font:13px system-ui;color:#2a6a3a">✨ ${powerOf(q)}</div>
       <div style="text-align:center;margin-top:10px"><button id="qaccept" style="font:bold 16px system-ui;padding:8px 20px">⚔️ I'll do it!</button></div>
-      <div class="close">Esc — not yet · Q — your Quest Log</div></div>`,
+      <div class="close">E — not yet · Q — your Quest Log</div></div>`,
       (el) => {
         el.querySelector("#qaccept").onclick = () => {
           closeCard();
@@ -947,7 +947,7 @@ export function initQuests(ctx) {
           ord.forEach((i, k) => tone(BELLS[i].tone, k * 0.6));
           openCard(`<div class="card"><h3>🎶 The Song of the First Feast</h3><p style="font:15px Georgia">The sails creak round, and the old mill hums four notes — over and over, like it's been waiting for someone to hear:</p>
             <div style="font-size:44px;text-align:center;letter-spacing:12px">${ord.map((i) => BELLS[i].emo).join("")}</div>
-            <p style="font:14px Georgia">Find the four bell-flowers in the fields (they glow!) and ring them in THIS order. Ring a wrong one and the song starts over.</p><div class="close">Esc — off you go</div></div>`);
+            <p style="font:14px Georgia">Find the four bell-flowers in the fields (they glow!) and ring them in THIS order. Ring a wrong one and the song starts over.</p><div class="close">E — off you go</div></div>`);
           s.data.rung = [];
           advance("song");
         } };
@@ -1195,7 +1195,7 @@ export function initQuests(ctx) {
           save();
           openCard(`<div class="card"><h3>🏮 The Lighthouse Winks…</h3><p style="font:15px Georgia">Out on its island, the great lamp turns — and flashes four colors, slow and deliberate, like a wink:</p>
             <div style="font-size:44px;text-align:center;letter-spacing:12px">${ord.map((i) => COLS[i][1]).join("")}</div>
-            <p style="font:14px Georgia">Swim (or raft!) through the glowing buoys in that order. You've got 80 seconds before the lamp goes dark.</p><div class="close">Esc — GO!</div></div>`);
+            <p style="font:14px Georgia">Swim (or raft!) through the glowing buoys in that order. You've got 80 seconds before the lamp goes dark.</p><div class="close">E — GO!</div></div>`);
           startTimer(80, "🏮 The lamp fades in");
         } };
       },
@@ -1522,7 +1522,7 @@ export function initQuests(ctx) {
             <text x="100" y="104" font-size="9" fill="#cfe0ff" text-anchor="middle">moon-pool</text></svg>`;
           openCard(`<div class="card" style="background:#1e2448;color:#e8ecff"><h3 style="color:#ffe08a">✨ The Lantern-Bearer</h3>
             <p style="font:14px Georgia">The chart shows the star-stones round the moon-pool (north is up — the observatory). Walk her stars in order: <b>1 → 5</b>. Step on a wrong stone and they all go dark. You have 70 seconds once you start.</p>
-            <div style="text-align:center">${svg}</div><div class="close">Esc — go</div></div>`);
+            <div style="text-align:center">${svg}</div><div class="close">E — go</div></div>`);
           s.step = 1;
           s.data.walked = [];
           save();
@@ -1815,7 +1815,7 @@ export function initQuests(ctx) {
         run.k = 0;
         openCard(`<div class="card"><h3>${q.icon} ${q.name}</h3><p style="font:15px Georgia">Remember this order — I'll only show it once!</p>
           <div style="font-size:40px;text-align:center;letter-spacing:8px">${run.order.map((i) => run.marks[i].sym).join("")}</div>
-          <p style="font:13px system-ui;text-align:center">Step on the markers in that order · ${P.time}s · a wrong step resets you</p><div class="close">Esc — GO!</div></div>`);
+          <p style="font:13px system-ui;text-align:center">Step on the markers in that order · ${P.time}s · a wrong step resets you</p><div class="close">E — GO!</div></div>`);
         startTimer(P.time, `${q.icon} Time left:`);
       } else if (k === "chase") {
         const g2 = new THREE.Group();
@@ -2046,7 +2046,7 @@ export function initQuests(ctx) {
         return { label: `start the challenge — ${q.name} ${q.icon}`, act: () => {
           openCard(`<div class="card"><h3>${q.icon} ${q.name}</h3><div class="coins">${q.giver.name} · ${"★".repeat(q.stars)}${"☆".repeat(5 - q.stars)}</div>
             <p style="font:15px Georgia;line-height:1.45">${q.steps[1]}</p>
-            <div style="text-align:center;margin-top:10px"><button id="qgo" style="font:bold 16px system-ui;padding:8px 20px">Ready… GO!</button></div><div class="close">Esc — not yet</div></div>`,
+            <div style="text-align:center;margin-top:10px"><button id="qgo" style="font:bold 16px system-ui;padding:8px 20px">Ready… GO!</button></div><div class="close">E — not yet</div></div>`,
             (el) => {
               el.querySelector("#qgo").onclick = () => {
                 closeCard();
@@ -2128,7 +2128,7 @@ export function initQuests(ctx) {
       <h2 style="margin:0;text-align:center">⚔️ Thistle's Quest Log — ${n}/${BOOK().length}</h2>
       ${ctx.designer && ctx.designer() ? `<div style="text-align:center;margin:6px"><button id="qfinishall">✅ finish ALL quests (designer)</button></div>` : ""}
       <div style="text-align:center;font:13px system-ui;color:#8a6a44">📖 Volume ${vol()}${vol() > 1 ? " — brand-new, harder quests!" : ""} · finish them all and the book refreshes with NEW ones</div>${rows.join("")}
-      <div style="text-align:center;font:12px system-ui;color:#8a6a44">A golden beacon marks where to go for the quest you're tracking · Q or Esc — close</div></div>`;
+      <div style="text-align:center;font:12px system-ui;color:#8a6a44">A golden beacon marks where to go for the quest you're tracking · Q or E — close</div></div>`;
     logEl.querySelectorAll("button[data-t]").forEach((b) => (b.onclick = () => {
       tracked = b.dataset.t;
       drawLog();
@@ -2157,7 +2157,7 @@ export function initQuests(ctx) {
       const open = logEl.style.display === "flex";
       if (!open) drawLog();
       logEl.style.display = open ? "none" : "flex";
-    } else if (e.code === "Escape" && logEl.style.display === "flex") logEl.style.display = "none";
+    } else if ((e.code === "Escape" || e.code === "KeyE") && logEl.style.display === "flex") logEl.style.display = "none";
   });
   if (new URLSearchParams(location.search).get("qlog")) setTimeout(() => {
     drawLog();

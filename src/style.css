@@ -409,6 +409,38 @@ body::after {
 body.cs-film #lessons {
   opacity: 0;
 }
+/* 🛤️ the Moonkeepers' roads, explained (its own bubble, under the quest list) */
+#roads-bubble {
+  position: fixed;
+  right: 14px;
+  width: 270px;
+  padding: 9px 14px 8px;
+  border-radius: 14px;
+  background: rgba(36, 30, 70, 0.8);
+  border: 1px solid rgba(190, 200, 255, 0.55);
+  box-shadow: 0 0 12px rgba(150, 170, 255, 0.35);
+  color: #eef0ff;
+  font: 12.5px/1.4 system-ui, sans-serif;
+  z-index: 5;
+  pointer-events: none;
+}
+#roads-bubble h3 {
+  margin: 0 0 5px;
+  font: bold 14px Georgia, serif;
+  color: #c8d4ff;
+}
+#roads-bubble div {
+  margin: 3px 0;
+}
+#roads-bubble kbd {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #fff2;
+  border: 1px solid #fff6;
+}
+body.cs-film #roads-bubble {
+  opacity: 0;
+}
 
 /* 📚 a book from the school's little library */
 #school-book {
@@ -682,3 +714,30 @@ body.has-compass #minimap {
 body.compass-shown #lessons {
   top: 198px;
 }
+
+/* 🌙 "You are now the Moonkeeper!" pop-up */
+#mk-pop { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 40%, rgba(40, 60, 120, 0.55), rgba(5, 8, 25, 0.82));
+  opacity: 0; transition: opacity 0.35s; font-family: inherit; }
+#mk-pop.show { opacity: 1; }
+#mk-pop .mk-card { width: min(460px, 90vw); padding: 26px 28px 22px; border-radius: 22px; text-align: center; color: #eef3ff;
+  background: linear-gradient(170deg, #22305f, #141b3c 70%); border: 2px solid #b9c9ff;
+  box-shadow: 0 0 40px rgba(170, 195, 255, 0.55), inset 0 0 30px rgba(120, 150, 255, 0.18);
+  transform: scale(0.8) translateY(20px); transition: transform 0.45s cubic-bezier(0.2, 1.6, 0.4, 1); }
+#mk-pop.show .mk-card { transform: none; }
+#mk-pop .mk-moon { font-size: 64px; line-height: 1; filter: drop-shadow(0 0 18px #dfe8ff); animation: mkFloat 2.4s ease-in-out infinite; }
+@keyframes mkFloat { 50% { transform: translateY(-8px) rotate(-6deg); } }
+#mk-pop .mk-small { margin-top: 8px; font-size: 13px; letter-spacing: 3px; text-transform: uppercase; color: #a9b9ec; }
+#mk-pop h2 { margin: 4px 0 10px; font-size: 28px; color: #fff6cf; text-shadow: 0 0 14px rgba(255, 236, 160, 0.7); }
+#mk-pop .mk-line { font-size: 15px; line-height: 1.45; color: #d6def8; }
+#mk-pop .mk-key { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 18px 0 14px;
+  padding: 12px; border-radius: 14px; background: rgba(160, 185, 255, 0.12); }
+#mk-pop .mk-key kbd { font-size: 34px; font-weight: bold; min-width: 58px; padding: 6px 12px; border-radius: 12px;
+  background: #fff6cf; color: #2a2a55; box-shadow: 0 4px 0 #b5a46a, 0 0 18px rgba(255, 240, 170, 0.8); animation: mkPulse 1.6s ease-in-out infinite; }
+@keyframes mkPulse { 50% { transform: scale(1.08); } }
+#mk-pop .mk-key span { text-align: left; font-size: 15px; line-height: 1.35; }
+#mk-pop .mk-tips { text-align: left; font-size: 13.5px; line-height: 1.4; color: #c8d2f2; display: grid; gap: 6px; }
+#mk-pop .mk-tips kbd { background: #dfe6ff; color: #223; border-radius: 4px; padding: 0 5px; font-size: 12px; }
+#mk-pop .mk-ok { margin-top: 18px; padding: 10px 26px; font-size: 17px; border: 0; border-radius: 999px; cursor: pointer;
+  background: linear-gradient(#fff3b8, #f2d374); color: #3a2f10; font-weight: bold; box-shadow: 0 0 16px rgba(255, 230, 150, 0.6); }
+#mk-pop .mk-ok small { opacity: 0.6; font-weight: normal; }

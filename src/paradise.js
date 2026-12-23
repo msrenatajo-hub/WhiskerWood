@@ -1,3 +1,4 @@
+import {buildLlama,buildCamel} from "./caravan.js";
 // ------------------------------------------------------------
 //  🌺 PARADISE — the secret behind the wall of Dapple's Stable in Golden
 //  Hollow (hold F at the wall behind Stablemaster Dapple). Golden sand, a
@@ -89,71 +90,7 @@ export const MOUNTS = [
 ];
 
 // ---------------------------------------------------------------- the animals (also what you ride)
-const Mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true });
-function legsAndTail(g, coat, legH, spread, tailY, tailZ) {
-  const legs = [];
-  for (const [lx, lz] of [[-spread, 0.45], [spread, 0.45], [-spread, -0.45], [spread, -0.45]]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.13, legH, 0.13), Mat(coat));
-    leg.geometry.translate(0, -legH / 2, 0);
-    leg.position.set(lx, legH + 0.03, lz);
-    g.add(leg);
-    legs.push(leg);
-  }
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.35, 0.1), Mat(coat));
-  tail.geometry.translate(0, -0.17, 0);
-  tail.position.set(0, tailY, tailZ);
-  tail.rotation.x = 0.4;
-  g.add(tail);
-  g.userData = { legs, tail };
-}
-export function buildLlama(coat = 0xf4ecdc) {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.55, 1.2), Mat(coat));
-  body.position.y = 0.9;
-  const fluff = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), Mat(coat));
-  fluff.scale.set(0.8, 0.7, 1.4);
-  fluff.position.y = 0.95;
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.95, 0.26), Mat(coat));
-  neck.position.set(0, 1.55, 0.5);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.45), Mat(coat));
-  head.position.set(0, 2.05, 0.66);
-  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.1, 0.5), Mat(0xd85a8a));
-  saddle.position.set(0, 1.2, -0.05);
-  g.add(body, fluff, neck, head, saddle);
-  for (const sx of [-0.09, 0.09]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.22, 4), Mat(coat));
-    ear.position.set(sx, 2.3, 0.6);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), Mat(0x1a1a1a));
-    eye.position.set(sx * 1.5, 2.1, 0.85);
-    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 4), Mat(sx < 0 ? 0xff5a8a : 0x5ad8ff));
-    pom.position.set(sx * 1.2, 2.42, 0.6);
-    g.add(ear, eye, pom);
-  }
-  legsAndTail(g, coat, 0.66, 0.18, 1.05, -0.62);
-  return g;
-}
-export function buildCamel(coat = 0xd8a868) {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.55, 1.4), Mat(coat));
-  body.position.y = 1.05;
-  const rug = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.08, 0.6), Mat(0xb83a3a));
-  rug.position.set(0, 1.34, -0.02);
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.75, 0.24), Mat(coat));
-  neck.position.set(0, 1.3, 0.8);
-  neck.rotation.x = 0.7;
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.5), Mat(coat));
-  head.position.set(0, 1.62, 1.08);
-  g.add(body, rug, neck, head);
-  for (const sx of [-0.09, 0.09]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.1, 4), Mat(coat));
-    ear.position.set(sx, 1.8, 0.95);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), Mat(0x1a1a1a));
-    eye.position.set(sx * 1.4, 1.68, 1.22);
-    g.add(ear, eye);
-  }
-  legsAndTail(g, coat, 0.8, 0.18, 1.15, -0.72);
-  return g;
-}
+export {buildLlama,buildCamel};
 
 // ---------------------------------------------------------------- the place
 export function initParadise(ctx) {

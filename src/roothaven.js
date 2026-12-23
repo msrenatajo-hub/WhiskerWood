@@ -1,3 +1,5 @@
+import {buildRootDistrict} from './rootDistrict.js';
+import {stopAtWall} from './frostDoors.js';
 // ------------------------------------------------------------
 //  🪨  ROOTHAVEN — the City of Builders, beneath the forest.
 //
@@ -67,6 +69,10 @@ export function rhHeight(x, z) {
     const k = Math.min(1, d / (RIVER_HALF + 1.5));
     y -= 1.1 * (1 - k * k);
   }
+  if(Math.abs(x)>104){
+    const pool=Math.sign(x)*114;
+    y=Math.min(y,Math.max(-1.2,Math.hypot(x-pool,z-riverAt(pool).z)-8.4));
+  }
   // walk up and over the bridges
   for (const bx of BRIDGE_X) {
     const rz = riverAt(bx).z;
@@ -120,6 +126,8 @@ export function buildRoothaven() {
     fp.setY(i, H(x, z) - 0.02);
     const c = cA.clone().lerp(cB, hash(Math.floor(x / 4), Math.floor(z / 4)));
     if (hash(Math.floor(x / 9) + 3, Math.floor(z / 9)) > 0.8) c.lerp(cMoss, 0.6); // moss patches
+    const lane=Math.min(z<-36?Math.abs(x):Infinity,Math.abs(z+14),Math.abs(Math.hypot(x,z+34)-9));
+    if(lane<5)c.lerp(new THREE.Color(0xb78c62),.68*(1-lane/5));
     fcol.push(c.r, c.g, c.b);
   }
   floorGeo.setAttribute("color", new THREE.Float32BufferAttribute(fcol, 3));
@@ -169,7 +177,30 @@ export function buildRoothaven() {
         new THREE.Vector3(ex, H(ex, ez) - 1, ez),
       ];
       const r = 2.4 + hash(i, 3) * 2.2;
-      put("bark", new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, r, 8, false), 0, 0, 0);
+      const spine=new THREE.CatmullRomCurve3(pts);
+      for(let j=0;j<4;j++){
+        const strand=[];
+        for(let k=0;k<=22;k++){
+          const u=k/22,b=a+j*Math.PI/2+u*4.8;
+          const center=spine.getPoint(u);
+          center.x+=r*.59*Math.cos(b)+Math.sin(7*u+i)*2*(1-u);
+          center.z+=r*.59*Math.sin(b);
+          strand.push(center);
+        }
+        const path=new THREE.CatmullRomCurve3(strand);
+        const tube=new THREE.TubeGeometry(path,40,r*.72,7,false);
+        const attr=tube.attributes.position,v=new THREE.Vector3();
+        for(let row=0;row<=40;row++){
+          const u=row/40,center=path.getPointAt(u);
+          for(let col=0;col<8;col++){
+            const n=row*8+col;
+            v.fromBufferAttribute(attr,n).sub(center).multiplyScalar(1.46-.96*u+.39*u**14).add(center);
+            attr.setXYZ(n,v.x,v.y,v.z);
+          }
+        }
+        tube.computeVertexNormals();
+        put("bark",tube,0,0,0);
+      }
       colliders.push({ x: ex, z: ez, r: r + 0.6 });
       const mid = pts[2];
       if (mid.y < 18) colliders.push({ x: mid.x, z: mid.z, r: r * 0.8 });
@@ -227,10 +258,12 @@ export function buildRoothaven() {
   // moss dome, a round door — baked into one mesh per material at the end
   const cottages = new THREE.Group();
   const HOME_COL = { clay: 0x9a8268, stone: 0x8a8478, moss: 0x4e7a3a, slate: 0x4a5a48 };
+  const homes=[];
   const house = (x, z, r, h, wallKey, roofKey, ry = 0) => {
     const c = burrowHome({ r, h: Math.min(h, r * 1.1), stone: HOME_COL[wallKey], roof: HOME_COL[roofKey], door: 0 });
     c.position.set(x, H(x, z), z);
     c.rotation.y = ry;
+    homes.push({x,z,r,h:Math.min(h,r*1.1),face:ry});
     cottages.add(c);
     colliders.push({ x, z, r: r + 0.4 });
   };
@@ -259,13 +292,12 @@ export function buildRoothaven() {
     const y = H(HALL.x, HALL.z);
     put("stone", new THREE.BoxGeometry(28, 12, 18), HALL.x, y + 6, HALL.z);
     put("slate", new THREE.CylinderGeometry(0.01, 18, 7, 4).rotateY(Math.PI / 4).scale(1.1, 1, 0.75), HALL.x, y + 15.5, HALL.z);
-    for (let i = -3; i <= 3; i++) put("stone", new THREE.CylinderGeometry(0.9, 1.1, 11, 8), HALL.x + i * 4, y + 5.5, HALL.z + 9.6);
+    for (let i = -3; i <= 3; i++) if(i) put("stone", new THREE.CylinderGeometry(0.9, 1.1, 11, 8), HALL.x + i * 4, y + 5.5, HALL.z + 9.6);
     put("door", new THREE.PlaneGeometry(5, 7), HALL.x, y + 3.5, HALL.z + 9.05);
     for (let i = -2; i <= 2; i++) if (i) put("glow", new THREE.PlaneGeometry(1.4, 2.4), HALL.x + i * 5.2, y + 7.5, HALL.z + 9.06);
     put("bark", new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
       new THREE.Vector3(HALL.x + 4, 80, HALL.z - 20), new THREE.Vector3(HALL.x + 2, 40, HALL.z - 6), new THREE.Vector3(HALL.x, 14, HALL.z), new THREE.Vector3(HALL.x - 1, y + 1, HALL.z + 1),
     ]), 20, 3.2, 8, false), 0, 0, 0);
-    for (let k = -10; k <= 10; k += 5) colliders.push({ x: HALL.x + k, z: HALL.z, r: 9.6 });
   }
   // Archive Hall (north-west): columns and a great round window
   const ARCHIVE = { x: -62, z: -52 };
@@ -285,7 +317,6 @@ export function buildRoothaven() {
         put("stone", new THREE.CylinderGeometry(0.7, 0.8, 13, 8), px, y + 6.5, pz);
       }
     }
-    colliders.push({ x: ARCHIVE.x, z: ARCHIVE.z, r: 10.6 });
   }
   // Crystal Quarter (north-east): crystal lamps on stone posts
   const CRYSTAL = { x: 58, z: -50 };
@@ -310,7 +341,6 @@ export function buildRoothaven() {
     put("slate", new THREE.CylinderGeometry(0.01, 12, 5, 4).rotateY(Math.PI / 4).scale(1, 1, 0.75), FOUNDRY.x, y + 11.5, FOUNDRY.z);
     put("dark", new THREE.CylinderGeometry(1.4, 1.8, 10, 8), FOUNDRY.x + 5, y + 14, FOUNDRY.z - 3);
     put("door", new THREE.PlaneGeometry(4, 5), FOUNDRY.x - 8.05, y + 2.5, FOUNDRY.z, -Math.PI / 2);
-    colliders.push({ x: FOUNDRY.x, z: FOUNDRY.z, r: 10.6 }); // covers the corners too
     // the great water wheel, standing in the river beside the Foundry
     const { z: rz } = riverAt(FOUNDRY.x);
     wheel = new THREE.Group();
@@ -502,11 +532,14 @@ export function buildRoothaven() {
   for (const [x, top, w] of [[-R + 3, 34, 8], [R - 4, 26, 6]]) {
     const { z } = riverAt(x);
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, top + 2, 6, 12), fallsMat);
+    const {position,uv}=sheet.geometry.attributes;
+    for(let i=0;i<position.count;i++)position.setZ(i,(Math.sign(x)*114-x)*Math.sqrt(1-uv.getY(i)));
+    sheet.geometry.computeVertexNormals();
     sheet.position.set(x, top / 2 - 1, z);
     sheet.rotation.y = Math.PI / 2;
     group.add(sheet);
     const mist = [];
-    for (let i = 0; i < 260; i++) mist.push(x + (hash(i, x) - 0.5) * 8 + (x < 0 ? 3 : -3), -0.3, z + (hash(i, z + 9) - 0.5) * w * 1.6);
+    for (let i = 0; i < 260; i++) mist.push(Math.sign(x)*114 + (hash(i, x) - 0.5) * 7, -0.3, z + (hash(i, z + 9) - 0.5) * w * 1.6);
     particles(mist, { color: 0xbffcff, rise: 7, spread: 2.2, speed: 0.35, size: 0.6, seed: x });
     const glow = new THREE.PointLight(0x5fe8ff, 30, 40, 1.6);
     glow.position.set(x + (x < 0 ? 6 : -6), 6, z);
@@ -601,6 +634,7 @@ export function buildRoothaven() {
     expedition.push(p);
   });
 
+  const district=buildRootDistrict(group,colliders,homes,H,x=>riverAt(x).z);
   // ---------- walking ----------
   function constrain(p) {
     const d = Math.hypot(p.x, p.z);
@@ -609,6 +643,7 @@ export function buildRoothaven() {
       p.z *= (R - 4) / d;
     }
     for (const c of colliders) {
+      if(c.width!=null){stopAtWall(p,c);continue}
       const dx = p.x - c.x;
       const dz = p.z - c.z;
       const dd = Math.hypot(dx, dz);
@@ -622,6 +657,7 @@ export function buildRoothaven() {
   // ---------- each frame ----------
   let wheelSpeed = 0; // the Foundry's wheel turns once the sluices are open
   function update(t, dt, opts = {}) {
+    district.update(t);
     wheelSpeed += ((opts.wheelOn ? 0.9 : 0) - wheelSpeed) * Math.min(1, dt * 0.8);
     if (wheel) wheel.rotation.z -= wheelSpeed * dt; // spinning on its axle, pushed by the current
     forge.material.color.set(opts.wheelOn ? 0xff8a30 : 0x3a2a20);
@@ -641,7 +677,7 @@ export function buildRoothaven() {
 
   return {
     group,
-    colliders,
+    colliders,district,
     height: rhHeight,
     /** 0..1 — how close the glowing river is (for the water sounds) */
     waterNear: (x, z) => Math.max(0, 1 - Math.max(0, riverDist(x, z) - RIVER_HALF) / 26),

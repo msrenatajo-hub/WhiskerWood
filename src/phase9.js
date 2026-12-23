@@ -24,6 +24,8 @@ import * as THREE from "three";
 import { playStoryCutscene as playCutscene } from "./cutscene.js";
 import { glowTexture } from "./phase2.js";
 import { CITY_INFO } from "./cities.js";
+import { cityFound } from "./riverRun.js";
+import { initLighthouseClimb } from "./lighthouseClimb.js";
 import { hasItem, warmthBonus } from "./cityLife.js";
 
 const QUESTS = {
@@ -32,7 +34,7 @@ const QUESTS = {
     ["fish", "Catch 3 fish from the fishing jetty (Fisher Mallow)"],
     ["gates", "Raft through the 3 buoy gates to the island"],
     ["wick", "Bring the fish to Lightkeeper Wick"],
-    ["light", "Relight the Lighthouse of Reeds"],
+    ["light", "Climb the Lighthouse of Reeds (Wick guides you) & light the lamp"],
   ],
   golden: [
     ["meet", "Meet Harvest-Mother Barley at the Harvest Hall"],
@@ -56,6 +58,9 @@ export function initPhase9(api) {
   st.rep ||= {};
   const p9 = st.p9;
   const me = () => ctx.mouseRig.position;
+  // (which lost city the map's ⭐ points at — the balloon first, then the sled shed; matches main.js)
+  const starCity = () => (!cityFound("golden") ? "golden" : !cityFound("frostpine") ? "frostpine" : null);
+  window.addEventListener("ww-found", () => redraw());
   const write = (t) => {
     if (st.p2) st.p2.journal.push(t);
     save();
@@ -181,14 +186,27 @@ export function initPhase9(api) {
     if (step === "wick" && near(pp.wick.x, pp.wick.z)) {
       return { label: "give Lightkeeper Wick the fish", act: () => talk(pp.wick, [
         ["", "Fish?! Fresh fish?! Oh, you blessed creature. Three days on this rock with nothing but reeds to chew…"],
-        ["", "Now — the lamp. The storm blew out the flame and my paws are too shaky. Climb up and press E by the lamp-door at the tower's foot; I'll talk you through it."],
+        ["", "Now — the lamp. The storm blew out the flame, and my old legs can't make the climb any more. YOU'LL have to go up. Come to the tower's foot and I'll talk you through it."],
       ], () => { ctx.packTake("Fish", 3); complete("reedmere", "wick", "💡 Relight the Lighthouse of Reeds — E at the tower's foot."); }) };
     }
-    if (step === "light" && near(0, 3.6, 3)) {
-      return { label: "relight the Lighthouse of Reeds", act: () => {
+    // 🗼 the climb (lighthouseClimb.js) — Wick talks you up the outside of the tower
+    const climb = city._climb;
+    if (step === "light" && climb && !climb.climbing() && near(0, 3.6, 3)) {
+      return { label: "climb the Lighthouse of Reeds 🗼 (Wick will talk you through it)", act: () => talk(pp.wick, [
+        ["", "Right! The stair inside rotted through years ago — so you'll go up the OUTSIDE, on the old keepers' footholds."],
+        ["", "Jump from one to the next, round and round the tower. Look where you'll land, and take it slow — G walks you slowly."],
+        ["", "It's a long way up and it's not easy. But I'll be right down here, shouting. Up you go, little friend!"],
+      ], () => {
+        climb.start();
+        ctx.say("🗼 Climb the footholds round the outside of the lighthouse — all the way to the lamp!", true);
+      }) };
+    }
+    if (step === "light" && climb && climb.climbing() && climb.atTop()) {
+      return { label: "strike the flint and light the great lamp 🔥", act: () => {
         const L = P.light;
+        climb.finish();
         playCutscene([
-          { dur: 3, from: [8, 6, 14], to: [10, 14, 20], look: [0, 16, 0], text: "Up the reed stair, round and round… you strike the flint." },
+          { dur: 3, from: [5, 18.6, 6], to: [3.5, 18.2, 4.5], look: [0, 18, 0], text: "High on the lamp gallery, the wind tugging your whiskers… you strike the flint. Once. Twice. A SPARK—" },
           { dur: 4, from: [10, 14, 20], to: [24, 26, 40], look: [0, 18, 0], text: "WHOOMPH — the great lamp blazes, and its beam sweeps out across the lagoon.",
             run: () => {
               L.lamp.material.color.set(0xffe6a0);
@@ -275,10 +293,9 @@ export function initPhase9(api) {
     const G = q("golden");
     city.props.plots.forEach((pl, i) => {
       const s = (G.plots || {})[i] || 0;
-      pl.crop.visible = s >= 2 && s < 4;
+      pl.crop.visible = s >= 1 && s < 4;
       const k = s === 2 ? Math.min(1, ((G.grow || {})[i] || 0) / 30) : 1;
-      pl.crop.scale.setScalar(0.2 + k * 0.8);
-      pl.crop.children.forEach((c) => c.userData.veg && (c.visible = s === 3));
+      pl.grow(s===1?0:k,s===3);
     });
   }
   function cook() {
@@ -486,6 +503,10 @@ export function initPhase9(api) {
       }
       if (city.id === "golden") plotLook(city);
     }
+    if (city.id === "reedmere") {
+      city._climb ||= initLighthouseClimb({ city, say: ctx.say, me });
+      city._climb.update(dt, t);
+    }
     // 🌊 Reedmere: the raft, the buoy gates, the fish
     if (city.id === "reedmere") {
       const R = q("reedmere");
@@ -494,7 +515,7 @@ export function initPhase9(api) {
         const g = city.props.gates[R.gate || 0];
         if (g && near(g.x, g.z, 3)) {
           R.gate = (R.gate || 0) + 1;
-          g.ring.material.color.set(0x6aff8a);
+          g.setState("done");
           chime();
           save();
           redraw();
@@ -502,7 +523,9 @@ export function initPhase9(api) {
           else ctx.say(`🛶 Gate ${R.gate}/3!`);
         }
       }
-      city.props.gates.forEach((g, i) => g.ring.material.color.set(i < (R.gate || 0) ? 0x6aff8a : i === (R.gate || 0) ? 0xffb040 : 0x8a7a5a));
+      const nextGate=R.gate||0;
+      city.props.gates.forEach((g,i)=>g.setState(i<nextGate?"done":
+        i===nextGate&&current("reedmere")==="gates"?"next":"idle"));
       if (fishing.on) {
         if (!near(city.props.fishSpot.x, city.props.fishSpot.z, 3)) stopFishing();
         else if (!fishing.bite) {
@@ -600,11 +623,15 @@ export function initPhase9(api) {
       b.userData.h.material.opacity = 0.55 + pulse * 0.4;
       b.userData.beam.material.opacity = 0.2 + pulse * 0.16;
     };
+    if (extra.docks) extra.docks.visible = false;
     const eb = roadBeacon("everbough", ctx.cityGroup);
     const rb = roadBeacon("roothaven", ctx.roothaven.group);
     eb.visible = rb.visible = false;
     if (!roadsNeeded()) return;
-    if (w === "everbough") show(eb, -29, ctx.cityHeight(-29, 4), 4); // the Guild map table
+    // 🛶 Reedmere's lost — the way to it starts at Hollowbrook Docks (riverRun.js)
+    const db = roadBeacon("docks", ctx.cityGroup);
+    db.visible = false;
+    if (w === "everbough" && !cityFound("reedmere") && current("reedmere")) show(db, 49.5, 0.2, 113);
     if (w === "roothaven") {
       const A = ctx.roothaven.spots.arrive;
       show(rb, A.x, ctx.roothaven.height(A.x, A.z), A.z);
@@ -636,6 +663,9 @@ export function initPhase9(api) {
       }
       const isHere = here() === id;
       rows.push(`<li class="${isHere ? "next" : ""}">${info.icon} ${info.name} <span class="res">— ${info.sub}</span></li>`);
+      // (the lost city the ⭐ on your map points at right now — same order as the map star)
+      const lost = { reedmere: "🛶 Lost! Nobody's been there in a hundred years. Take the little raft at Everbough's Hollowbrook Docks and follow the stream down through the dark tunnel…", golden: "🎈 Lost beyond the fields! Find the old balloon tied to a stump at the sunny east edge of the Great Forest, and ride the warm wind east…", frostpine: "❄️ Lost behind the whiteout! Find the old sled shed with the huskies, and mush north through the snow…" }[id];
+      if (lost && !cityFound(id)) rows.push(`<li class="sub ${starCity() === id ? "next" : ""}">${starCity() === id ? "⭐ <b>Follow the golden trail on your map!</b> " : ""}${lost}</li>`);
       if (isHere) {
         for (const [k, label] of QUESTS[id]) {
           let text = label;
@@ -648,11 +678,15 @@ export function initPhase9(api) {
       }
     }
     const rep = (k) => "★".repeat(st.rep[k] || 0) + "☆".repeat(5 - (st.rep[k] || 0));
-    return `<h3>🌎 The Other Great Cities</h3><ul>${rows.join("")}</ul><div class="kit">${here() ? "" : "✨ Follow the trail to a travel point, then press E to travel the Moonkeepers' roads.<br>"}${ORDER.map((id) => `${CITY_INFO[id].name} ${rep(id)}`).join("<br>")}</div>`;
+    return `<h3>🌎 The Other Great Cities</h3><ul>${rows.join("")}</ul><div class="kit">${here() ? "" : (ORDER.some((id) => !cityFound(id)) ? "⭐ The golden trail on your map leads to the next LOST city.<br>" : "") + ""}${ORDER.map((id) => `${CITY_INFO[id].name} ${rep(id)}`).join("<br>")}</div>`;
   }
 
   return { update, interactable, panelHTML, goal, start: () => {
     redraw();
-    ctx.say("🛤️ Phase 9: visit the other Great Cities! Press E at a waystone or Moonkeeper station to travel the old roads.", true);
+    const lost = [];
+    if (!cityFound("reedmere")) lost.push("🌊 REEDMERE — take the raft at Everbough's Hollowbrook Docks down the stream");
+    if (!cityFound("golden")) lost.push("🌾 GOLDEN HOLLOW — ride the old balloon from the sunny east edge of the Great Forest");
+    if (!cityFound("frostpine")) lost.push("❄️ FROSTPINE — take the husky sled from the old shed at the north edge of the Pine Forest");
+    ctx.say(lost.length ? `🛤️ Phase 9: visit the other Great Cities! Some are LOST and must be found first: ${lost.join(" · ")}.` : "🛤️ Phase 9: visit the other Great Cities! Press E at a waystone or Moonkeeper station to travel the old roads.", true);
   } };
 }

@@ -1,0 +1,29 @@
+<!doctype html><title>Frostpine door checks</title><pre id="report">Starting checks</pre>
+<script type="module">
+import {Group} from 'three';
+import {buildCity} from '../src/cities.js';
+import {initCityLife} from '../src/cityLife.js';
+import {buildHomeInterior} from '../src/homes.js';
+const report=document.querySelector('#report');
+try{
+ const city=buildCity('frostpine'),mouse=new Group();
+ let entered=null;
+ const life=initCityLife(city,{mouse,enterHome:(id,back)=>{entered={id,back}}});
+ const failed=[];
+ for(const d of life.doors){
+   const p=mouse.position;
+   p.set(d.x,city.height(d.x,d.z),d.z);city.constrain(p);
+   if(Math.hypot(p.x-d.x,p.z-d.z)>.1)failed.push(d.name+' blocked');
+   const action=life.interactable();
+   if(!action?.label.includes(d.name)){failed.push(d.name+' prompt '+action?.label);continue}
+   entered=null;action.act();
+   if(!entered||entered.id!==d.key){failed.push(d.name+' missing entry');continue}
+   const room=buildHomeInterior(entered.id);
+   if(room.name!==d.name||!room.door)failed.push(d.name+' wrong interior');
+   const b=entered.back;
+   p.set(b.x,city.height(b.x,b.z),b.z);city.constrain(p);
+   if(Math.hypot(p.x-b.x,p.z-b.z)>.1)failed.push(d.name+' blocked exit');
+ }
+ report.textContent=life.doors.length+' doors checked. '+(failed.join('\n')||'All clear.');
+}catch(e){report.textContent=e.stack}
+</script>

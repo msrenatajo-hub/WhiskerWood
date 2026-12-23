@@ -1,3 +1,5 @@
+import { companion } from "./fauna.js";
+import {reedNeighborhood} from './reedmere.js';
 // ------------------------------------------------------------
 //  🌟  MORE TO DO, part four.
 //
@@ -111,21 +113,33 @@ export function initMore2(ctx) {
     if (courses[place] && courses[place].group === g) return courses[place];
     const origin = place === "forest" ? ctx.school() || { x: 0, z: 0 } : { x: 0, z: 0 };
     const R0 = place === "forest" ? 30 : 42;
-    const st = spotNear(origin.x + (place === "forest" ? 14 : 0), origin.z + (place === "forest" ? -14 : 30), 2);
+    // The main dock counts as dry terrain. Anchor the trial hut on shore
+    // and derive the starting line from its door so both stay accessible.
+    const shore=place==="reedmere"?spotNear(10,61,5):null;
+    const lodge=place==="golden"?ctx.city().props.trialStart:null;
+    const st = lodge || (shore ? {x:shore.x,z:shore.z-3.4} : spotNear(origin.x + (place === "forest" ? 14 : 0), origin.z + (place === "forest" ? -14 : 30), 2));
     const gates = [];
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + 0.8;
       gates.push(spotNear(origin.x + Math.cos(a) * R0, origin.z + Math.sin(a) * R0, 2.5));
     }
     const objs = [];
-    // 🏁 the Trial House: the race starts at its front door
-    {
+    // Golden Hollow has a permanent lodge beside the starting line.
+    if(!lodge){
       const dx = st.x - origin.x, dz = st.z - origin.z;
       const dl = Math.hypot(dx, dz) || 1;
-      const bx = st.x + (dx / dl) * 3.4, bz = st.z + (dz / dl) * 3.4;
-      const house = smallBuilding({ label: "TIME TRIALS", wall: 0xe8d0a8, roof: 0x8a3a3a, style: "round", w: 4.4, h: 3.2 });
+      const bx = shore?.x ?? st.x + (dx / dl) * 3.4, bz = shore?.z ?? st.z + (dz / dl) * 3.4;
+      const house = shore ? new THREE.Group() : smallBuilding({ label: "TIME TRIALS", wall: 0xe8d0a8, roof: 0x8a3a3a, style: "round", w: 4.4, h: 3.2 });
       house.position.set(bx, H()(bx, bz), bz);
-      house.rotation.y = Math.atan2(-dx, -dz); // (front door facing the course)
+      if(shore){
+        const reed=reedNeighborhood(house);
+        reed.cottage(0,0,0,2.19,2,0);
+        reed.finish();
+        const sign=signPost("TIME TRIALS","wood");
+        sign.position.set(-2.67,0,2.65);
+        house.add(sign);
+      }
+      house.rotation.y = shore?Math.PI:Math.atan2(-dx, -dz); // (front door facing the course)
       g.add(house);
       objs.push(house);
       if (ctx.world() === "city" && ctx.city()) ctx.city().colliders.push({ x: bx, z: bz, r: 2.2 });
@@ -511,6 +525,7 @@ export function initMore2(ctx) {
     }, 2600);
   });
   const bdayEl = document.createElement("div");
+  bdayEl.className="birthday-notice";
   bdayEl.style.cssText = "position:fixed;right:180px;top:18px;max-width:300px;z-index:41;padding:6px 14px;border-radius:14px;background:rgba(200,80,140,.85);color:#fff;font:bold 13px system-ui;display:none;pointer-events:none";
   document.body.appendChild(bdayEl);
 
@@ -918,33 +933,8 @@ export function initMore2(ctx) {
     const team = new THREE.Group();
     const cols = [0x6a6a74, 0xf4f4f8, 0x3a3a42, 0xd8a868];
     for (let i = 0; i < 4; i++) {
-      const d = new THREE.Group();
-      const col = cols[i];
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), M(col));
-      body.scale.set(0.8, 0.8, 1.5);
-      body.position.y = 0.45;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), M(col));
-      head.position.set(0, 0.7, 0.5);
-      const snout = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 5), M(0xe8e8ec));
-      snout.rotation.x = Math.PI / 2;
-      snout.position.set(0, 0.66, 0.72);
-      for (const sx of [-1, 1]) {
-        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 4), M(col));
-        ear.position.set(sx * 0.1, 0.9, 0.45);
-        d.add(ear);
-      }
-      const legs = [];
-      for (const [x, z] of [[0.15, 0.3], [-0.15, 0.3], [0.15, -0.3], [-0.15, -0.3]]) {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.35, 4), M(col));
-        leg.position.set(x, 0.18, z);
-        d.add(leg);
-        legs.push(leg);
-      }
-      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.35, 4), M(col));
-      tail.position.set(0, 0.7, -0.5);
-      tail.rotation.x = -0.8;
-      d.add(body, head, snout, tail);
-      d.userData.legs = legs;
+      const d = companion("wolf", cols[i], 0xf4eee1, "Husky");
+      d.scale.setScalar(1.12);
       d.position.set((i % 2 ? 0.4 : -0.4), 0, 1.4 + Math.floor(i / 2) * 1.2);
       team.add(d);
     }

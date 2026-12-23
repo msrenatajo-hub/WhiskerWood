@@ -1,3 +1,4 @@
+import {buildNightMarket,stalls as moonStalls,marketOpen,nightCounters} from './moonMarket.js';
 import {cloverGarden} from './cloverGarden.js';
 import {addresses} from './everboughWalk.js';
 // ------------------------------------------------------------
@@ -158,6 +159,15 @@ export function initExtras(ctx) {
   }
   fallGeo.setAttribute("position", new THREE.BufferAttribute(fallPos, 3));
   const fall = new THREE.Points(fallGeo, new THREE.PointsMaterial({ size: 0.35, transparent: true, opacity: 0.9, depthWrite: false }));
+  // Soften seasonal particles and taper the petals to a point.
+  fall.material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_particle_fragment>',`
+      #include <map_particle_fragment>
+      vec2 p=gl_PointCoord-.5;
+      float d=length(vec2((p.x+.45*p.y)*(1.65+p.y),p.y));
+      diffuseColor.a*=1.-smoothstep(.30,.48,d);
+    `);
+  };
   fall.frustumCulled = false;
   ctx.outsideGroup.add(fall);
   // the festival in the Market Circle: collect 10 floating festival tokens in 45s
@@ -373,7 +383,7 @@ export function initExtras(ctx) {
       openCard(
         `<div class="card"><h3>🛋️ Hearth & Home Furnishings</h3><div class="coins">🪙 ${S.coins} coins · furniture goes in your furniture chest at home</div>
         ${inflate(FURN_BASE.filter((f) => !S.furnBought?.[f.key])).map((f) => `<div class="item"><span class="ic">${f.icon}</span><span class="nm">${f.name}<small>${S.furnOwned[f.key] ? `you have ${S.furnOwned[f.key]}` : "for any of your houses"} <b>${powerText("furn:" + f.key.split("~")[0])}</b></small></span><button data-k="${f.key}" ${S.coins < f.price ? "disabled" : ""}>🪙 ${f.price}</button></div>`).join("")}
-        <div class="msg">${msg}</div><div class="close">Esc — leave · in your house, E at the 📦 chest to place furniture</div></div>`,
+        <div class="msg">${msg}</div><div class="close">E — leave · in your house, E at the 📦 chest to place furniture</div></div>`,
         (el) =>
           el.querySelectorAll("button[data-k]").forEach((b) => {
             b.onclick = () => {
@@ -528,7 +538,7 @@ export function initExtras(ctx) {
       ${have.map(f=>`<div class="item"><span class="ic">${f.icon}</span><span class="nm">${f.name} ×${S.furnOwned[f.key]}</span><button data-k="${f.key}">Place</button></div>`).join("")}
       ${have.length?"":'<div class="empty">Find furniture at Hearth & Home.</div>'}
       ${minis?"":'<div class="empty">Buy miniatures at Quill & Ink, the Garden Shop and other Everbough shops.</div>'}
-      <div class="close">Esc — close · E near a decoration to store it</div></div>`,el=>{
+      <div class="close">E — close · E near a decoration to store it</div></div>`,el=>{
       el.querySelectorAll("button[data-store]").forEach(b=>b.onclick=()=>{
         decor.store(b.dataset.store);
         openChest();
@@ -682,14 +692,14 @@ export function initExtras(ctx) {
     bookEl.innerHTML = `<div style="width:min(620px,92vw);max-height:86vh;overflow:auto;padding:18px 22px;border-radius:16px;background:#f1e4c4;color:#3a2614;font:15px Georgia,serif;box-shadow:0 14px 50px rgba(0,0,0,.6)">
       <h2 style="margin:0;text-align:center">📖 Thistle's Collection Book</h2>
       ${page("Bugs & Butterflies", BOOK.bugs, S.book.bugs, "🦋")}${page("Fish", BOOK.fish, S.book.fish, "🐟")}${page("Fossils", BOOK.fossils, S.book.fossils, "🦴")}${window.__wwSecretsPage ? window.__wwSecretsPage() : ""}
-      <div style="text-align:center;margin-top:10px;font:12px system-ui;color:#8a6a44">Catch bugs (E), fish at jetties & ice holes, dig at glowing mounds · N or Esc — close</div></div>`;
+      <div style="text-align:center;margin-top:10px;font:12px system-ui;color:#8a6a44">Catch bugs (E), fish at jetties & ice holes, dig at glowing mounds · N or E — close</div></div>`;
   }
   window.addEventListener("keydown", (e) => {
     if (e.code === "KeyN" && !e.repeat && !ctx.playing()) {
       const open = bookEl.style.display === "flex";
       if (!open) drawBook();
       bookEl.style.display = open ? "none" : "flex";
-    } else if (e.code === "Escape" && bookEl.style.display === "flex") bookEl.style.display = "none";
+    } else if ((e.code === "Escape" || e.code === "KeyE") && bookEl.style.display === "flex") bookEl.style.display = "none";
   });
   const bookCompleteCount = () => ["bugs", "fish", "fossils"].filter((k) => BOOK[k].every(([n]) => S.book[k][n])).length;
 
@@ -732,7 +742,7 @@ export function initExtras(ctx) {
           return `<div class="item"><span class="ic">${G.icon}</span><span class="nm">${G.name} — <b>${RANKS[r][0]}</b><small>${v} ${G.unit}${next ? ` · ${next[0]} at ${next[1]}` : " · top rank!"}</small></span>
             <button data-g="${G.key}" ${claimed >= r ? "disabled" : ""}>${claimed >= r ? "✓" : "claim 🪙 " + (r - claimed) * 15}</button></div>`;
         }).join("")}
-        <div class="msg">${msg}</div><div class="close">Esc — leave</div></div>`,
+        <div class="msg">${msg}</div><div class="close">E — leave</div></div>`,
         (el) =>
           el.querySelectorAll("button[data-g]").forEach((b) => {
             b.onclick = () => {
@@ -830,7 +840,7 @@ export function initExtras(ctx) {
 
   // ---------------------------------------------------------------- 6 NIGHT MARKET
   let nightMarket = null;
-  const isNight = () => ctx.dayTime() > 0.76 || ctx.dayTime() < 0.22;
+  const isNight = () => marketOpen(ctx.dayTime());
   /** noon → sunset: when the Great Bonfire burns */
   const isAfternoon = () => ctx.dayTime() >= 0.5 && ctx.dayTime() < 0.75;
   const timeName = () => {
@@ -839,45 +849,13 @@ export function initExtras(ctx) {
   };
   function nightBuild() {
     if (nightMarket || !ctx.cityBuilt()) return;
-    const g = new THREE.Group();
-    const stalls = [];
-    for (let k = 0; k < 6; k++) {
-      const a = Math.PI * 0.65 + (k / 5) * Math.PI * 0.7;
-      const x = Math.cos(a) * 14;
-      const z = Math.sin(a) * 14;
-      const y = ctx.cityHeight(x, z);
-      const s = new THREE.Group();
-      s.position.set(x, y, z);
-      s.rotation.y = Math.atan2(-x, -z);
-      const counter = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.9, 1), M(0x3a2a4a));
-      counter.position.y = 0.45;
-      const canopy = new THREE.Mesh(new THREE.ConeGeometry(2, 1.2, 4), M([0x6a3a9a, 0x2a4a8a, 0x8a2a6a][k % 3], { emissive: [0x3a1a6a, 0x1a2a6a, 0x5a1a4a][k % 3], emissiveIntensity: 0.6 }));
-      canopy.position.y = 3;
-      canopy.rotation.y = Math.PI / 4;
-      const lantern = glow([0xbfa0ff, 0x9fd8ff, 0xffa0d8][k % 3], 2.6);
-      lantern.position.y = 2.2;
-      for (const sx of [-1.2, 1.2]) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 5), M(0x2a2a2a));
-        pole.position.set(sx, 1.3, -0.4);
-        s.add(pole);
-      }
-      s.add(counter, canopy, lantern);
-      g.add(s);
-      stalls.push({ x: x * 0.86, z: z * 0.86 });
-    }
-    // strings of lights across the plaza
-    for (let k = 0; k < 40; k++) {
-      const a = (k / 40) * Math.PI * 2;
-      const l = glow([0xffd890, 0xbfa0ff, 0x9fd8ff][k % 3], 0.9);
-      l.position.set(Math.cos(a) * 17, ctx.cityHeight(0, 0) + 5 + Math.sin(k * 0.7) * 0.4, Math.sin(a) * 17);
-      g.add(l);
-    }
-    const seller = buildThistle({ tunicColor: 0x2a2a4a, hoodColor: 0x1a1a3a, pack: false });
-    seller.position.set(0, ctx.cityHeight(0, 10), 10.5);
-    seller.rotation.y = Math.PI;
-    g.add(seller);
+    const g=buildNightMarket(ctx.cityHeight);
+    const seller=buildThistle({tunicColor:0x593775,hoodColor:0x30255e,pack:false});
+    seller.position.set(0,0,-.34);
+    g.getObjectByName('dreamtea').add(seller);
+    g.visible=false;
     ctx.cityGroup.add(g);
-    nightMarket = { g, stalls, seller: { x: 0, z: 9 } };
+    nightMarket=g;
   }
   // ♾️ what's on the night stalls: the treats + mystery parcels always, and
   // keepsakes — buy every one and the merchants unpack NEW ones
@@ -891,16 +869,16 @@ export function initExtras(ctx) {
     }
     return { items: inflate([...keeps, ...base.filter((it) => it.heal || it.mystery)]), fresh: n > 0 };
   }
-  function openNightMarket() {
+  function openNightMarket(featured) {
     S.owned ||= {};
     const draw = (msg = "") =>
       openCard(
         `<div class="card" style="background:#2a2440;color:#e8e0ff"><h3 style="color:#d8c8ff">🌙 The Night Market</h3><div class="coins" style="color:#ffd890">🪙 ${S.coins} · open only while the moon is up${nightGoods().fresh ? " · ✨ new treasures tonight!" : ""}</div>
-        ${nightGoods().items.map((it) => {
+        ${nightGoods().items.sort((a,b)=>Number(b.key===featured)-Number(a.key===featured)).map((it) => {
           const owned = !it.heal && !it.mystery && S.owned[it.key];
           return `<div class="item" style="background:rgba(255,255,255,.08)"><span class="ic">${it.icon}</span><span class="nm">${it.name}<small style="color:#b8a8d8">${it.desc}${powerText(it.key) ? ` <b>${powerText(it.key)}</b>` : ""}</small></span><button data-k="${it.key}" ${owned || S.coins < it.price ? "disabled" : ""}>${owned ? "owned" : "🪙 " + it.price}</button></div>`;
         }).join("")}
-        <div class="msg" style="color:#a8ffb8">${msg}</div><div class="close">Esc — leave</div></div>`,
+        <div class="msg" style="color:#a8ffb8">${msg}</div><div class="close">E — leave</div></div>`,
         (el) =>
           el.querySelectorAll("button[data-k]").forEach((b) => {
             b.onclick = () => {
@@ -948,7 +926,7 @@ export function initExtras(ctx) {
     const f = FRAMES[PH.frame];
     const border = { none: "none", polaroid: "18px solid #fbf8f0", gold: "16px ridge #d8a83a", moonlit: "14px solid rgba(160,190,255,.85)" }[f];
     photoUI.innerHTML = `<div style="position:absolute;inset:6%;border:${border};border-bottom-width:${f === "polaroid" ? "70px" : ""};box-shadow:${f === "moonlit" ? "0 0 40px #8ab8ff inset" : "none"}"></div>
-      <div style="position:absolute;bottom:2%;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:10px;background:rgba(0,0,0,.55);color:#fff;font:13px system-ui">📸 A/D orbit · W/S zoom · R/F tilt · Q frame (${f}) · Space — snap! · P/Esc — exit</div>`;
+      <div style="position:absolute;bottom:2%;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:10px;background:rgba(0,0,0,.55);color:#fff;font:13px system-ui">📸 A/D orbit · W/S zoom · R/F tilt · Q frame (${f}) · Space — snap! · P/E — exit</div>`;
   }
   function togglePhoto(on) {
     PH.on = on;
@@ -979,7 +957,7 @@ export function initExtras(ctx) {
         return;
       }
       if (!PH.on) return;
-      if (e.code === "Escape") togglePhoto(false);
+      if ((e.code === "Escape" || e.code === "KeyE")) togglePhoto(false);
       else if (e.code === "KeyQ") {
         PH.frame = (PH.frame + 1) % FRAMES.length;
         drawPhotoUI();
@@ -1326,7 +1304,7 @@ export function initExtras(ctx) {
         `<div class="card"><h3>🔥 The Great Bonfire</h3><div class="coins">Bonfire Keeper Ember · everything here is FREE — take as much as you like!</div>
         ${gift ? `<div class="msg" style="font-size:16px">${gift}</div>` : ""}
         ${FREE_FOOD.map((f) => `<div class="item"><span class="ic">${f.icon}</span><span class="nm">${f.name}<small>${f.desc} · +${f.heal} ❤️</small></span><button data-k="${f.key}">take one</button></div>`).join("")}
-        <div class="msg">${msg}</div><div class="close">Esc — back to the fire</div></div>`,
+        <div class="msg">${msg}</div><div class="close">E — back to the fire</div></div>`,
         (el) =>
           el.querySelectorAll("button[data-k]").forEach((b) => {
             b.onclick = () => {
@@ -1372,7 +1350,10 @@ export function initExtras(ctx) {
         if (f) return f;
       }
       if (guildBoard && near(guildBoard.x, guildBoard.z, 2.6)) return { label: "read the Guild Board", act: openGuilds };
-      if (nightMarket && nightMarket.g.visible && near(nightMarket.seller.x, nightMarket.seller.z, 6)) return { label: "browse the Night Market", act: openNightMarket };
+      if(nightMarket?.visible){
+        const stall=moonStalls.find(({front})=>near(front.x,front.z,2.42));
+        if(stall)return {label:"browse the Night Market",act:()=>openNightMarket(stall.key)};
+      }
     }
     return bonfireInteract() || furnInteract() || rescueInteract() || shardInteract() || silverInteract() || bookInteract();
   }
@@ -1391,7 +1372,7 @@ export function initExtras(ctx) {
     fall.visible = !!s.fall && ctx.world() === "outside";
     if (fall.visible) {
       fall.material.color.set(s.fall);
-      fall.material.size = s.key === "winter" ? 0.25 : 0.4;
+      fall.material.size = s.key === "winter" ? 0.11 : 0.18;
       fall.position.set(me().x, me().y - 4, me().z);
       const pa = fallGeo.attributes.position;
       for (let i = 0; i < FN; i++) {
@@ -1411,7 +1392,10 @@ export function initExtras(ctx) {
       guildBuild();
       nightBuild();
       if (festHost) festHost.decor.forEach((d) => d.material.color.set(s.color));
-      if (nightMarket) nightMarket.g.visible = isNight();
+      if(nightMarket.visible!==isNight()){
+        nightMarket.visible=isNight();
+        ctx.setNightCounters(nightCounters,nightMarket.visible);
+      }
     }
     festUpdate(dt, t);
     // critters, fossils, rescues, shards, Silverveil

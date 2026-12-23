@@ -131,6 +131,7 @@ export function initPhase10(api) {
 
   // ---------- 2. the vigil ----------
   let ghosts = null;
+  let vigilWhere = "";
   function makeGhosts(cx, cy, cz) {
     const g = new THREE.Group();
     const ghostMat = new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -240,7 +241,8 @@ export function initPhase10(api) {
       { dur: 0.4, gameCam: true,
         end: () => {
           st.moonkeeper = true;
-          complete("ceremony", "🌙 You are a MOONKEEPER! Press K anywhere to travel the old roads. Your first duty awaits in Reedmere…");
+          complete("ceremony", "🌙 You are a MOONKEEPER! Your first duty awaits in Reedmere…");
+          setTimeout(moonkeeperPopup, 600);
           write("I am a Moonkeeper. The first in a hundred years — the first since Renata Josephine Rudy's line ended. My cloak is the color of moonlit water.");
         } },
     ]);
@@ -383,6 +385,59 @@ export function initPhase10(api) {
   }
   let restored = false;
   let finishing = false;
+  // ---------- 🌙 "You are now the Moonkeeper!" — a big pop-up that teaches K and the old roads ----------
+  const popShown = () => {
+    try {
+      return localStorage.getItem("ww.mkpop") === "1";
+    } catch {
+      return true;
+    }
+  };
+  let popEl = null;
+  function moonkeeperPopup() {
+    if (popEl) return;
+    try {
+      localStorage.setItem("ww.mkpop", "1");
+      localStorage.setItem("ww.tut.roads", "1"); // (this says it all — skip the old road cards)
+    } catch {}
+    popEl = document.createElement("div");
+    popEl.id = "mk-pop";
+    popEl.innerHTML = `<div class="mk-card">
+      <div class="mk-moon">🌙</div>
+      <div class="mk-small">Thistle Mosswhisker</div>
+      <h2>You are now the Moonkeeper!</h2>
+      <div class="mk-line">The first in a hundred years. The old Moonkeepers' roads remember you — and they'll carry you anywhere you've been.</div>
+      <div class="mk-key"><kbd>K</kbd><span>Press <b>K</b> anywhere, any time,<br>to travel the old roads</span></div>
+      <div class="mk-tips">
+        <div>🗺️ Pick a place from the list — <b>whoosh</b>, you're there!</div>
+        <div>🪨 Glowing <b>roadstones</b> in every city work too — walk up and press <kbd>E</kbd>.</div>
+        <div>🔍 The roads only go where you've <b>FOUND</b>. Lost cities? Follow the ⭐ golden trail on your map first.</div>
+      </div>
+      <button class="mk-ok">✨ Let's go! <small>(E)</small></button>
+    </div>`;
+    document.body.appendChild(popEl);
+    try {
+      chime && chime();
+    } catch {}
+    requestAnimationFrame(() => popEl && popEl.classList.add("show"));
+    const close = () => {
+      if (!popEl) return;
+      removeEventListener("keydown", onKey, true);
+      const el = popEl;
+      popEl = null;
+      el.classList.remove("show");
+      setTimeout(() => el.remove(), 350);
+    };
+    const onKey = (e) => {
+      if (!["KeyE", "Space", "Enter", "Escape"].includes(e.code)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      close();
+    };
+    addEventListener("keydown", onKey, true);
+    popEl.querySelector(".mk-ok").onclick = close;
+  }
+  if (typeof window !== "undefined") window.__wwMkPop = () => moonkeeperPopup();
   function update(dt, t) {
     if (st.phase < 10 || !ctx.quadMouse()) return;
     if (!restored) {
@@ -397,18 +452,28 @@ export function initPhase10(api) {
       }
       if (st.moonkeeper) ctx.setCloak(true);
     }
+    // (saves that became Moonkeeper before the pop-up existed get it once too)
+    if (st.moonkeeper && !popShown() && !ctx.playing()) moonkeeperPopup();
     // safety net: every duty step done but the phase never finished? finish it now
     if (st.phase === 10 && p10.done.ceremony && !p10.done.duty && DUTY.every(([k]) => p10.done[k]) && !ctx.playing() && !finishing) {
       finishing = true;
       finishPhase();
     }
+    // (the Vigil's step list follows you: redraw when you reach the forest / the Hollow)
+    if (st.phase === 10 && p10.done.tokens && !p10.done.vigil) {
+      const k = ctx.world() + (ctx.world() === "outside" && ctx.isHollow(me().x, me().z) ? ":hollow" : "");
+      if (k !== vigilWhere) {
+        vigilWhere = k;
+        redraw();
+      }
+    }
     // the beacon (in whichever city you're in)
     const tg = st.phase === 10 ? target() : null;
     const w = where();
-    const parent = w === "everbough" ? ctx.cityGroup : w === "roothaven" ? ctx.roothaven.group : ctx.world() === "city" ? ctx.city().group : null;
+    const parent = w === "everbough" ? ctx.cityGroup : w === "roothaven" ? ctx.roothaven.group : ctx.world() === "city" ? ctx.city().group : ctx.world() === "outside" && tg && tg.here && !p10.done.vigil && p10.done.tokens ? ctx.outsideGroup : null; // (✨ outside: a silver beam over the reading rock, for the Vigil)
     if (tg && tg.here && parent) {
       if (beacon.parent !== parent) parent.add(beacon);
-      const H = w === "everbough" ? ctx.cityHeight : w === "roothaven" ? ctx.roothaven.height : ctx.city().height;
+      const H = w === "everbough" ? ctx.cityHeight : w === "roothaven" ? ctx.roothaven.height : ctx.world() === "outside" ? ctx.terrainHeight : ctx.city().height;
       beacon.visible = true;
       beacon.position.set(tg.x, H(tg.x, tg.z), tg.z);
       const pulse = 0.5 + 0.5 * Math.sin(t * 2.4);
@@ -424,6 +489,20 @@ export function initPhase10(api) {
     rows.push(row(p10.done.tokens, `🤝 Tokens of Trust (${Object.keys(p10.tokens).length}/5)`, !p10.done.tokens));
     if (!p10.done.tokens) for (const [k, icon, name] of TOKENS) rows.push(`<li class="sub ${p10.tokens[k] ? "done" : ""}">${p10.tokens[k] ? "✔" : "○"} ${icon} ${name}</li>`);
     rows.push(row(p10.done.vigil, "🌙 The Moonlit Vigil — the reading rock in Moonstone Hollow", p10.done.tokens && !p10.done.vigil));
+    if (p10.done.tokens && !p10.done.vigil) {
+      // (step by step — it's a long way, and the Hollow is hidden)
+      const outside = ctx.world() === "outside";
+      const inHollow = outside && ctx.isHollow(me().x, me().z);
+      const steps = [
+        ["Go home to the Great Forest (E at a roadstone, or K)", outside],
+        ["Follow the ⭐ golden trail west to the Waterfall Gorge", inHollow],
+        ["Walk in BEHIND the bottom waterfall — the hidden way into Moonstone Hollow", inHollow],
+        ["Find the reading rock where you found Pip's journal (the silver beam of light ✨) and press <b>E</b> to lay down the five tokens", false],
+      ];
+      const cur = steps.findIndex(([, d]) => !d);
+      steps.forEach(([txt, d], i) => rows.push(`<li class="sub ${d ? "done" : i === cur ? "next" : ""}">${d ? "✔" : i === cur ? "➤" : "○"} ${txt}</li>`));
+      rows.push(`<li class="sub">🌙 Any time of day is fine — you'll wait for the moon.</li>`);
+    }
     rows.push(row(p10.done.ceremony, "🏛️ The Ceremony — the Grand Library, Everbough", p10.done.vigil && !p10.done.ceremony));
     rows.push(row(p10.done.duty, "⚖️ Your first duty as Moonkeeper", p10.done.ceremony && !p10.done.duty));
     if (p10.done.ceremony && !p10.done.duty) for (const [k, , label] of DUTY) rows.push(`<li class="sub ${p10.done[k] ? "done" : ""}">${p10.done[k] ? "✔" : dutyOpen(k) ? "➤" : "○"} ${label}</li>`);

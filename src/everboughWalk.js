@@ -1,9 +1,10 @@
 import {Matrix4,Box3,Raycaster,Mesh,Vector3} from 'three';
-import {buildEverbough,cottage,garden,beds} from './everboughModel.js';
+import {buildEverbough,cottage,garden,beds,fairground} from './everboughModel.js';
 
 // Keep the existing Market Circle quest origin. All walks and placements
 // use the same conversion from the miniature to player-sized world units.
 const X=x=>(x-3)*3.4,Z=z=>(z-9)*3.4,Y=y=>y*2.35;
+export const circusLanding={x:X(fairground.x),z:Z(fairground.z),face:Math.atan2(1-fairground.x,28-fairground.z)};
 export const gardenPlots=beds.map(({x,z})=>({x:X(x),y:Y(garden.y+.405),z:Z(z)}));
 export const addresses={
  velvet:{x:-58,z:-16},bobbin:{x:60,z:-46},tuft:{x:68,z:-16},

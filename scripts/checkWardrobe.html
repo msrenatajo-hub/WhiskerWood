@@ -1,0 +1,29 @@
+<!doctype html><title>Wardrobe fitting checks</title><pre id="status">Loading</pre>
+<script type="module">
+// Isolate the test inventory from the player's progress.
+const data=new Map();
+Object.defineProperty(window,'localStorage',{value:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}});
+const status=document.querySelector('#status');
+try{
+const {cityState,equipPurchase,wardrobeList,applyLook,toggleWear,setWardrobeCity}=await import('../src/cityLife.js');
+const {accessories}=await import('../src/fitting.js');
+const {buildThistle}=await import('../src/outside.js');
+const {dressPlayer}=await import('../src/thistle.js');
+const {openWardrobe}=await import('../src/wardrobeView.js');
+const model=buildThistle({dress:dressPlayer}),s=cityState();
+const count=()=>{let n=0;model.traverse(m=>n++);return n};
+const original=count();
+for(const k in accessories){
+ s.owned[k]=true;equipPurchase(k);applyLook(model);
+ if(!wardrobeList().some(w=>w.key===k&&w.worn)||count()<=original)throw Error(k+' failed to equip');
+ toggleWear(k);applyLook(model);
+ if(count()!==original)throw Error(k+' left parts');
+ delete s.owned[k];
+}
+for(const k of ['rh_satchel','anchorcharm']){s.owned[k]=true;equipPurchase(k)}
+setWardrobeCity('golden');
+if(wardrobeList().length!==2||!wardrobeList().every(w=>w.worn))throw Error('inventory mismatch');
+status.textContent=Object.keys(accessories).length+' equip and removal checks passed';
+openWardrobe(()=>{status.textContent+=JSON.stringify(wardrobeList().map(w=>[w.key,w.worn]))});
+}catch(e){status.textContent=e.stack}
+</script>

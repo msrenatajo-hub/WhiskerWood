@@ -1,3 +1,9 @@
+import {hen,plantRows} from './harvestLife.js';
+import {harvestHall,countryside,goldenLane} from "./goldenHollow.js";
+import { goldenMill } from "./goldenMill.js";
+import {stopAtWall} from './frostDoors.js';
+import {mountainside,chalets,highlands,peak,winterQuarter,snowShade,frozenLake} from './frostpine.js';
+import {buildHarbor,buoyGate} from './reedmere.js';
 // ------------------------------------------------------------
 //  🏙️  THE OTHER GREAT CITIES — Reedmere, Golden Hollow, Frostpine.
 //
@@ -21,6 +27,10 @@ export const R = 128; // every city's radius (as big as Roothaven)
 function hash(x, z) {
   const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
   return s - Math.floor(s);
+}
+function distanceToPath(x,z,a,b,c,d){
+  const t=THREE.MathUtils.clamp(((x-a)*(c-a)+(z-b)*(d-b))/((c-a)**2+(d-b)**2),0,1);
+  return Math.hypot(x-a-t*(c-a),z-b-t*(d-b));
 }
 const sm = (a, b, v) => {
   const k = Math.min(1, Math.max(0, (v - a) / (b - a)));
@@ -74,8 +84,9 @@ export function buildCity(id) {
       if (dk) return dk.y;
       const d = Math.hypot(x, z);
       if (d < 7) return 0.7; // the lighthouse island
-      const shore = sm(42, 52, d); // 0 in the lagoon, 1 on land
-      return -1.4 * (1 - shore) * (1 - sm(7, 10, d)) + 0.3 * shore + (hash(Math.floor(x / 5), Math.floor(z / 5)) - 0.5) * 0.2 * shore + rimH(d);
+      const shore = sm(43, 47.6, d); // 0 in the lagoon, 1 on land
+      const shoreY=.32+.036*Math.sin(.35*x)*Math.cos(.29*z);
+      return .7-2.1*sm(7,8,d)+(1.4+shoreY)*shore+rimH(d);
     };
     waterAt = (x, z) => {
       if (onDock(x, z)) return null;
@@ -97,23 +108,21 @@ export function buildCity(id) {
     };
     waterAt = (x, z) => (Math.hypot(x, z) < 14 ? 0 : null);
   } else {
-    height = (x, z) => {
-      const d = Math.hypot(x, z);
-      return (hash(Math.floor(x / 7), Math.floor(z / 7)) - 0.5) * 0.4 + Math.sin(x * 0.05) * Math.cos(z * 0.04) * 1.5 + rimH(d) * 1.4;
-    };
+    height = mountainside;
   }
-
-  // ---------- the ground ----------
   const theme = {
-    reedmere: { lo: 0x4a6a3a, hi: 0x6a8a4a, rim: 0x3a4a3a },
-    golden: { lo: 0xb8943a, hi: 0xd8b85a, rim: 0x8a7a3a },
+    reedmere: { lo: 0x749642, hi: 0xa2b353, rim: 0x305b4e },
+    golden: { lo: 0x849643, hi: 0xc4bb57, rim: 0x647a37 },
     frostpine: { lo: 0xdde8f0, hi: 0xffffff, rim: 0xb8c8d8 },
     silverveil: { lo: 0x8a8ab0, hi: 0xb8b8d8, rim: 0x5a5a7a },
   }[id];
   {
-    const geo = new THREE.RingGeometry(0.001, R * 1.15, 96, 70);
+    const geo = (id==="golden"||id==="reedmere"||id==="frostpine") ? new THREE.RingGeometry(.001,R*1.15,280,190)
+      : new THREE.RingGeometry(0.001, R * 1.15, 96, 70);
     const p = geo.attributes.position;
     const col = [];
+    const frostTrail=new THREE.Color(0xb5cce0);
+    const pathColor=new THREE.Color(0xd8b57b),bank=new THREE.Color(0xabcb89),deep=new THREE.Color(0x194b58);
     const lo = new THREE.Color(theme.lo);
     const hi = new THREE.Color(theme.hi);
     const rimC = new THREE.Color(theme.rim);
@@ -124,13 +133,34 @@ export function buildCity(id) {
       p.setZ(i, height(x, z));
       c.copy(lo).lerp(hi, hash(Math.floor(x / 4), Math.floor(z / 4)));
       c.lerp(rimC, sm(R * 0.8, R, Math.hypot(x, z)));
-      if (id === "reedmere" && Math.hypot(x, z) < 50) c.lerp(new THREE.Color(0x4a3e2a), 1 - sm(44, 50, Math.hypot(x, z))); // mud under the water
+      if(id==="golden"){
+        const distance=goldenLane(x,z,distanceToPath);
+        c.lerp(pathColor,1-sm(1.38,2.91,distance));
+      }
+      if(id==="reedmere"){
+        const r=Math.hypot(x,z);
+        // A towpath around the water, residential walks and a fork to the market.
+        const market=distanceToPath(x,z,0,68,-46,82);
+        const path=Math.min(Math.abs(r-51),Math.abs(r-69),Math.abs(r-93),
+          z>48&&z<95?Math.abs(x):100,market,Math.abs(Math.sin(8*Math.atan2(x,z)))*r/8);
+        c.lerp(pathColor,(1-sm(1.25,2.66,path))*sm(46,49,r)*(1-sm(99,104,r)));
+        if(r<49)c.lerp(bank,1-sm(46,49,r)).lerp(deep,1-sm(38,47,r));
+      }
+      if(id==="frostpine"){
+        const lane=Math.min(distanceToPath(x,z,0,71,0,-43),distanceToPath(x,z,-50,65,0,55),distanceToPath(x,z,0,55,40,55),
+          distanceToPath(x,z,-34,6,0,7),distanceToPath(x,z,0,31,24,30),
+          distanceToPath(x,z,0,-17,22,-24),distanceToPath(x,z,-30,-34,0,-17),
+          distanceToPath(x,z,0,7,56,-8),distanceToPath(x,z,0,45,-42,42),
+          distanceToPath(x,z,0,-40,54,-42),distanceToPath(x,z,40,55,30,31),Math.abs(Math.hypot(x,z)-92));
+        c.lerp(frostTrail,1-sm(1.6,3.3,lane)).multiplyScalar(snowShade(x,z));
+      }
       col.push(c.r, c.g, c.b);
     }
     geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     geo.computeVertexNormals();
     const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
     ground.rotation.x = -Math.PI / 2;
+    ground.name="Town terrain";
     group.add(ground);
   }
   const H = (x, z) => height(x, z);
@@ -154,16 +184,21 @@ export function buildCity(id) {
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     if (id === "reedmere") {
-      put("reed", new THREE.CylinderGeometry(0.15, 0.25, 9 + hash(i, 4) * 5, 5), x, H(x, z) + 5, z);
+      for(let j=0;j<3;j++){
+        const h=4+hash(i,j)*6;
+        put("grove"+j,new THREE.IcosahedronGeometry(1).scale(8,h,7),x+j*2,H(x,z)+h*.44,z-j*2,i);
+      }
       if (i % 2) pine(x * 1.04, z * 1.04, 2.2 + hash(i, 5), false);
+    } else if (id === "golden") {
+      continue; // orchard and boundary canopy share the harvest tree kit
     } else if (id === "silverveil") {
       // ghostly silver birches at the edge
       put("birch", new THREE.CylinderGeometry(0.4, 0.6, 14, 6), x, H(x, z) + 7, z);
       trees.push({ x, z, r: 0.6, bottom: H(x, z), top: H(x, z) + 14 });
       put("silverleaf", new THREE.IcosahedronGeometry(3.4, 0), x, H(x, z) + 15, z);
-    } else pine(x, z, 2.5 + hash(i, 5) * 1.6, id === "frostpine");
+    } else if(id!=="frostpine") pine(x,z,2.5+hash(i,5)*1.6,false);
   }
-  mat("reed", 0x8a9a4a);
+  [0x306752,0x538241,0x758f31].forEach((c,i)=>mat("grove"+i,c));
 
   // the Moonkeeper WAYSTONE by the arrival point
   const arrive = { x: 0, z: 70 };
@@ -202,9 +237,18 @@ export function buildCity(id) {
   if (id === "reedmere") {
     // the lagoon water
     const water = new THREE.Mesh(
-      new THREE.RingGeometry(7.5, 47, 64, 4).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0x3a8a8a, roughness: 0.25, transparent: true, opacity: 0.82, emissive: 0x0e3a3a, emissiveIntensity: 0.4 })
+      new THREE.RingGeometry(7,47.8,144,24).rotateX(-Math.PI/2),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors:true, roughness: 0.31, transparent: true, opacity: 0.9, emissive: 0x074944, emissiveIntensity: 0.4 })
     );
+    const pts=water.geometry.attributes.position;
+    const waterColors=[],lagoon=new THREE.Color(0x127087),shallow=new THREE.Color(0x5fcab0);
+    for(let i=0;i<pts.count;i++){
+      const x=pts.getX(i),z=pts.getZ(i),r=Math.hypot(x,z);
+      const shade=lagoon.clone().lerp(shallow,Math.max(sm(29,47,r),1-sm(7,14,r)));
+      shade.multiplyScalar(.95+.09*Math.sin(x*.33+z*.78)+.08*hash(i,87));
+      waterColors.push(shade.r,shade.g,shade.b);
+    }
+    water.geometry.setAttribute('color',new THREE.Float32BufferAttribute(waterColors,3));
     water.position.y = 0.2;
     group.add(water);
     live.push((t) => (water.material.emissiveIntensity = 0.35 + Math.sin(t * 1.4) * 0.08));
@@ -212,61 +256,13 @@ export function buildCity(id) {
     docks.push({ x0: -1.6, x1: 1.6, z0: 33, z1: 52, y: 0.75 }); // the main dock
     docks.push({ x0: 22, x1: 47, z0: 22, z1: 25, y: 0.75 }); // the fishing jetty (from the shore out into the lagoon)
     docks.push({ x0: -3, x1: 3, z0: 6, z1: 9.5, y: 0.75 }); // the island landing
-    for (const d of docks) {
-      // planks laid across the dock's length
-      const alongZ = d.z1 - d.z0 > d.x1 - d.x0;
-      const len = alongZ ? d.z1 - d.z0 : d.x1 - d.x0;
-      for (let k = 0; k * 0.9 < len; k++) {
-        if (alongZ) put("plank", new THREE.BoxGeometry(d.x1 - d.x0, 0.18, 0.82), (d.x0 + d.x1) / 2, d.y - 0.09, d.z0 + 0.45 + k * 0.9);
-        else put("plank", new THREE.BoxGeometry(0.82, 0.18, d.z1 - d.z0), d.x0 + 0.45 + k * 0.9, d.y - 0.09, (d.z0 + d.z1) / 2);
-      }
-      for (const [px, pz] of [[d.x0, d.z0], [d.x1, d.z0], [d.x0, d.z1], [d.x1, d.z1]]) put("bark", new THREE.CylinderGeometry(0.15, 0.15, 2.4, 5), px, -0.4, pz);
-    }
-    mat("plank", 0x8a6a42);
-    // reeds and cattails round the shore, lily pads on the water
-    for (let i = 0; i < 260; i++) {
-      const a = hash(i, 7) * Math.PI * 2;
-      const r = 43 + hash(i, 8) * 9;
-      const x = Math.cos(a) * r;
-      const z = Math.sin(a) * r;
-      if (onDock(x, z) || Math.abs(x) < 4 && z > 30) continue;
-      const h = 1.5 + hash(i, 9) * 2.5;
-      put("reed", new THREE.CylinderGeometry(0.04, 0.06, h, 4), x, H(x, z) + h / 2, z);
-      if (i % 3 === 0) put("cattail", new THREE.CylinderGeometry(0.1, 0.1, 0.5, 5), x, H(x, z) + h, z);
-    }
-    mat("cattail", 0x5a3a20);
-    for (let i = 0; i < 70; i++) {
-      const a = hash(i, 11) * Math.PI * 2;
-      const r = 12 + hash(i, 12) * 32;
-      put("lily", new THREE.CircleGeometry(0.5 + hash(i, 13) * 0.5, 8, 0.3, Math.PI * 1.8).rotateX(-Math.PI / 2), Math.cos(a) * r, 0.24, Math.sin(a) * r);
-    }
-    mat("lily", 0x4a8a3a, { side: THREE.DoubleSide });
-    // reed homes on stilts round the shore
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2 + 0.3;
-      if (Math.abs(Math.cos(a)) < 0.25 && Math.sin(a) > 0) continue; // keep the arrival clear
-      const x = Math.cos(a) * 58;
-      const z = Math.sin(a) * 58;
-      const y = H(x, z);
-      put("reedwall", new THREE.CylinderGeometry(3, 3.2, 3.5, 10), x, y + 2.6, z);
-      put("thatch", new THREE.ConeGeometry(4, 3.4, 10), x, y + 6, z);
-      for (let k = 0; k < 4; k++) put("bark", new THREE.CylinderGeometry(0.2, 0.2, 1.4, 5), x + Math.cos(k * 1.57) * 2.4, y + 0.4, z + Math.sin(k * 1.57) * 2.4);
-      put("glow", new THREE.CircleGeometry(0.5, 8), x - Math.cos(a) * 3.05, y + 3, z - Math.sin(a) * 3.05, Math.atan2(-Math.cos(a), -Math.sin(a)));
-      colliders.push({ x, z, r: 3.6 });
-    }
-    mat("reedwall", 0xb8a86a);
-    mat("thatch", 0x8a7a3a);
-    // the LIGHTHOUSE OF REEDS on the island
-    for (let k = 0; k < 7; k++) {
-      put(k % 2 ? "thatch" : "reedwall", new THREE.CylinderGeometry(2.2 - k * 0.18, 2.4 - k * 0.18, 2.4, 10), 0, 0.7 + 1.2 + k * 2.4, 0);
-    }
-    put("thatch", new THREE.ConeGeometry(1.8, 2.4, 10), 0, 0.7 + 19.5, 0);
+    buildHarbor({group,H,docks,colliders,hash,live});
     colliders.push({ x: 0, z: 0, r: 2.8 });
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.0, 12, 10), new THREE.MeshBasicMaterial({ color: 0x4a4038 }));
     lamp.position.set(0, 18, 0);
     group.add(lamp);
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.4, 4, 50, 12, 1, true).rotateZ(Math.PI / 2).translate(25, 0, 0),
+      new THREE.CylinderGeometry(4, 0.4, 50, 12, 1, true).rotateZ(Math.PI / 2).translate(25, 0, 0),
       new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
     );
     beam.position.set(0, 18, 0);
@@ -278,18 +274,8 @@ export function buildCity(id) {
     props.light = { lamp, beam, beamLight };
     live.push((t) => (beam.rotation.y = t * 0.7));
     // the three buoy gates through the lagoon (navigation)
-    props.gates = [{ x: 14, z: 30 }, { x: -18, z: 20 }, { x: -12, z: -6 }].map((g, i) => {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.18, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffb040 }));
-      ring.position.set(g.x, 1.4, g.z);
-      ring.rotation.y = Math.atan2(g.x, g.z);
-      group.add(ring);
-      for (const s of [-1, 1]) {
-        const buoy = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xff6a4a : 0xffffff }));
-        buoy.position.set(g.x + Math.cos(ring.rotation.y) * s * 2.6, 0.35, g.z - Math.sin(ring.rotation.y) * s * 2.6);
-        group.add(buoy);
-      }
-      return { ...g, ring };
-    });
+    const passages=[{x:14,z:30},{x:-18,z:20},{x:-12,z:-6}];
+    props.gates=passages.map((at,i)=>buoyGate(group,at,passages[i-1]??{x:23.5,z:23.5},live));
     props.fishSpot = { x: 23.5, z: 23.5 }; // the lagoon end of the fishing jetty
     props.bobberAt = { x: 19, z: 23.5 }; // out over open water
 
@@ -324,7 +310,7 @@ export function buildCity(id) {
         }
       });
     }
-    for (const [x, z] of [[-3, 54], [3, 54], [-5, 60], [5, 62], [12, 56], [-12, 56]]) lantern(x, z);
+
     person("harbor", "Harbormaster Brindle", 0x3a6a7a, 0x2a5a6a, { x: -3.5, z: 50 }, 1.1);
     person("mallow", "Fisher Mallow", 0x6a7a3a, 0x5a6a2a, { x: 27, z: 23.5 }, 1.0, -Math.PI / 2);
     person("wick", "Lightkeeper Wick", 0x8a5a2a, 0x6a4a1a, { x: 3.4, z: 4.8 }, 1.05, 0);
@@ -334,31 +320,9 @@ export function buildCity(id) {
 
   // =====================================================================
   if (id === "golden") {
-    // wheat fields
-    for (let i = 0; i < 900; i++) {
-      const patch = i % 6;
-      const cx = [-50, -38, 40, 52, -20, 30][patch];
-      const cz = [10, 40, 15, 40, 50, 55][patch];
-      const x = cx + (hash(i, 1) - 0.5) * 22;
-      const z = cz + (hash(i, 2) - 0.5) * 16;
-      const h = 1.6 + hash(i, 3) * 0.8;
-      put("wheat", new THREE.CylinderGeometry(0.03, 0.04, h, 3), x, H(x, z) + h / 2, z);
-      put("ear", new THREE.SphereGeometry(0.12, 4, 3).scale(1, 2.4, 1), x, H(x, z) + h, z);
-    }
-    mat("wheat", 0xc8a848);
-    mat("ear", 0xe8c858);
-    // the GREAT HARVEST HALL
-    {
-      const y = H(0, -48);
-      put("timber", new THREE.BoxGeometry(26, 12, 16), 0, y + 6, -48);
-      put("roofgold", new THREE.CylinderGeometry(0.01, 15, 8, 4, 1).rotateY(Math.PI / 4).scale(1.25, 1, 0.78), 0, y + 16, -48);
-      put("door", new THREE.PlaneGeometry(5, 7), 0, y + 3.5, -39.95);
-      for (const sx of [-8, 8]) put("glow", new THREE.PlaneGeometry(2, 2.6), sx, y + 7, -39.94);
-      for (let k = -2; k <= 2; k += 2) colliders.push({ x: k * 5, z: -48, r: 8.6 });
-    }
-    mat("timber", 0x9a6a3a);
-    mat("roofgold", 0xd8a83a);
-    basic("door", 0x000000);
+    countryside(group,H,hash,(x,z)=>goldenLane(x,z,distanceToPath));
+    harvestHall(group,H);
+    colliders.push({x:0,z:-48,r:15.4,width:13,depth:8.08,sn:0,cs:1});
     // the great hearth + cauldron in the yard
     props.hearth = { x: 0, z: -33 };
     put("stone", new THREE.CylinderGeometry(1.6, 1.8, 0.5, 10), 0, H(0, -33) + 0.25, -33);
@@ -376,17 +340,9 @@ export function buildCity(id) {
       const crop = new THREE.Group();
       crop.position.set(x, H(x, z) + 0.3, z);
       crop.visible = false;
-      for (let k = 0; k < 6; k++) {
-        const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.25, 1, 5), new THREE.MeshStandardMaterial({ color: 0x4a8a3a, flatShading: true }));
-        leaf.position.set((k % 3 - 1) * 1.2, 0.5, (Math.floor(k / 3) - 0.5) * 1.2);
-        crop.add(leaf);
-        const veg = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshStandardMaterial({ color: [0xe86a2a, 0xd84a4a, 0xe8c83a][Math.floor((x + 16) / 6)], flatShading: true }));
-        veg.position.set((k % 3 - 1) * 1.2, 0.15, (Math.floor(k / 3) - 0.5) * 1.2);
-        veg.userData.veg = true;
-        crop.add(veg);
-      }
+      const grow=plantRows(crop,['carrot','beet','squash'][(x+16)/6]);
       group.add(crop);
-      return { x, z, crop };
+      return { x, z, crop, grow };
     });
     mat("soil", 0x5a3e24);
     props.pump = { x: 4, z: -21 };
@@ -400,26 +356,18 @@ export function buildCity(id) {
       put("bark", new THREE.CylinderGeometry(0.1, 0.12, 1.2, 5), pen.x + Math.cos(a) * 7, H(pen.x, pen.z) + 0.6, pen.z + Math.sin(a) * 7);
     }
     props.hens = [0, 1, 2].map((k) => {
-      const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6).scale(1, 0.85, 1.25), new THREE.MeshStandardMaterial({ color: k === 1 ? 0xa86a3a : 0xf4ece0, flatShading: true }));
-      body.position.y = 0.55;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 7, 5), body.material);
-      head.position.set(0, 1.05, 0.5);
-      const comb = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.3), new THREE.MeshStandardMaterial({ color: 0xd83a2a }));
-      comb.position.set(0, 1.35, 0.5);
-      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.2, 4).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xe8b83a }));
-      beak.position.set(0, 1.0, 0.8);
-      g.add(body, head, comb, beak);
+      const {g,stride}=hen(k);
       group.add(g);
-      return { g, k };
+      return { g, k, stride };
     });
     live.push((t) => {
       for (const h of props.hens) {
         const a = t * 0.3 + h.k * 2.1;
         const x = pen.x + Math.cos(a) * 4 + Math.sin(t * 0.7 + h.k) * 0.8;
         const z = pen.z + Math.sin(a * 1.3) * 4;
-        h.g.position.set(x, H(x, z) + Math.abs(Math.sin(t * 6 + h.k)) * 0.06, z);
-        h.g.rotation.y = a + Math.PI / 2;
+        h.g.position.set(x, H(x, z), z);
+        h.g.rotation.y = Math.atan2(-1.2*Math.sin(a)+.56*Math.cos(t*.7+h.k),1.56*Math.cos(a*1.3));
+        h.stride(t,1.3);
         h.x = x;
         h.z = z;
       }
@@ -429,21 +377,11 @@ export function buildCity(id) {
       const wx = -42;
       const wz = -14;
       const y = H(wx, wz);
-      put("timber", new THREE.CylinderGeometry(2.2, 3.4, 13, 8), wx, y + 6.5, wz);
-      put("roofgold", new THREE.ConeGeometry(2.8, 3, 8), wx, y + 14.5, wz);
+      const {mill,sails}=goldenMill();
+      mill.position.set(wx,y,wz);
+      group.add(mill);
       colliders.push({ x: wx, z: wz, r: 3.6 });
-      const blades = new THREE.Group();
-      blades.position.set(wx, y + 12, wz + 3);
-      for (let k = 0; k < 4; k++) {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(1.4, 8, 0.15), new THREE.MeshStandardMaterial({ color: 0xf0e0c0, flatShading: true }));
-        b.position.y = 4;
-        const arm = new THREE.Group();
-        arm.rotation.z = (k / 4) * Math.PI * 2;
-        arm.add(b);
-        blades.add(arm);
-      }
-      group.add(blades);
-      live.push((t) => (blades.rotation.z = t * 0.6));
+      live.push(t=>{sails.rotation.z=t*.39});
     }
     for (const [x, z] of [[-4, 58], [4, 58], [-6, -28], [6, -28], [20, -20], [-24, -20]]) lantern(x, z);
     person("barley", "Harvest-Mother Barley", 0xa8783a, 0x8a5a2a, { x: 3.6, z: -34 }, 1.1);
@@ -455,54 +393,9 @@ export function buildCity(id) {
   // =====================================================================
   if (id === "frostpine") {
     // the frozen lake
-    const lake = new THREE.Mesh(new THREE.CircleGeometry(14, 32).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xa8d8f0, roughness: 0.1, metalness: 0.2 }));
-    lake.position.set(36, H(36, -24) + 0.08, -24);
-    group.add(lake);
-    // snowy pines scattered about
-    for (let i = 0; i < 40; i++) {
-      const a = hash(i, 21) * Math.PI * 2;
-      const r = 28 + hash(i, 22) * 45;
-      const x = Math.cos(a) * r;
-      const z = Math.sin(a) * r;
-      if (Math.hypot(x - 36, z + 24) < 17 || Math.hypot(x, z + 62) < 16 || Math.hypot(x, z - 66) < 12 || Math.hypot(x + 45, z - 10) < 14) continue;
-      if (Math.hypot(x - 40, z - 55) < 18) continue; // (the market square)
-      if (Math.hypot(x - 82, z - 22) < 13 || Math.hypot(x + 80, z - 40) < 13 || Math.hypot(x + 50, z - 70) < 12 || Math.hypot(x + 72, z + 30) < 12 || Math.hypot(x - 78, z + 42) < 14) continue; // (hangouts, springs, ice cave)
-      pine(x, z, 1.4 + hash(i, 23), true);
-      colliders.push({ x, z, r: 1.2 });
-    }
-    // the SUMMIT: a great rock pillar, with ice ledges spiralling up it
-    const S = { x: 0, z: -62, r: 9, top: 24 };
-    {
-      const rock = new THREE.CylinderGeometry(S.r * 0.75, S.r, S.top, 10, 6);
-      const rp = rock.attributes.position;
-      for (let i = 0; i < rp.count; i++) {
-        const k = (hash(Math.round(rp.getX(i) * 3), Math.round(rp.getY(i))) - 0.5) * 0.9;
-        rp.setX(i, rp.getX(i) + k);
-        rp.setZ(i, rp.getZ(i) + k);
-      }
-      put("rock", rock, S.x, H(S.x, S.z) + S.top / 2, S.z);
-      put("snow", new THREE.CylinderGeometry(S.r * 0.78, S.r * 0.78, 0.5, 10), S.x, H(S.x, S.z) + S.top + 0.2, S.z);
-      colliders.push({ x: S.x, z: S.z, r: S.r - 0.4 });
-      platforms.push({ x: S.x, z: S.z, r: S.r * 0.75, y: H(S.x, S.z) + S.top + 0.45 });
-      // ledges: a spiral, each a short hop above the last
-      const ledges = [];
-      const n = 20;
-      for (let k = 0; k < n; k++) {
-        const a = Math.PI * 0.5 + k * 0.42;
-        const r = S.r + 1.4;
-        const x = S.x + Math.cos(a) * r;
-        const z = S.z + Math.sin(a) * r;
-        const y = H(S.x, S.z) + 1.1 + k * 1.18;
-        put("ice", new THREE.CylinderGeometry(1.9, 1.6, 0.6, 8), x, y - 0.3, z);
-        platforms.push({ x, z, r: 1.9, y });
-        ledges.push({ x, z, y });
-      }
-      props.ledges = ledges;
-      spots.summitFoot = { x: S.x, z: S.z + S.r + 3 };
-      spots.summit = { x: S.x, z: S.z, y: H(S.x, S.z) + S.top + 0.45 };
-    }
-    mat("rock", 0x7a7e86);
-    mat("ice", 0xbfe6ff, { roughness: 0.2 });
+    frozenLake(group,H,hash,live);
+    peak({group,H,colliders,platforms,spots,props,hash});
+    winterQuarter(group,H,colliders,hash);
     // braziers (3 on the climb) + the Summit Beacon
     const brazier = (x, y, z, big = false) => {
       const g = new THREE.Group();
@@ -521,7 +414,7 @@ export function buildCity(id) {
       return b;
     };
     const L = props.ledges;
-    props.braziers = [brazier(S.x + 4, H(S.x + 4, S.z + S.r + 4), S.z + S.r + 4), brazier(L[7].x, L[7].y, L[7].z), brazier(L[14].x, L[14].y, L[14].z)];
+    props.braziers = [brazier(3,H(3,-41),-41), brazier(L[7].x, L[7].y, L[7].z), brazier(L[14].x, L[14].y, L[14].z)];
     props.beacon = brazier(spots.summit.x, spots.summit.y, spots.summit.z, true);
     for (const b of [...props.braziers, props.beacon]) heat.push(b);
     live.push((t) => {
@@ -532,16 +425,14 @@ export function buildCity(id) {
       }
     });
     // warm cabins: the warden's post, the woodcarver's bench, the Hall
-    const cabin = (x, z, ry) => {
-      const y = H(x, z);
-      put("timberdark", new THREE.BoxGeometry(8, 4.5, 6), x, y + 2.25, z, ry);
-      put("snow", new THREE.CylinderGeometry(0.01, 6.4, 3, 4).rotateY(Math.PI / 4).scale(1.1, 1, 0.85), x, y + 6, z, ry);
-      put("glow", new THREE.PlaneGeometry(1.2, 1.2), x + Math.sin(ry) * 3.02, y + 2.6, z + Math.cos(ry) * 3.02, ry);
-      colliders.push({ x, z, r: 4.6 });
-    };
+    props.aurora=highlands(group,H,hash,live);
+    const lodges=chalets(group);
     mat("timberdark", 0x6a4a30);
-    cabin(-14, 58, Math.PI * 0.9);
-    cabin(30, 24, Math.PI * 0.7);
+    for(const [x,z,angle] of [[-14,58,.9],[30,24,.7]]){
+      lodges.cottage(x,H(x,z),z,4.2,x===30?1:2,Math.PI*angle);
+
+    }
+    lodges.finish();
     const fire = (x, z) => {
       const b = brazier(x, H(x, z), z);
       b.on = true;
@@ -551,26 +442,8 @@ export function buildCity(id) {
     fire(-8, 56);
     fire(26, 18);
     fire(-36, 14);
-    // the HALL OF EVERFROST: an ice-crystal hall framed in evergreen timber
-    {
-      const hx = -45;
-      const hz = 6;
-      const y = H(hx, hz);
-      const ice = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, roughness: 0.15, transparent: true, opacity: 0.7, emissive: 0x2a5a7a, emissiveIntensity: 0.5 });
-      const hall = new THREE.Mesh(new THREE.BoxGeometry(18, 10, 12), ice);
-      hall.position.set(hx, y + 5, hz);
-      group.add(hall);
-      for (let k = 0; k < 9; k++) {
-        const c = new THREE.Mesh(new THREE.OctahedronGeometry(1.4 + hash(k, 1) * 1.2, 0).scale(0.6, 2, 0.6), ice);
-        c.position.set(hx - 8 + k * 2, y + 11 + hash(k, 2) * 2, hz);
-        group.add(c);
-      }
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) put("timberdark", new THREE.BoxGeometry(0.8, 11, 0.8), hx + sx * 9, y + 5.5, hz + sz * 6);
-      put("door", new THREE.PlaneGeometry(3.4, 5), hx + 9.02, y + 2.5, hz, Math.PI / 2);
-      colliders.push({ x: hx - 4, z: hz, r: 6.6 }, { x: hx + 4, z: hz, r: 6.6 });
-      spots.hall = { x: hx + 12, z: hz };
-    }
-    mat("door", 0x1a120c);
+
+    spots.hall={x:-33,z:6};
     // woodcarver's bench
     props.bench = { x: 24, z: 30 };
     put("timberdark", new THREE.BoxGeometry(3, 0.25, 1.2), 24, H(24, 30) + 1, 30);
@@ -588,12 +461,12 @@ export function buildCity(id) {
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      const snow = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.25, transparent: true, opacity: 0.85, depthWrite: false }));
+      const snow = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.115, transparent: true, opacity: 0.85, depthWrite: false }));
       snow.frustumCulled = false;
       group.add(snow);
       props.snow = snow;
     }
-    for (const [x, z] of [[-4, 60], [4, 60], [-30, 10], [8, -44]]) lantern(x, z);
+    for (const [x, z] of [[-4, 60], [4, 60], [-30, 10], [8, -42]]) lantern(x, z);
     person("ivo", "Warden Ivo", 0x5a6a8a, 0x4a5a7a, { x: -4, z: 62 }, 1.1);
     person("alder", "Woodcarver Alder", 0x8a5a3a, 0x6a4a2a, { x: 21.5, z: 31 }, 1.05);
     person("hollis", "Keeper Hollis", 0x9ad0e8, 0x7ab0c8, { x: -31, z: 8 }, 1.1);
@@ -674,6 +547,7 @@ export function buildCity(id) {
       p.z *= (R * 0.86) / d;
     }
     for (const c of colliders) {
+      if(c.width!=null&&c.sn!=null){stopAtWall(p,c);continue}
       const dx = p.x - c.x;
       const dz = p.z - c.z;
       const dd = Math.hypot(dx, dz);
@@ -684,8 +558,6 @@ export function buildCity(id) {
       }
     }
   }
-  // (on top of the summit pillar you're above its collider)
-  for (const c of colliders) if (id === "frostpine" && Math.hypot(c.x, c.z + 62) < 0.1) c.top = H(0, -62) + 23;
   function warmAt(x, y, z) {
     return heat.some((b) => b.on && Math.hypot(x - b.x, z - b.z) < (b.big ? 9 : 5) && Math.abs(y - b.y) < 6);
   }

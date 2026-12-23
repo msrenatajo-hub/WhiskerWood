@@ -280,7 +280,7 @@ function buildRoom(id, o) {
     }
   }
   if (o.kind === "cafe") {
-    for (const [x, z] of [[-3, 1], [3, 1], [0, 3]]) {
+    for (const [x, z] of [[-3, 1], [3, 1], ...(o.clearAisle?[]:[[0, 3]])]) {
       const top = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.12, 12), M(0x8a5e36));
       top.position.set(x, 1, z);
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1, 6), M(0x5a3e24));

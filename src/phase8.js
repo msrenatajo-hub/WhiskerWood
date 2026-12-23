@@ -1,3 +1,4 @@
+import {lampSites,plazaLamp,marketOpen} from './moonMarket.js';
 import {addresses} from './everboughWalk.js';
 // ------------------------------------------------------------
 //  🌳  PHASE 8 — "Everbough"
@@ -42,15 +43,12 @@ const P = {
   joist: addresses.joist,
   rails: [{ x: -112, z: 10 }, { x: -124, z: 21 }, { x: -137, z: 14 }],
   fennick: { x: -24, z: 10 },
-  guildMap: { x: -29, z: 4 },
+  guildMap: { x: -19, z: 4 }, // (not on the Moonkeepers' waystone at -29, 4 — E there means "travel the roads")
   sage: { x: 9, z: -14 },
   thorn: { x: -9, z: -14 },
   folk: [{ x: 17, z: 19 }, { x: -16, z: 15 }, { x: 4, z: 76 }],
   pim: { x: 0, z: 30 },
-  posts: [0, 1, 2, 3, 4].map((i) => {
-    const a = (i / 5) * Math.PI * 2 + 0.3;
-    return { x: Math.cos(a) * 19, z: Math.sin(a) * 19 };
-  }),
+  posts: lampSites,
 };
 
 export function initPhase8(api) {
@@ -80,6 +78,7 @@ export function initPhase8(api) {
     if (msg) ctx.say(msg, true);
   }
   const current = () => STEPS.map(([k]) => k).find((k) => !p8.done[k]) || null;
+  window.__wwP8 = { state: () => ({ step: current(), done: { ...p8.done }, fennickTalked: !!p8.fennickTalked }), done: (...ks) => ks.forEach((k) => (p8.done[k] = true)), P }; // (for tests)
 
   // ---------- the people of Everbough ----------
   const G = ctx.cityGroup;
@@ -134,28 +133,143 @@ export function initPhase8(api) {
     G.add(g);
     return g;
   });
-  // broken railings at Millroot (Architecture)
-  const railMeshes = P.rails.map((at, i) => {
-    const g = new THREE.Group();
-    g.position.set(at.x, H(at.x, at.z), at.z);
-    const wood = new THREE.MeshStandardMaterial({ color: 0x8a5e36, flatShading: true });
-    for (const sx of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.2, 0.2), wood);
-      post.position.set(sx * 1.1, 0.6, 0);
+  // broken railings at Millroot (Architecture) — real sections of the Millroot
+  // deck's own railing (everboughModel.js deck()): the city's railing there is
+  // hidden and replaced by a matching section with a snapped post and rails
+  // hanging loose. Mend it and it's back exactly like the rest of the railing.
+  const MILL = { x: -34, y: 6, z: 11, r: 6.4 }; // (the Millroot deck, model units)
+  const RAIL_N = 44, TAU = Math.PI * 2;
+  const MX = (x) => (x - 3) * 3.4, MZ = (z) => (z - 9) * 3.4, MY = (y) => y * 2.35;
+  const WOODS = [0x644129, 0x805533, 0x593822, 0x72472e];
+  /** world spot of railing post i on the Millroot deck */
+  const postAt = (i) => {
+    const a = (i * TAU) / RAIL_N;
+    return { a, x: MX(MILL.x + Math.sin(a) * MILL.r * 0.97), z: MZ(MILL.z + Math.cos(a) * MILL.r * 0.97) };
+  };
+  // each broken spot → the nearest railing post round the deck edge
+  const railIdx = P.rails.map((at) => {
+    const a = Math.atan2(at.x / 3.4 + 3 - MILL.x, at.z / 3.4 + 9 - MILL.z);
+    return ((Math.round((a / TAU) * RAIL_N) % RAIL_N) + RAIL_N) % RAIL_N;
+  });
+  const railMat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.94, flatShading: true });
+  const oakMat = railMat(0xb47742);
+  const deckTop = MY(MILL.y);
+  const postH = MY(1.01), postY = MY(MILL.y + 0.31), railY = MY(MILL.y + 0.75);
+  const railLen = MILL.r * 0.15 * 3.4;
+  function buildSection(g, idx, mended) {
+    g.clear();
+    const mid = postAt(idx);
+    for (let k = -1; k <= 1; k++) {
+      const p = postAt((idx + k + RAIL_N) % RAIL_N);
+      const lx = p.x - mid.x, lz = p.z - mid.z;
+      const snapped = !mended && k === 0;
+      // the post (the middle one snapped off short)
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.286, 0.286, snapped ? postH * 0.38 : postH, 8), railMat(WOODS[(idx + k + RAIL_N) % 4]));
+      post.position.set(lx, (snapped ? postH * 0.19 : postY - deckTop), lz);
+      if (snapped) post.rotation.z = 0.12;
       g.add(post);
+      // its stretch of top rail
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(railLen, MY(0.078), 0.092 * 3.4), oakMat);
+      rail.rotation.y = p.a;
+      if (mended) rail.position.set(lx, railY - deckTop, lz);
+      else if (k === 0) {
+        // (fallen flat on the deck)
+        rail.position.set(lx * 0.6 - Math.sin(p.a) * 0.9, 0.12, lz * 0.6 - Math.cos(p.a) * 0.9);
+        rail.rotation.y = p.a + 0.5;
+      } else {
+        // (hanging down off its last good post)
+        rail.position.set(lx * 0.75, railY - deckTop - 0.75, lz * 0.75);
+        rail.rotation.z = k * 0.55;
+      }
+      g.add(rail);
     }
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 0.16), wood);
-    bar.position.set(0, p8.rails[i] ? 1.0 : 0.3, 0);
-    bar.rotation.z = p8.rails[i] ? 0 : 0.5; // broken: sagging to the ground
-    g.add(bar);
-    const h = halo(0xffd27a, 2);
-    h.position.y = 1;
+    if (!mended) {
+      // the snapped-off top of the broken post, lying by its stump
+      const bit = new THREE.Mesh(new THREE.CylinderGeometry(0.286, 0.286, postH * 0.55, 8), railMat(WOODS[idx % 4]));
+      bit.rotation.x = Math.PI / 2;
+      bit.rotation.z = mid.a;
+      bit.position.set(-Math.sin(mid.a) * 0.9 + 0.4, 0.3, -Math.cos(mid.a) * 0.9);
+      g.add(bit);
+    }
+  }
+  const railMeshes = railIdx.map((idx, i) => {
+    const g = new THREE.Group();
+    const at = postAt(idx);
+    g.position.set(at.x, H(at.x, at.z), at.z);
+    // (a spot just inside the railing, for the E prompt)
+    P.rails[i] = { x: at.x - Math.sin(at.a) * 1.6, z: at.z - Math.cos(at.a) * 1.6 };
+    const parts = new THREE.Group();
+    g.add(parts);
+    buildSection(parts, idx, !!p8.rails[i]);
+    const h = halo(0xffd27a, 2.4);
+    h.position.y = 1.2;
     h.visible = !p8.rails[i];
     g.add(h);
-    g.userData = { bar, halo: h };
+    g.userData = { parts, idx, halo: h };
     G.add(g);
     return g;
   });
+  // hide the city's own railing where our sections stand (once Everbough is built)
+  let railsHidden = false;
+  function hideCityRails() {
+    if (railsHidden) return;
+    const sec = G.getObjectByName("Millroot");
+    if (!sec) return;
+    railsHidden = true;
+    sec.updateMatrixWorld(true);
+    const m4 = new THREE.Matrix4(), v = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    // which railing posts really exist (bridges leave gaps in the railing)
+    const inst = [];
+    sec.traverse((m) => {
+      if (!m.isInstancedMesh) return;
+      for (let k = 0; k < m.count; k++) {
+        m.getMatrixAt(k, m4);
+        inst.push(v.setFromMatrixPosition(m4).applyMatrix4(m.matrixWorld).clone());
+      }
+    });
+    const has = (i) => {
+      const p = postAt((i + RAIL_N) % RAIL_N);
+      const c = new THREE.Vector3(p.x, postY, p.z);
+      return inst.some((q) => q.distanceTo(c) < 0.45);
+    };
+    // move each broken section to the nearest stretch of three real posts
+    const taken = new Set();
+    railMeshes.forEach((g, i) => {
+      const want = g.userData.idx;
+      for (let d = 0; d < RAIL_N; d++) {
+        const idx = (((want + (d % 2 ? -(d + 1) / 2 : d / 2)) % RAIL_N) + RAIL_N) % RAIL_N;
+        if (![-1, 0, 1].every((k) => has(idx + k) && !taken.has((idx + k + RAIL_N) % RAIL_N))) continue;
+        [-2, -1, 0, 1, 2].forEach((k) => taken.add((idx + k + RAIL_N) % RAIL_N));
+        if (idx !== want) {
+          const at = postAt(idx);
+          g.userData.idx = idx;
+          g.position.set(at.x, H(at.x, at.z), at.z);
+          P.rails[i] = { x: at.x - Math.sin(at.a) * 1.6, z: at.z - Math.cos(at.a) * 1.6 };
+          buildSection(g.userData.parts, idx, !!p8.rails[i]);
+        }
+        break;
+      }
+    });
+    const spots = [];
+    for (const g of railMeshes)
+      for (let k = -1; k <= 1; k++) {
+        const p = postAt((g.userData.idx + k + RAIL_N) % RAIL_N);
+        spots.push(new THREE.Vector3(p.x, postY, p.z), new THREE.Vector3(p.x, railY, p.z));
+      }
+    sec.traverse((m) => {
+      if (!m.isInstancedMesh) return;
+      let hid = false;
+      for (let k = 0; k < m.count; k++) {
+        m.getMatrixAt(k, m4);
+        v.setFromMatrixPosition(m4).applyMatrix4(m.matrixWorld);
+        if (spots.some((s) => s.distanceTo(v) < 0.45)) {
+          m.setMatrixAt(k, zero);
+          hid = true;
+        }
+      }
+      if (hid) m.instanceMatrix.needsUpdate = true;
+    });
+  }
   // the Explorers' Guild's great map table
   const mapTable = (() => {
     const g = new THREE.Group();
@@ -190,7 +304,12 @@ export function initPhase8(api) {
       leg.position.set(lx, 0.5, lz);
       g.add(leg);
     }
-    g.userData = { canvas: c, tex };
+    // ✨ a golden glow once the Guildmaster has asked you to mark the map
+    const h = halo(0xffd27a, 4.2);
+    h.position.y = 1.4;
+    h.visible = false;
+    g.add(h);
+    g.userData = { canvas: c, tex, halo: h };
     G.add(g);
     return g;
   })();
@@ -211,27 +330,18 @@ export function initPhase8(api) {
   }
   if (p8.done.guild) markRoothaven();
   // Lantern Night posts around the plaza
-  const postMeshes = P.posts.map((at, i) => {
-    const g = new THREE.Group();
-    g.position.set(at.x, H(at.x, at.z), at.z);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 3.2, 6), new THREE.MeshStandardMaterial({ color: 0x4a3018 }));
-    pole.position.y = 1.6;
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshBasicMaterial({ color: 0x5a4a3a }));
-    lamp.position.y = 3.5;
-    const h = halo(0xffc860, 3.4);
-    h.position.y = 3.5;
-    const light = new THREE.PointLight(0xffb060, 0, 14, 1.6);
-    light.position.y = 3.5;
-    g.add(pole, lamp, h, light);
-    g.userData = { lamp, halo: h, light };
-    G.add(g);
-    return g;
+  const postMeshes=P.posts.map(at=>{
+    const lamp=plazaLamp(at,H(at.x,at.z));
+    G.add(lamp);
+    return lamp;
   });
-  function setPost(i, lit) {
-    const u = postMeshes[i].userData;
-    u.lamp.material.color.set(lit ? 0xffd27a : 0x5a4a3a);
-    u.halo.visible = lit;
-    u.light.intensity = lit ? 14 : 0;
+  function setPost(i,lit){postMeshes[i].userData.lightLamp(lit)}
+  let lightingMode;
+  function updateLamps(){
+    const mode=p8.pimAsked&&!p8.done.festival?'quest':marketOpen(ctx.dayTime())?'night':'day';
+    if(mode===lightingMode)return;
+    lightingMode=mode;
+    postMeshes.forEach((_,i)=>setPost(i,mode==='quest'?!!p8.posts[i]:mode==='night'));
   }
   P.posts.forEach((_, i) => setPost(i, !!p8.posts[i]));
   // floating festival lanterns (rise into the sky at the end)
@@ -393,8 +503,7 @@ export function initPhase8(api) {
         return { label: "mend the broken railing", act: () => {
           p8.rails[i] = true;
           const u = railMeshes[i].userData;
-          u.bar.position.y = 1.0;
-          u.bar.rotation.z = 0;
+          buildSection(u.parts, u.idx, true); // (good as new — just like the rest of the railing)
           u.halo.visible = false;
           ctx.bite();
           chime();
@@ -407,10 +516,19 @@ export function initPhase8(api) {
       const T = P.telescope;
       if (!p8.classes.carto && near(T.x, T.z, T.r) && me().y > ctx.deckY("canopy") - 1.5) {
         return { label: "look through the great telescope", act: () => {
-          const y = me().y;
+          // 🔭 through the eyepiece you see the REAL Great Forest (main.js forestPeek):
+          // from high above Everbough's great tree, out over everything you know
+          const E = { x: -140, z: -560 }, FALLS = { x: -306, z: -800 }, HOME = { x: 0, z: 0 }, SCHOOL = { x: 7.9, z: 372 };
+          const gy = (p) => ctx.forestY(p.x, p.z);
+          const hy = gy(E) + 140;
           playCutscene([
-            { dur: 3.5, from: [T.x, y + 2, T.z], to: [T.x - 20, y + 10, T.z - 20], look: [-300, y - 20, -200], text: "From the top of the Highcanopy, the whole forest spreads out below…" },
-            { dur: 3.5, from: [T.x - 20, y + 10, T.z - 20], look: [-300, y - 40, 300], text: "The meadow. The creek. The Great Falls — and far, far away, the little Fallen Log School." },
+            { dur: 0.6, fadeOut: true, gameCam: true },
+            { dur: 4, fadeIn: true, run: () => ctx.forestPeek(true), from: [E.x, hy, E.z], to: [E.x - 15, hy + 10, E.z - 12], lookFrom: [FALLS.x, gy(FALLS) + 20, FALLS.z], lookTo: [FALLS.x, gy(FALLS) + 10, FALLS.z], text: "Through the great lens, the whole Great Forest spreads out below…" },
+            { dur: 4, from: [E.x - 15, hy + 10, E.z - 12], to: [E.x + 10, hy + 20, E.z + 20], lookFrom: [FALLS.x, gy(FALLS) + 10, FALLS.z], lookTo: [-150, gy({ x: -150, z: -200 }), -200], text: "The Great Falls, roaring white. The creek winding down through the meadows…" },
+            { dur: 4, from: [E.x + 10, hy + 20, E.z + 20], to: [E.x + 30, hy + 25, E.z + 60], lookFrom: [-150, gy({ x: -150, z: -200 }), -200], lookTo: [HOME.x, gy(HOME) + 2, HOME.z], text: "…and there, by the old mound — Moonstone Hollow. Home." },
+            { dur: 4, from: [E.x + 30, hy + 25, E.z + 60], to: [E.x + 40, hy + 30, E.z + 90], lookFrom: [HOME.x, gy(HOME) + 2, HOME.z], lookTo: [SCHOOL.x, gy(SCHOOL) + 2, SCHOOL.z], text: "And far, far away, past the home meadow — the little Fallen Log School." },
+            { dur: 0.6, fadeOut: true, end: () => ctx.forestPeek(false) },
+            { dur: 0.6, fadeIn: true, gameCam: true },
             { dur: 0.4, gameCam: true,
               end: () => {
                 p8.classes.carto = true;
@@ -427,7 +545,12 @@ export function initPhase8(api) {
         return { label: "talk to Guildmaster Fennick", act: () => talk(pp("fennick"), [
           ["", "So YOU'RE the one the whole Academy is buzzing about. A traveler who came up the Moonkeepers' road!"],
           ["", "The Explorers' Guild hasn't added a new city to the Great Map in a hundred years. Would you do the honors? The map table's right here."],
-        ]) };
+        ], () => {
+          p8.fennickTalked = true; // (now the map table glows, and the beacon moves to it)
+          save();
+          redraw();
+          ctx.say("🗺️ The Great Map table is glowing — go and mark Roothaven on it!");
+        }) };
       }
       return { label: "talk to Guildmaster Fennick", act: () => talk(pp("fennick"), [["", p8.done.guild ? "Explorer Thistle! It has a ring to it, doesn't it?" : "Guild business is for explorers, small one. Come back when you've been somewhere."]]) };
     }
@@ -547,7 +670,7 @@ export function initPhase8(api) {
         const i = [0, 1, 2].find((k) => !p8.rails[k]);
         return c(i === undefined ? P.joist : P.rails[i]);
       }
-      case "guild": return c(P.fennick);
+      case "guild": return c(p8.fennickTalked ? P.guildMap : P.fennick);
       case "council": {
         if (!p8.thornAsked) return c(P.thorn);
         const i = [0, 1, 2].find((k) => !p8.folk[k]);
@@ -590,7 +713,15 @@ export function initPhase8(api) {
   let restored = false;
   const devAt = new URLSearchParams(location.search).get("p8at");
   function update(dt, t) {
+    if(inCity())updateLamps();
+    hideCityRails(); // (once Everbough's built, our broken sections replace its railing there)
     if (st.phase < 8 || !ctx.quadMouse()) return;
+    {
+      // 🗺️ the map table glows (and gently pulses) while it's waiting for you
+      const mh = mapTable.userData.halo;
+      mh.visible = current() === "guild" && !!p8.fennickTalked && !p8.done.guild;
+      if (mh.visible) mh.scale.setScalar(4.2 * (1 + Math.sin(t * 3) * 0.12));
+    }
     if (!restored) {
       restored = true;
       if (devAt) {
@@ -603,7 +734,7 @@ export function initPhase8(api) {
         }
         save();
       }
-      if (p8.done.festival) ctx.cityDusk(true);
+
       redraw();
     }
     // townsfolk turn to face whoever they're talking to

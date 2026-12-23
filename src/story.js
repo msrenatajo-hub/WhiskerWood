@@ -28,6 +28,7 @@ import { initPhase6 } from "./phase6.js";
 import { initPhase7 } from "./phase7.js";
 import { initPhase8 } from "./phase8.js";
 import { initPhase9 } from "./phase9.js";
+import { cityFound, markFound } from "./riverRun.js";
 import { initPhase10 } from "./phase10.js";
 import { initPhase11 } from "./phase11.js";
 import { initPhase12 } from "./phase12.js";
@@ -376,7 +377,30 @@ export function initStory(ctx) {
     } catch (e) {
       console.error(e);
     }
+    placeRoadsBubble();
   }
+  // ---------- 🛤️ the Moonkeepers' roads, explained — in its own bubble, under the quest list ----------
+  let storyApi = null;
+  const roadsBubble = document.createElement("div");
+  roadsBubble.id = "roads-bubble";
+  roadsBubble.innerHTML = `<h3>🛤️ The Moonkeepers' Roads</h3>
+    <div>🪨 Walk up to a glowing <b>roadstone</b> — the <b>waystone</b> in every city, or a relit <b>Moonkeeper station</b> in the forest — and press <kbd>E</kbd>.</div>
+    <div>🗺️ Pick a place from the list, and <b>whoosh</b> — you're there!</div>
+    <div>🔍 The roads only go to cities you've <b>FOUND</b>. Lost cities: follow the ⭐ golden trail on your map first.</div>`;
+  document.body.appendChild(roadsBubble);
+  function placeRoadsBubble() {
+    let open = false;
+    try {
+      open = !!storyApi && storyApi.travelInfo().unlocked.length >= 3; // (the roads open in Phase 9)
+    } catch {}
+    try {
+      if (storyApi.isMoonkeeper()) open = false; // (a Moonkeeper knows the roads by heart — the 🌙 pop-up told them, K does the rest)
+    } catch {}
+    const show = open && panel.style.display !== "none" && panel.innerHTML.trim() !== "";
+    roadsBubble.style.display = show ? "" : "none";
+    if (show) roadsBubble.style.top = Math.round(panel.getBoundingClientRect().bottom + 8) + "px";
+  }
+  setInterval(placeRoadsBubble, 600); // (the quest list grows and shrinks — keep the bubble tucked under it)
   function drawPanelRaw() {
     if (p40 && st.phase >= 40 && !p40.done()) {
       panel.style.display = "";
@@ -1604,11 +1628,11 @@ export function initStory(ctx) {
     const box = document.createElement("div");
     box.id = "lifegoals";
     box.style.cssText = "position:fixed;inset:0;z-index:57;display:flex;align-items:center;justify-content:center;background:rgba(8,6,14,.45)";
-    box.innerHTML = `<div id="lessons" style="position:static;width:min(420px,92vw);max-height:84vh;overflow:auto;display:block">${p12.goalsHTML()}${p13.done() ? "<hr>" + p13.goals2HTML() : ""}<div class="kit">C or Esc — close · these are optional, just for fun!</div></div>`;
+    box.innerHTML = `<div id="lessons" style="position:static;width:min(420px,92vw);max-height:84vh;overflow:auto;display:block">${p12.goalsHTML()}${p13.done() ? "<hr>" + p13.goals2HTML() : ""}<div class="kit">C or E — close · these are optional, just for fun!</div></div>`;
     box.onclick = (ev) => ev.target === box && box.remove();
     document.body.appendChild(box);
   });
-  window.addEventListener("keydown", (e) => e.code === "Escape" && document.getElementById("lifegoals") && document.getElementById("lifegoals").remove());
+  window.addEventListener("keydown", (e) => (e.code === "Escape" || e.code === "KeyE") && document.getElementById("lifegoals") && document.getElementById("lifegoals").remove());
 
   // 📓 the journal (J) — Thistle writes in it once the backpack is found
   const journal = document.createElement("div");
@@ -1625,7 +1649,7 @@ export function initStory(ctx) {
   });
 
   drawPanel();
-  return {
+  return (storyApi = {
     state: () => st,
     update,
     goal,
@@ -1673,7 +1697,16 @@ export function initStory(ctx) {
       const unlocked = ["forest"];
       if (st.p8 && st.p8.done && st.p8.done.road) unlocked.push("everbough");
       if (st.p6 && st.p6.done && st.p6.done.arrive) unlocked.push("roothaven");
-      if (st.phase >= 9) unlocked.push("reedmere", "golden", "frostpine");
+      // 🌊 Reedmere has to be FOUND first (down the Hollowbrook from Everbough's docks — riverRun.js).
+      // (an old save that's already been there counts as found)
+      if (!cityFound("reedmere") && st.p9 && st.p9.reedmere && (Object.keys(st.p9.reedmere.done || {}).length || st.phase > 9)) markFound("reedmere");
+      if (cityFound("reedmere")) unlocked.push("reedmere");
+      // ❄️ …and so does Frostpine (the Whiteout Trail, from the Pine Forest's old sled shed — whiteoutTrail.js)
+      if (!cityFound("frostpine") && st.p9 && st.p9.frostpine && (Object.keys(st.p9.frostpine.done || {}).length || st.phase > 9)) markFound("frostpine");
+      if (cityFound("frostpine")) unlocked.push("frostpine");
+      // 🎈 …and Golden Hollow (the Harvest Wind, from the old balloon at the forest's sunny east edge — harvestWind.js)
+      if (!cityFound("golden") && st.p9 && st.p9.golden && (Object.keys(st.p9.golden.done || {}).length || st.phase > 9)) markFound("golden");
+      if (cityFound("golden")) unlocked.push("golden");
       if (ctx.silverveilOpen && ctx.silverveilOpen()) unlocked.push("silverveil");
       const stations = st.phase >= 9 && st.p4 && st.p4.stonesAt ? st.p4.stonesAt.filter((_, i) => st.p7 && st.p7.stations && st.p7.stations[i]) : [];
       return { unlocked, stations };
@@ -1702,5 +1735,5 @@ export function initStory(ctx) {
     hasLantern: () => !!st.done.craft,
     bookOpen,
     startIntro: intro,
-  };
+  });
 }

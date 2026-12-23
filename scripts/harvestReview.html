@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><title>Golden Hollow · Farm walk</title>
+<style>body{margin:0;background:#302319;color:#ffeab6;font:16px Georgia}nav{padding:10px}button{background:#f8dfae;color:#42240d;border:none;padding:8px 12px;border-radius:16px;margin:3px;cursor:pointer}canvas{display:block}</style>
+<nav>Golden Hollow 🍂 </nav>
+<script type=module>
+import * as T from 'three';
+import {buildCity} from '../src/cities.js';
+const city=buildCity('golden'),scene=new T.Scene(),camera=new T.PerspectiveCamera(44,1,.03,210),renderer=new T.WebGLRenderer({antialias:true});
+document.body.append(renderer.domElement);
+scene.background=new T.Color(0xffe6ae);scene.fog=new T.Fog(0xffebba,30,140);
+const sun=new T.DirectionalLight(0xffedc7,2.2);sun.position.set(4,8,5);
+city.group.visible=true;scene.add(city.group,sun,new T.HemisphereLight(0xfff5ed,0xffdfc0,1.65));
+const nav=document.querySelector('nav');
+let follow=false;
+for(const [name,x,z,d,h] of [['Carrots',-16,-20,4,2.1],['Beets',-10,-20,4,2.1],['Squash',-4,-20,4,2.1],['Hens',30,-12,8,4],['Orchard',-21,8,18,14],['Meadow',-11,22,9,4]]){
+ const b=document.createElement('button');b.textContent=name;nav.append(b);
+ b.onclick=()=>{follow=name==='Hens';const y=city.height(x,z);camera.position.set(x+d*.37,y+h,z+d);camera.lookAt(x,y+h*.28,z)};
+}
+nav.querySelector('button').click();
+const slider=document.createElement('input');slider.type='range';slider.value=100;slider.oninput=()=>city.props.plots.forEach(p=>{p.crop.visible=true;p.grow(slider.value/100,slider.value==100)});
+nav.append(' Growth ',slider);slider.oninput();
+function resize(){const h=innerHeight-nav.offsetHeight;renderer.setSize(innerWidth,h);camera.aspect=innerWidth/h;camera.updateProjectionMatrix()}
+resize();window.onresize=resize;
+renderer.setAnimationLoop(t=>{
+ city.update(t/1000,.016,camera.position);
+ if(follow){const h=city.props.hens[0];camera.position.set(h.x+2,h.g.position.y+1.6,h.z+3.4);camera.lookAt(h.x,h.g.position.y+.8,h.z)}
+ renderer.render(scene,camera);
+});
+</script>

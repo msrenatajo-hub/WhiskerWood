@@ -1,0 +1,43 @@
+<!doctype html><title>Roothaven route checks</title><pre id="report">Starting</pre>
+<script type="module">
+import {buildRoothaven} from '../src/roothaven.js';
+import {initTerraceMarket,makeHouseForSale} from '../src/cityLife.js';
+import {buildHomeInterior} from '../src/homes.js';
+import {Group,PerspectiveCamera} from 'three';
+const report=document.querySelector('#report');
+try{
+ const city=buildRoothaven(),district=city.district,errors=[];
+ initTerraceMarket(city,{});
+ const api={camera:new PerspectiveCamera(),mouseRig:new Group(),pets:{setRiding(){}},
+   addCollider:(x,z,r)=>city.colliders.push({x,z,r}),
+   playCutscene([shot]){
+    for(let i=0;i<=100;i++){
+      shot.update(i/100);
+      if(!api.mouseRig.position.toArray().every(Number.isFinite))throw Error('invalid ride');
+    }
+    shot.end();
+   },
+   placePlayer(x,z){check({x,z},'landing')},
+   enterHome(key,back){
+     const room=buildHomeInterior(key);
+     check(back,key+' exit');
+     if(key.startsWith('room:deep')&&!room.interact({x:0,z:-1.8}))errors.push(key+' keeper');
+   }};
+ const sale=makeHouseForSale(city.group,city.height,{x:-92,z:-28},'roothaven',api);
+ function check(d,name){
+   const p={x:d.x,z:d.z};city.constrain(p);
+   if(Math.hypot(p.x-d.x,p.z-d.z)>.01)errors.push(name+' blocked');
+   return p;
+ }
+ for(const d of district.doors){
+   const action=district.interact(check(d,d.name),api);
+   if(!action?.label.includes(d.name))errors.push(d.name);
+   else action.act();
+ }
+ const face=Math.atan2(92,28);
+ sale.interactable({x:-92+4.9*Math.sin(face),z:-28+4.9*Math.cos(face)}).act();
+ for(const s of district.stations)district.interact(check(s,s.name),api).act();
+ city.update(1,.016);
+ report.textContent=JSON.stringify({doors:district.doors.length,rides:district.stations.length,errors});
+}catch(e){report.textContent=e.stack}
+</script>

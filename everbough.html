@@ -4,15 +4,21 @@
 *{box-sizing:border-box}body{margin:0;background:linear-gradient(#a6c7c5,#f4e6c7 68%,#dbc399);color:#ffefc6;font:13px system-ui;overflow:hidden}canvas{display:block;cursor:grab}canvas:active{cursor:grabbing}header,footer,aside{position:fixed;z-index:2}header{left:18px;top:18px;padding:12px 21px;background:#18392deb;border:1px solid #f5d592;border-radius:4px 21px;box-shadow:0 5px 22px #27210d44;pointer-events:none}h1{margin:0;font:34px Georgia;letter-spacing:1px}small{letter-spacing:2.7px;font-size:10px;font-weight:bold;color:#f9d688}aside{right:18px;top:18px}footer{text-align:center;width:100%;bottom:14px;pointer-events:none}nav,aside{pointer-events:auto;display:inline-flex;gap:2px;background:#143328eb;border:1px solid #ffe1a07a;border-radius:16px;padding:5px;flex-wrap:wrap;justify-content:center;max-width:96vw}button{font:600 12px system-ui;border:0;padding:9px 10px;background:transparent;cursor:pointer;color:inherit;border-radius:11px}button:hover,button.active{background:#f2d39a;color:#17382a}p{margin:6px;text-shadow:0 1px 4px black;font-weight:600} @media(max-width:720px){header{left:6px;top:6px;padding:8px}h1{font-size:20px}small{font-size:8px;letter-spacing:1px}aside{right:6px;top:6px}button{padding:6px;font-size:11px}footer{bottom:5px}}
 </style>
 <header><small>CITY OF BRANCHES</small><h1>Everbough</h1></header>
-<aside><button id="all" class="active">Overview</button><button id="top">Map</button><button id="night">Dusk</button></aside>
+<aside><button id="all" class="active">Overview</button><button id="top">Map</button><button id="market">Night Market</button><button id="night">Night</button></aside>
 <footer><p>Drag to orbit  ·  Scroll to zoom  ·  Right-drag to pan</p><nav></nav></footer>
 <script type="module">
 import * as T from 'three';
+import {lampSites,plazaLamp,buildNightMarket} from './src/moonMarket.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {buildEverbough,districts} from './src/everboughModel.js';
 const scene=new T.Scene(),camera=new T.OrthographicCamera(-50,50,40,-40,.1,440),r=new T.WebGLRenderer({alpha:true,antialias:true});
 r.setPixelRatio(Math.min(1.65,devicePixelRatio));document.body.append(r.domElement);
 const city=buildEverbough();scene.add(city);
+const plaza=new T.Group();
+plaza.position.set(3,8.13,9);plaza.scale.setScalar(1/3.4);scene.add(plaza);
+const stalls=buildNightMarket(()=>0);stalls.visible=false;plaza.add(stalls);
+const lamps=lampSites.map(site=>plazaLamp(site,0));
+plaza.add(...lamps);
 const sky=new T.HemisphereLight(0xfff6e0,0xb0a187,1.55),sun=new T.DirectionalLight(0xffe4b1,2.49);
 sun.position.set(47,83,44);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
 Object.assign(sun.shadow.camera,{left:-60,right:60,top:60,bottom:-60,near:.1,far:210});
@@ -22,20 +28,45 @@ const ctl=new OrbitControls(camera,r.domElement);ctl.maxPolarAngle=1.49;ctl.minZ
 const $=id=>document.getElementById(id);
 let mode=-1,dirty=true,dusk=false;
 function frame(i){
+ city.getObjectByName('Plaza crowd preview').visible=i!==-3;
+ city.getObjectByName('Fountain preview').visible=i!==-3;
+ city.getObjectByName('Day stalls preview').visible=i!==-3;
+ r.shadowMap.needsUpdate=true;
  mode=i;const [name,x,y,z,size]=districts[i]||['Everbough',-2,6,9,30];
  const aspect=innerWidth/innerHeight;
- const half=i===-2?Math.max(62,62/aspect):i===-1?Math.max(36,49/aspect):Math.max(size*1.27,9,size*1.6/aspect);
+ const half=i===-3?Math.max(1.9,4.4/aspect):i===-2?Math.max(62,62/aspect):i===-1?Math.max(36,49/aspect):Math.max(size*1.27,9,size*1.6/aspect);
  Object.assign(camera,{left:-half*aspect,right:half*aspect,top:half,bottom:-half,zoom:1});camera.updateProjectionMatrix();
  ctl.target.set(x,y+(i<0?0:i===0?5:2),z);
  if(i===-2)ctl.target.set(-3,0,5);
  camera.position.copy(ctl.target).add(new T.Vector3(i<0?0:24,i===-2?155:i<0?79:62,i===-2?.3:136));
+ if(i===-3){
+   ctl.target.set(-1.12,8.74,9.02);
+   camera.position.copy(ctl.target).add(new T.Vector3(3.14,1,.24));
+ }
  ctl.update();dirty=true;
  document.querySelectorAll('button:not(#night)').forEach(b=>b.classList.toggle('active',b===buttons[i]));
 }
 const buttons=districts.map(([n],i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>frame(i);document.querySelector('nav').append(b);return b});
 buttons[-1]=$('all');buttons[-2]=$('top');$('all').onclick=()=>frame(-1);$('top').onclick=()=>frame(-2);
-$('night').onclick=()=>{dusk=!dusk;$('night').classList.toggle('active',dusk);sky.color.set(dusk?0x98b5ff:0xfff6e0);sky.intensity=dusk?1.02:1.55;sun.color.set(dusk?0xff9d61:0xffe4b1);sun.intensity=dusk?1.18:2.49;document.body.style.background=dusk?'linear-gradient(#282b53,#986a70)':'';dirty=true};
+function setNight(on){
+ dusk=on;
+ $('night').classList.toggle('active',on);
+ stalls.visible=on;
+ lamps.forEach(lamp=>{
+   lamp.userData.lightLamp(on);
+   lamp.traverse(o=>{if(o.isPointLight){o.intensity=on?1.3:0;o.distance=4.1}});
+ });
+ sky.color.set(on?0x879aff:0xfff6e0);sky.intensity=on?.65:1.55;
+ sky.groundColor.set(on?0x58426b:0xb0a187);
+ sun.color.set(on?0xabbfff:0xffe4b1);sun.intensity=on?.75:2.49;
+ document.body.style.background=on?'linear-gradient(#090e24,#342945)':'';
+ r.shadowMap.needsUpdate=true;dirty=true;
+}
+buttons[-3]=$('market');
+$('market').onclick=()=>{setNight(true);frame(-3)};
+$('night').onclick=()=>{setNight(!dusk);if(!dusk&&mode===-3)frame(4)};
 ctl.addEventListener('change',()=>dirty=true);
 onresize=()=>{r.setSize(innerWidth,innerHeight);frame(mode)};onresize();
+if(location.hash==='#night-market')$('market').click();
 r.setAnimationLoop(()=>{if(dirty){r.render(scene,camera);dirty=false}});
 </script></html>

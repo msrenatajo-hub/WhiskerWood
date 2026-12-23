@@ -7,7 +7,7 @@
 //    land on a hot-air balloon — a huge bounce (and combo)
 //    jump the rocks and canyons — a bad landing or a rock = WIPE-OUT
 //    collect the gold coins · the sky turns from sunset to starry night
-//  Esc — leave. (Launched from the ⭐ sign in the Whispering Dunes.)
+//  E — leave. (Launched from the ⭐ sign in the Whispering Dunes.)
 // ------------------------------------------------------------
 
 export function startDuneRun({ best = 0, onEnd }) {
@@ -134,7 +134,7 @@ export function startDuneRun({ best = 0, onEnd }) {
       if (!P.air || P.grind) jump();
     }
     if (e.type === "keyup" && (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW")) hold = false;
-    if (e.type === "keydown" && e.code === "Escape") quit();
+    if (e.type === "keydown" && (e.code === "Escape" || e.code === "KeyE")) quit();
   };
   addEventListener("keydown", onKey, true);
   addEventListener("keyup", onKey, true);
@@ -563,7 +563,7 @@ export function startDuneRun({ best = 0, onEnd }) {
     g.font = `${Math.round(H * 0.022)}px Georgia, serif`;
     g.fillText(`${dist} m · 🪙 ${coins}${best ? ` · best ${best}` : ""}`, 24, H * 0.11);
     g.textAlign = "right";
-    g.fillText("Space: jump · hold in the air: backflip · bounce on balloons · ride the walls · Esc: leave", W - 24, H * 0.06);
+    g.fillText("Space: jump · hold in the air: backflip · bounce on balloons · ride the walls · E: leave", W - 24, H * 0.06);
     // trick pop-ups
     g.textAlign = "center";
     for (const p of pops) {
@@ -582,7 +582,7 @@ export function startDuneRun({ best = 0, onEnd }) {
       g.font = `bold ${Math.round(H * 0.05)}px Georgia, serif`;
       g.fillText(`${score}${score > best ? "  ✨ NEW BEST!" : ""}`, W / 2, H * 0.47);
       g.font = `${Math.round(H * 0.026)}px Georgia, serif`;
-      g.fillText(`${dist} m · 🪙 ${coins} coins · Space to ride again · Esc to leave`, W / 2, H * 0.55);
+      g.fillText(`${dist} m · 🪙 ${coins} coins · Space to ride again · E to leave`, W / 2, H * 0.55);
     }
   }
 

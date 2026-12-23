@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whiskerwood • Field guide</title>
+<style>
+html{height:100%}body{height:100%;margin:0;background:radial-gradient(ellipse at 50% 44%,#fff5dc,#ead9b9 65%,#c8b086);color:#253e37;text-align:center;font:16px Georgia}
+canvas{position:fixed;inset:0;cursor:grab}header,footer{position:fixed;left:0;right:0;z-index:1}header{top:4vh}footer{bottom:4vh}h1{margin:.3em;font-size:clamp(25px,4vw,38px)}small{letter-spacing:.22em;font:bold 11px system-ui;color:#805632}button,select{padding:11px;background:#254439;color:white;border:1px solid #a98851;border-radius:9px;font:16px Georgia;cursor:pointer}select{max-width:51vw}p{margin:12px 0 0;font-size:14px}
+body.moon{background:radial-gradient(ellipse at center,#173755,#060e21 75%);color:#e0f7ff}body.moon small{color:#8cdcff}
+</style>
+<header><small>WHISKERWOOD &nbsp; ✦ &nbsp; FIELD GUIDE</small><h1></h1><span></span></header>
+<footer><button id="prev" aria-label="Previous">←</button> <select aria-label="Animal"></select> <button id="next" aria-label="Next">→</button> <button id="spin">Spin</button><p>Drag to rotate &nbsp; · &nbsp; Scroll to zoom</p></footer>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {SPECIES} from './src/petSpecies.js';
+import {companion,pondFrog,marshCroc} from './src/fauna.js';
+import {buildLlama,buildCamel} from "./src/caravan.js";
+import {MOUNT_BUILDERS,buildCow,buildMustang} from './src/mountModels.js';
+import {coats,applyCoat,ANIMAL_YAW} from './src/wildCoats.js';
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(36,1,.01,100);
+const render=new T.WebGLRenderer({antialias:true,alpha:true});
+document.body.append(render.domElement);
+const orbit=new OrbitControls(camera,render.domElement);
+orbit.enablePan=false;
+orbit.minDistance=1.4;orbit.maxDistance=12;
+function resize(){
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  render.setPixelRatio(Math.min(2,devicePixelRatio));
+  render.setSize(innerWidth,innerHeight);
+}
+resize();addEventListener('resize',resize);
+scene.add(new T.HemisphereLight(0xfffaff,0xeab486,1.73));
+for(const [x,y,z,i,c] of [[3,5,4,2.09,0xffefd7],[-4,3,-4,2.3,0xe1faff]]){
+ const sun=new T.DirectionalLight(c,i);sun.position.set(x,y,z);scene.add(sun);
+}
+const select=document.querySelector('select'),items=[],loader=new GLTFLoader();
+function add(section,label,make){
+ let group=select.lastElementChild;
+ if(group?.label!==section){group=document.createElement('optgroup');group.label=section;select.append(group)}
+ group.append(new Option(label,items.length));
+ items.push({section,label,make});
+}
+for(const [k,sp] of Object.entries(SPECIES)) for(const [label,c,b] of sp.variants) add('Companions',label,()=>companion(k,c,b,label));
+const title=k=>k.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
+for(const [k,b] of Object.entries(MOUNT_BUILDERS)) add('Mounts',title(k),b);
+add('Mounts','Camel',buildCamel);
+add('Mounts','Llama',buildLlama);
+add('Village','Pony',()=>buildMustang(0xb8844a,0x4a2e1a,.94));
+add('Village','Cow',()=>buildCow());add('Village','Calf',()=>buildCow(true));
+add('Village','Sled dog',()=>companion('wolf',0x6a6a74,0xf4eee1,'Husky'));
+add('Wildlife','Pond frog',pondFrog);add('Wildlife','Crocodile',marshCroc);
+for(const key of Object.keys(coats)) add('Wildlife',title(key),async()=>{
+ const {scene:m}=await loader.loadAsync('/models/animals/'+key+'.glb');
+ applyCoat(m,key,ANIMAL_YAW[key]);m.rotation.y=ANIMAL_YAW[key]||0;return m;
+});
+let current,id=0;
+async function show(index){
+ const ticket=++id;
+ select.selectedIndex=(index+items.length)%items.length;
+ const {section,label,make}=items[select.selectedIndex];
+ document.body.classList.toggle('moon',label==='Stag');
+ scene.background=label==='Stag'?new T.Color(0x08162c):null;
+ document.querySelector('h1').textContent=label;
+ const info=document.querySelector('span');
+ info.textContent='Loading…';
+ const model=await make();
+ if(ticket!==id)return;
+ if(current){
+   scene.remove(current);
+   current.traverse(m=>{if(m.isSprite){m.material.map?.dispose();m.material.dispose()}else if(m.isMesh){m.geometry.dispose();m.material.map?.dispose();m.material.dispose()}});
+ }
+ const box=new T.Box3().setFromObject(model),center=box.getCenter(new T.Vector3());
+ const scale=2.5/box.getSize(new T.Vector3()).length();
+ current=new T.Group();current.add(model);scene.add(current);
+ current.scale.setScalar(scale);current.position.copy(center).multiplyScalar(-scale);
+ camera.position.set(2.8,1.21,4.81).multiplyScalar(Math.max(1,.84/camera.aspect));
+ orbit.maxDistance=Math.max(12,camera.position.length()*1.5);
+ orbit.update();
+ info.textContent=section+'   ·   '+(select.selectedIndex+1)+' / '+items.length;
+}
+select.onchange=()=>show(select.selectedIndex);
+document.querySelector('#prev').onclick=()=>show(select.selectedIndex-1);
+document.querySelector('#next').onclick=()=>show(select.selectedIndex+1);
+document.querySelector('#spin').onclick=e=>{orbit.autoRotate=!orbit.autoRotate;e.target.textContent=orbit.autoRotate?'Stop':'Spin'};
+const choice=items.findIndex(i=>new URLSearchParams(location.search).has(i.label.toLowerCase()));
+show(choice<0?6:choice);
+render.setAnimationLoop(()=>{orbit.update();render.render(scene,camera)});
+</script></html>

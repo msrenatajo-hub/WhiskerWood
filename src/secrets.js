@@ -18,6 +18,8 @@ import { cityState, saveCity, registerKeepsake } from "./cityLife.js";
 import { ITEM_POWERS } from "./powers.js";
 import { SECRET_ROOMS, HALL } from "./questZones.js";
 import { PLACES, PLACE_BY_ID, buildEntrance } from "./secretPlaces.js";
+import { companion } from "./fauna.js";
+import { buildAttic } from "./catAttic.js";
 
 const M = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true, ...e });
 const glow = (c, s, op = 0.85) => {
@@ -660,22 +662,10 @@ export function initSecrets(ctx) {
     const face = Math.atan2(-st.x, -st.z);
     const fx = Math.sin(face), fz = Math.cos(face), rx = Math.cos(face), rz = -Math.sin(face);
     const sit = { x: st.x + fx * 4.4 + rx * 2.2, z: st.z + fz * 4.4 + rz * 2.2 };
-    const cat = new THREE.Group();
-    const fur = M(0xe8a050);
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 8), fur);
-    body.scale.set(0.8, 0.7, 1.3);
-    body.position.y = 0.4;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), fur);
-    head.position.set(0, 0.65, 0.45);
-    for (const sx of [-0.13, 0.13]) {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.18, 4), fur);
-      ear.position.set(sx, 0.92, 0.45);
-      cat.add(ear);
-    }
-    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.8, 5), fur);
-    tail.position.set(0, 0.7, -0.5);
-    tail.rotation.x = -0.6;
-    cat.add(body, head, tail);
+    // (the same soft orange-tabby cat as the pet shop's — stripes, green eyes, real legs)
+    const cat = companion("cat", 0xe0904a, 0xb8642a, "Orange Tabby");
+    cat.scale.setScalar(1.25);
+    const { head, tail, legs } = cat.userData;
     cat.position.set(sit.x, H(sit.x, sit.z), sit.z);
     c.group.add(cat);
     // her path: round the side of the store to its back wall
@@ -700,7 +690,7 @@ export function initSecrets(ctx) {
     ladder.rotation.set(-0.25, Math.atan2(st.x - back.x, st.z - back.z), 0);
     ladder.visible = false;
     c.group.add(ladder);
-    P.cat = { g: cat, body, head, tail, x: sit.x, z: sit.z, path, step: -1, ladder };
+    P.cat = { g: cat, head, tail, legs, x: sit.x, z: sit.z, path, step: -1, ladder };
   }
 
   // ---------------------------------------------------------------- ❄️ Frostpine's many secrets
@@ -1020,7 +1010,7 @@ export function initSecrets(ctx) {
     }
     if (forest && id === "bell") { forest.trapdoor.visible = false; gone = true; }
     if (forest && id === "oak") { forest.oakDoor.visible = false; gone = true; }
-    if (id === "cat" && props.golden && props.golden.cat) { props.golden.cat.ladder.visible = false; gone = true; }
+    // (🐈 the attic is different: it stays — you can always climb back up to Biscuit)
     if (["readingroom", "fp_icecave", "fog"].includes(id)) gone = true;
     if (gone) ctx.say("✨ You look back… and the way in shimmers, and fades, and is GONE. (It's written in your 🗝️ Book of Secret Places — N)", true);
   }
@@ -1071,10 +1061,15 @@ export function initSecrets(ctx) {
     if (SECRET_ROOMS[w]) {
       const Z = ctx.city();
       if (near(Z.door.x, Z.door.z, 2.2)) return { label: "go back out 🚪", act: leaveRoom };
+      if (w === "attic" && Z.attic) {
+        const AI = Z.attic.interact();
+        if (AI) return AI;
+      }
       if (roomSecret && !found(roomSecret) && near(Z.chestAt.x, Z.chestAt.z, 2.2)) return { label: "open the treasure chest 🗝️", act: () => {
         openChestLid(Z);
         discover(roomSecret);
-        setTimeout(() => ctx.say("🚪 The chest is empty now. Head back out the door — this place won't be here much longer…", true), 4200);
+        if (w === "attic") setTimeout(() => ctx.say("🐈 Biscuit hops into her basket and purrs. This attic is yours to come back to any time — pet her, rummage the trunks, wind the music box…", true), 4200);
+        else setTimeout(() => ctx.say("🚪 The chest is empty now. Head back out the door — this place won't be here much longer…", true), 4200);
       } };
       return null;
     }
@@ -1117,9 +1112,9 @@ export function initSecrets(ctx) {
         } };
       }
       if (P.gossip && near(P.gossip.x, P.gossip.z, 2.6)) return { label: "listen to the Gossip 👂", act: gossip };
-      if (P.cat && !found("cat")) {
+      if (P.cat) {
         const K = P.cat;
-        if (K.ladder.visible && !found("cat") && near(K.ladder.position.x, K.ladder.position.z, 2.2)) return { label: "climb Biscuit's ladder up to the attic 🪜", act: () => enterRoom("attic", "cat") };
+        if (K.ladder.visible && near(K.ladder.position.x, K.ladder.position.z, 2.2)) return { label: "climb Biscuit's ladder up to the attic 🪜", act: () => enterRoom("attic", found("cat") ? null : "cat") };
       }
       if (P.bottle && P.bottle.g.visible && near(P.bottle.x, P.bottle.z, 2.2)) return { label: "open the message in a bottle 💌", act: () => readBottle(P) };
       if (P.cove && P.cove.chest.visible && !found("bottle") && near(P.cove.x, P.cove.z, 2.2)) return { label: "open the chest in the hidden cove ⛵", act: () => discover("bottle", "the story's last surprise") };
@@ -1268,6 +1263,11 @@ export function initSecrets(ctx) {
     const t = performance.now() / 1000;
     const dtm = ctx.dayTime ? ctx.dayTime() : 0.5;
     placeUpdate(dt, t);
+    if (w === "attic" && ctx.city()) {
+      const Z = ctx.city();
+      Z.attic ||= buildAttic(Z, { S, save, say: (m) => ctx.say(m, true), chime: () => ctx.chime(), day, me, hint: () => window.__wwSecretHint && window.__wwSecretHint() });
+      Z.attic.update(dt, t);
+    }
     if (w === "forest") {
       buildForest();
       if (forest) {
@@ -1296,24 +1296,35 @@ export function initSecrets(ctx) {
       });
       if (P.bottle) P.bottle.g.visible = (s.bottles || 0) < 5 && (s.bottleDay === undefined || s.bottleDay < day());
       if (P.cove) P.cove.chest.visible = (s.bottles || 0) >= 4 && !found("bottle");
+      // (once you've found the attic, the ladder stays — and Biscuit lives up there now, in her basket)
+      if (P.cat) {
+        // (the ladder is ONLY down once Biscuit has led you to it — or you've already found the attic)
+        P.cat.ladder.visible = found("cat") || P.cat.step >= P.cat.path.length;
+        P.cat.g.visible = !found("cat");
+      }
       if (P.cat && !found("cat")) {
         const K = P.cat;
         const shopOpen = document.querySelector("#shop.open");
-        if (storeVisit && !shopOpen && K.step < 0) {
+        if (storeVisit && !shopOpen && K.step < 0 && !K.delay) {
           storeVisit = false;
-          K.step = 0;
-          ctx.say("🐈 As you step out of the General Store, Biscuit the shop cat glances at you… and slinks off round the side of the building. Follow her!", true);
+          K.delay = 2; // (she waits a moment — looks at you — THEN quietly gets up and walks off, no words)
+        }
+        if (K.delay) {
+          K.delay = Math.max(0, K.delay - dt);
+          K.g.rotation.y = Math.atan2(me().x - K.g.position.x, me().z - K.g.position.z); // (watching you…)
+          if (!K.delay) K.step = 0;
         }
         // a slinky walk: low to the ground, tail swishing, looking back at you
         const moving = K.step >= 0 && K.step < K.path.length;
-        K.body.position.y = moving ? 0.3 : 0.4;
-        K.head.position.y = moving ? 0.5 : 0.65;
-        K.tail.rotation.z = Math.sin(t * (moving ? 6 : 1.5)) * 0.5;
+        const sw = moving && !K.waiting ? Math.sin(t * 12) : 0;
+        K.legs.forEach((l, i) => (l.rotation.x = (i % 3 === 0 ? 1 : -1) * sw * 0.6));
+        if (K.tail) K.tail.rotation.z = Math.sin(t * (moving ? 6 : 1.5)) * 0.4;
+        if (K.head && !moving) K.head.rotation.y = Math.sin(t * 0.6) * 0.3; // (dozing, an ear on the shop)
         if (K.step >= 0 && K.step < K.path.length) {
           const T = K.path[K.step];
           const dx = T.x - K.g.position.x, dz = T.z - K.g.position.z;
           const d = Math.hypot(dx, dz);
-          const waiting = Math.hypot(me().x - K.g.position.x, me().z - K.g.position.z) > 7;
+          const waiting = (K.waiting = Math.hypot(me().x - K.g.position.x, me().z - K.g.position.z) > 7);
           if (waiting) K.g.rotation.y = Math.atan2(me().x - K.g.position.x, me().z - K.g.position.z); // (she waits, looking back for you)
           // …but if you don't follow her, she gives up and pads back to her nap
           K.lost = Math.hypot(me().x - K.g.position.x, me().z - K.g.position.z) > 14 ? (K.lost || 0) + dt : 0;
@@ -1321,7 +1332,6 @@ export function initSecrets(ctx) {
             K.lost = 0;
             K.step = -1;
             K.g.position.set(K.x, ctx.city().height(K.x, K.z), K.z);
-            ctx.say("🐈 Biscuit gave up waiting and wandered back to her spot by the General Store door.", true);
           }
           if (d > 0.3 && !waiting) {
             K.g.position.x += (dx / d) * Math.min(d, dt * 2.6);
@@ -1332,7 +1342,6 @@ export function initSecrets(ctx) {
             K.step++;
             if (K.step >= K.path.length) {
               K.ladder.visible = true;
-              ctx.say("🐈 Biscuit scrambles up an old ladder and vanishes through a hatch under the eaves. An ATTIC!", true);
             }
           }
         }
@@ -1408,6 +1417,7 @@ export function initSecrets(ctx) {
   // 🐈 go into the General Store and back out… and Biscuit starts slinking away
   let storeVisit = false;
   window.addEventListener("ww-store-open", () => (storeVisit = true));
+  window.addEventListener("ww-enter-room", (e) => e.detail.id === "room:General Store" && (storeVisit = true));
   // 🎶 the Old Oak's tune: 2, 4, 2, 1
   window.addEventListener("ww-note", (e) => {
     const n = e.detail.notes;

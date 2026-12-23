@@ -1,3 +1,5 @@
+import { marshCroc as buildCroc, oval, eye, taper } from "./fauna.js";
+export { buildCroc };
 // ------------------------------------------------------------
 //  🐾 THE ANIMALS OF THE WORLD
 //
@@ -115,6 +117,12 @@ function buildBear() {
   const snout = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), Mat(0x8a6a4a));
   snout.position.set(0, 1.15, 2.55);
   g.add(body, head, snout);
+  oval(g,0x24191a,0,1.24,2.826,.184,.118,.106);
+  for (const s of [-1,1]) {
+    oval(g,0x372124,s*.5,1.913,1.938,.154,.15,.105);
+    oval(g,0x93613c,s*.277,1.567,2.532,.101,.046,.061);
+    for (const z of [-1,1]) oval(g,0x42271d,s*.864,.313,z*.95,.47,.338,.642);
+  }
   for (const sx of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), fur);
     ear.position.set(sx * 0.5, 1.9, 1.8);
@@ -122,46 +130,17 @@ function buildBear() {
   }
   const eyes = [];
   for (const sx of [-0.25, 0.25]) {
-    const e = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.04), new THREE.MeshBasicMaterial({ color: 0x1a1a1a }));
-    e.position.set(sx, 1.45, 2.5);
+    const e = new THREE.Mesh(new THREE.SphereGeometry(1,10,8).scale(.089,.022,.062), new THREE.MeshBasicMaterial({ color: 0x1a1a1a }));
+    e.position.set(sx, 1.45, 2.598);
     g.add(e);
     eyes.push(e);
   }
   g.userData = { body, head, eyes };
   return g;
 }
-export function buildCroc() {
-  const g = new THREE.Group();
-  const skin = Mat(0x3a5a2a);
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1, 0.4, 3.4), skin);
-  body.position.y = 0.15;
-  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.25, 1.4), skin);
-  jaw.position.set(0, 0.15, 2.3);
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.4, 2.2, 6), skin);
-  tail.rotation.x = -Math.PI / 2;
-  tail.position.set(0, 0.15, -2.8);
-  g.add(body, jaw, tail);
-  for (const sx of [-0.22, 0.22]) {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffd040 }));
-    e.position.set(sx, 0.42, 1.7);
-    g.add(e);
-  }
-  for (let k = 0; k < 6; k++) {
-    const ridge = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.2, 4), skin);
-    ridge.position.set(0, 0.42, 1.2 - k * 0.5);
-    g.add(ridge);
-  }
-  g.userData = { jaw };
-  return g;
-}
 function buildLeopard() {
-  const g = buildPet("cat", 3); // (a big white cat…)
-  g.scale.setScalar(3.2);
-  for (let k = 0; k < 10; k++) {
-    const spot = new THREE.Mesh(new THREE.SphereGeometry(0.03, 5, 4), Mat(0x3a3a40));
-    spot.position.set((k % 2 ? 1 : -1) * 0.15, 0.42 + (k % 3) * 0.04, -0.25 + k * 0.05);
-    g.add(spot);
-  }
+  const g = buildPet("leopard", 0);
+  g.scale.setScalar(1.8);
   return g;
 }
 function buildWhale() {
@@ -172,11 +151,17 @@ function buildWhale() {
   const belly = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 8), Mat(0xd8d8e0));
   belly.scale.set(0.9, 0.5, 2.6);
   belly.position.y = -0.8;
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(5, 0.3, 1.6), skin);
+  const tail = new THREE.Group();
+  taper(g,0x3a4a6a,[0,0,-6],[0,0,-9.58],1.285,.339);
+  for (const s of [-1,1]) {
+    oval(tail,0x364565,s*1.23,0,-.068,1.62,.256,.796).rotation.y=s*.37;
+    eye(g,s*1.984,.039,6.587,.244,0x508894);
+    for(let i=0;i<6;i++) oval(g,0x829abc,s*(2.952-.04*i),.266+i*.089,i*.48,.076,.097,.19);
+  }
   tail.position.z = -9.5;
   g.add(body, belly, tail);
   for (const sx of [-1, 1]) {
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.2, 1), skin);
+    const fin = new THREE.Mesh(new THREE.SphereGeometry(1,12,8).scale(1.66,.21,.64), skin);
     fin.position.set(sx * 3.2, -0.6, 2.5);
     fin.rotation.z = sx * 0.4;
     g.add(fin);

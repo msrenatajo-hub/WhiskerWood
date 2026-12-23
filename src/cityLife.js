@@ -1,3 +1,12 @@
+import {sanctuary} from './moonSanctuary.js';
+import {trimBurrow,workshopDisplay} from './burrowCraft.js';
+import {workshop as burrowKit} from './sceneryKit.js';
+import {hen,plantRows} from './harvestLife.js';
+import {address,farmhouses,harvestRoom,wares} from "./goldenHollow.js";
+import { buildMustang, buildCow, stableWeatherVane } from "./mountModels.js";
+import {lodgings,porch,frostRoom} from './frostDoors.js';
+import {chalets,iceHomes} from './frostpine.js';
+import {reedNeighborhood,buoyGate} from './reedmere.js';
 import {gardenStock} from './gardenCrops.js';
 import {branchDoors} from './branchRooms.js';
 import { buildGrandLibrary } from "./grandLibrary.js";
@@ -27,7 +36,7 @@ import * as THREE from "three";
 import {buildStall, goldenBuilders, reedmereBuilders, buildTreacleStall, buildSpruceStall, buildNacreStall, buildPurlStall, buildWeltStall} from "./marketStall.js";
 import { playCutscene } from "./cutscene.js";
 import { buildThistle } from "./outside.js";
-import { registerRoom } from "./homes.js";
+import { registerRoom, buildHomeInterior } from "./homes.js";
 import { openPetShop, openPetBoutique } from "./pets.js";
 import { glowTexture } from "./phase2.js";
 import { bagFood, registerFood } from "./food.js";
@@ -291,10 +300,10 @@ const CHALLENGES = {
   }],
   frostpine: [{
     key: "climb", name: "Summit Climb", mode: "climb",
-    official: { name: "Climb Judge Crag", at: { x: 5, z: -48 }, tunic: 0x6a6a7a },
+    official: { name: "Climb Judge Crag", at: { x: 5, z: -40 }, tunic: 0x6a6a7a },
     intro: "The Summit Climb! Up the ice ledges to the Beacon — jump, and double-jump, as fast as you dare.",
     go: "Climb to every golden arch — all the way to the top!",
-    start: { x: 0, z: -50, face: Math.PI },
+    start: { x: 0, z: -41, face: Math.PI },
     rings: (city) => [...[4, 9, 14, 19].map((i) => city.props.ledges[i]), city.spots.summit].map((l) => ({ x: l.x, z: l.z, y: l.y })),
     medals: { gold: 30, silver: 45, bronze: 70 },
   }, {
@@ -312,46 +321,7 @@ const CHALLENGES = {
 };
 /** a little mouse-sized pony */
 export function buildPony(coat = 0xb8844a) {
-  const g = new THREE.Group();
-  const M = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.5, 1.2), M(coat));
-  body.position.y = 0.85;
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.55, 0.3), M(coat));
-  neck.position.set(0, 1.2, 0.55);
-  neck.rotation.x = 0.4;
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.5), M(coat));
-  head.position.set(0, 1.45, 0.78);
-  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.28), M(0x4a2e1a));
-  mane.position.set(0, 1.28, 0.48);
-  mane.rotation.x = 0.4;
-  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.45), M(0x7a2a2a));
-  saddle.position.set(0, 1.12, -0.05);
-  g.add(body, neck, head, mane, saddle);
-  for (const sx of [-0.1, 0.1]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 4), M(coat));
-    ear.position.set(sx, 1.64, 0.7);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), M(0x1a1a1a));
-    eye.position.set(sx * 1.45, 1.5, 0.9);
-    g.add(ear, eye);
-  }
-  const legs = [];
-  for (const [lx, lz] of [[-0.18, 0.45], [0.18, 0.45], [-0.18, -0.45], [0.18, -0.45]]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.62, 0.13), M(coat));
-    leg.geometry.translate(0, -0.31, 0);
-    leg.position.set(lx, 0.65, lz);
-    const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.15), M(0x2a2018));
-    hoof.position.y = -0.6;
-    leg.add(hoof);
-    g.add(leg);
-    legs.push(leg);
-  }
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.5, 0.08), M(0x4a2e1a));
-  tail.geometry.translate(0, -0.25, 0);
-  tail.position.set(0, 1.0, -0.62);
-  tail.rotation.x = 0.4;
-  g.add(tail);
-  g.userData = { legs, tail };
-  return g;
+  return buildMustang(coat, 0x4a2e1a, 0.94);
 }
 
 // ---------- 🌱 the farms you can buy ----------
@@ -528,6 +498,44 @@ export function initCityLife(city, api) {
   const roofMat = M(HOME.roof);
   const winMat = new THREE.MeshBasicMaterial({ color: 0xffc870 });
   const doorMat = new THREE.MeshBasicMaterial({ color: 0x000000 }); // (doors: fully black)
+  const doors=[];
+  const farms=id==="golden"?farmhouses(G):null;
+  function farmDoor(x,z,r,name,room,face=Math.atan2(-x,-z)){
+    const depth=r*3.08/3.5;
+    const door=address(x,z,depth,name,face);
+    city.colliders.push({x,z,width:r,depth,r:Math.hypot(r,depth),sn:Math.sin(face),cs:Math.cos(face)});
+    if(room)registerRoom(door.key,room);
+    doors.push(door);
+  }
+  if(farms){
+    const trials="Time Trials Lodge";
+    farms.cottage(-8,H(-8,31),31,3,2,Math.PI/2);
+    farmDoor(-8,31,3,trials,harvestRoom(trials,2),Math.PI/2);
+    city.props.trialStart={x:-1,z:31};
+    const marker=signBoard("TIME TRIALS",{w:3.3,h:.92,style:"wood"});
+    marker.position.set(-3,H(-3,29)+1.94,29);
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(.091,.121,2,7),M(0x573723));
+    post.position.set(-3,H(-3,29)+1,29);
+    G.add(marker,post);
+    for(const [x,z,d,name] of [[0,-48,8.31,"Great Harvest Hall"],[-42,-14,3.61,"First Windmill"]]){
+      const door=address(x,z,d,name,0);
+      registerRoom(door.key,harvestRoom(name));
+      doors.push(door);
+    }
+  }
+  if(id==="frostpine"){
+    for(const [x,z,r,name,face] of lodgings){
+      const entry=porch(city,x,z,r,name,face);
+      // The two food halls and pet shop already register their own interiors.
+      const key="room:"+name;
+      if(name==="The Cocoa Den")registerRoom(key,{name,kind:"cafe",wall:0xb7cfda,rug:0x964d32,buildThistle});
+      else if(r===4.2||!r)registerRoom(key,frostRoom(name,doors.length));
+      doors.push({...entry,key});
+    }
+  }
+  const alpine=id==="frostpine"?chalets(G):null;
+  const igloos=alpine?iceHomes(G):null;
+  const neighborhood=id==="reedmere"?reedNeighborhood(G):alpine;
   let homes = 0;
   for (let ring = 0; ring < 2; ring++) {
     const n = 16 + ring * 4;
@@ -537,12 +545,34 @@ export function initCityLife(city, api) {
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
       if (!clear(x, z, 4)) continue;
-      if (id === "frostpine" && Math.abs(r - 92) < 6) continue; // (the sled course)
+      if (id === "frostpine" && Math.abs(r - 92) < 6) continue;
       const y = H(x, z);
       const g = new THREE.Group();
       g.position.set(x, y, z);
       g.rotation.y = Math.atan2(-x, -z); // door facing the middle of town
       const big = 2.6 + ((k * 7) % 3) * 0.4;
+      if(farms){
+        const name=["Pippin","Marigold","Bramble","Clover","Oat","Sorrel","Honey","Thyme"][homes%8]+" "+["Cottage","Lodge","House","Croft","Farmstead"][Math.floor(homes/8)];
+        farms.cottage(x,y,z,big,homes%18);
+        farmDoor(x,z,big,name,harvestRoom(name,homes));
+        homes++;
+        continue;
+      }
+      if(neighborhood){
+        (igloos||neighborhood).cottage(x,y,z,big,k+ring*3);
+        if(igloos){
+          const face=Math.atan2(-x,-z),d=big*4.14/3.5;
+          const at=v=>({x:x+Math.sin(face)*v,z:z+Math.cos(face)*v,face});
+          const name="Ice Cottage "+(homes+1),key="room:frost-"+ring+"-"+k;
+          registerRoom(key,frostRoom(name,homes));
+          doors.push({...at(d+.63),name,key,back:at(d+1.7)});
+          addCol(x,z,big);
+          const lip=at(d-.59);
+          addCol(lip.x,lip.z,.58);
+        }else addCol(x,z,big+.45);
+        homes++;
+        continue;
+      }
       const wall = new THREE.Mesh(new THREE.CylinderGeometry(big, big * 1.05, 3.6, 10), wallMat);
       wall.position.y = 1.8;
       const roof = new THREE.Mesh(id === "golden" ? new THREE.ConeGeometry(big * 1.3, 2.8, 4) : new THREE.ConeGeometry(big * 1.25, 3, 10), roofMat);
@@ -555,16 +585,13 @@ export function initCityLife(city, api) {
       win.position.set(Math.sin(0.63) * big * 1.08, 2.2, Math.cos(0.63) * big * 1.08); // (clear of the wall's edge too)
       win.rotation.y = 0.63;
       g.add(wall, roof, door, win);
-      if (id === "frostpine") {
-        const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.6, 0.6), M(0x5a5450));
-        chimney.position.set(-big * 0.5, 5.8, 0);
-        g.add(chimney);
-      }
       G.add(g);
       addCol(x, z, big + 0.4);
       homes++;
     }
   }
+
+
   // lanterns along the new streets
   const lampPost = (x, z) => {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.8, 5), M(0x3a2a1a));
@@ -821,9 +848,8 @@ export function initCityLife(city, api) {
           if (it.keep && powerText(it.key)) msg += ` ${powerText(it.key)}!`;
           (S.tried ||= {})[it.key] = true;
           if (it.keep && WEAR[it.key]) {
-            ((S.wornBy[WEAR_CITY[it.key]] ||= {})[WEAR[it.key].slot] = it.key); // put it straight on
+            equipPurchase(it.key);
             msg += " You put it on! (Swap outfits in your backpack — B)";
-            lookChanged();
           }
           if (it.heal) msg += bagFood(it); // (into the bag — eat it when you like)
           save();
@@ -852,63 +878,6 @@ export function initCityLife(city, api) {
       G.add(post);
       if (k % 7 !== 3) addCol(post.position.x, post.position.z, 0.5); // (gaps to walk in through)
     }
-    const white = M(0xf4f0e8);
-    const black = M(0x2a2420);
-    const brown = M(0x8a5a3a);
-    const pink = M(0xe8a8a0);
-    const buildCow = (calf) => {
-      const g = new THREE.Group();
-      const s = calf ? 0.6 : 1;
-      const coat = calf ? brown : white;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.6 * s, 1.3 * s, 2.8 * s), coat);
-      body.position.y = 1.7 * s;
-      g.add(body);
-      if (!calf) {
-        for (const [px, py, pz, sz] of [[0.81, 1.9, 0.4, 0.7], [-0.81, 1.6, -0.6, 0.6], [0.2, 2.36, -0.3, 0.8]]) {
-          const spot = new THREE.Mesh(new THREE.BoxGeometry(0.04 + (py > 2 ? 0.9 : 0), py > 2 ? 0.04 : 0.6, sz), black);
-          spot.position.set(px * (py > 2 ? 0 : 1), py, pz);
-          g.add(spot);
-        }
-      }
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.9 * s, 0.9 * s, 1 * s), coat);
-      head.position.set(0, 2.3 * s, 1.75 * s);
-      const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.8 * s, 0.5 * s, 0.4 * s), pink);
-      muzzle.position.set(0, 2.05 * s, 2.3 * s);
-      g.add(head, muzzle);
-      for (const sx of [-1, 1]) {
-        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.1 * s, 0.4 * s, 5), M(0xe8e0c8));
-        horn.position.set(sx * 0.35 * s, 2.85 * s, 1.6 * s);
-        horn.rotation.z = -sx * 0.4;
-        const ear = new THREE.Mesh(new THREE.BoxGeometry(0.4 * s, 0.15 * s, 0.25 * s), coat);
-        ear.position.set(sx * 0.6 * s, 2.55 * s, 1.55 * s);
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08 * s, 5, 4), black);
-        eye.position.set(sx * 0.3 * s, 2.45 * s, 2.26 * s);
-        g.add(horn, ear, eye);
-      }
-      const legs = [];
-      for (const [lx, lz] of [[-0.55, 0.95], [0.55, 0.95], [-0.55, -0.95], [0.55, -0.95]]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.35 * s, 1.1 * s, 0.35 * s), coat);
-        leg.geometry.translate(0, -0.55 * s, 0);
-        leg.position.set(lx * s, 1.1 * s, lz * s);
-        g.add(leg);
-        legs.push(leg);
-      }
-      if (!calf) {
-        const udder = new THREE.Mesh(new THREE.SphereGeometry(0.35, 7, 5), pink);
-        udder.position.set(0, 0.95, -0.6);
-        g.add(udder);
-      }
-      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.05 * s, 0.05 * s, 1.1 * s, 4), coat);
-      tail.position.set(0, 1.7 * s, -1.5 * s);
-      tail.rotation.x = 0.4;
-      g.add(tail);
-      // a bell
-      const bell = new THREE.Mesh(new THREE.ConeGeometry(0.16 * s, 0.26 * s, 6), M(0xd8a83a, { metalness: 0.5 }));
-      bell.position.set(0, 1.8 * s, 2.05 * s);
-      g.add(bell);
-      g.userData = { legs, tail };
-      return g;
-    };
     for (let k = 0; k < 10; k++) {
       const g = buildCow(false);
       G.add(g);
@@ -1119,24 +1088,27 @@ export function initCityLife(city, api) {
   const EV = { running: false, t: 0, step: 0, score: 0 };
   const evHud = hudEl();
   let official = null;
+  const raceLogs=[];
+  function showRaceLogs(visible){
+    for(const {log,obstacle} of raceLogs){
+      log.visible=visible;
+      const index=city.colliders.indexOf(obstacle);
+      if(visible&&index<0)city.colliders.push(obstacle);
+      if(!visible&&index>=0)city.colliders.splice(index,1);
+    }
+  }
   let course = []; // checkpoints / gates
   const hens = [];
   if (id === "reedmere") {
     official = fixedPerson("Captain Skiff", { x: 3.6, z: 47 }, 0x2a5a8a, Math.PI, 1.1);
-    // the course: zig-zagging round the island (checkpoint rings on the water)
+    // the course: zig-zagging round the island (pairs of floating lanterns)
     for (let k = 0; k < 10; k++) {
       const a = Math.PI / 2 + (k + 1) * ((Math.PI * 2) / 10);
       const r = k % 2 ? 22 : 37;
       course.push({ x: Math.cos(a) * r, z: Math.sin(a) * r });
     }
     course.push({ x: 0, z: 28 }); // the finish, back by the dock
-    course = course.map((c, i) => {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(3, 0.25, 6, 28), new THREE.MeshBasicMaterial({ color: 0x5ad8ff }));
-      ring.position.set(c.x, 1.6, c.z);
-      ring.visible = false;
-      G.add(ring);
-      return { ...c, ring, i };
-    });
+    course=course.map((at,i)=>buoyGate(G,at,course[i-1]??{x:0,z:31},live,true));
     // floating logs between the checkpoints
     const logMat = M(0x6a4a2c);
     for (let i = 0; i < course.length - 1; i++) {
@@ -1148,7 +1120,8 @@ export function initCityLife(city, api) {
       log.position.set(mx, 0.3, mz);
       log.rotation.y = i * 0.7;
       G.add(log);
-      addCol(mx, mz, 1.3);
+      log.visible=false;
+      raceLogs.push({log,obstacle:{x:mx,z:mz,r:1.3}});
     }
   }
   if (id === "golden") {
@@ -1163,23 +1136,14 @@ export function initCityLife(city, api) {
       post.position.set(x, H(x, z) + 0.6, z);
       G.add(post);
     }
-    const hm = [M(0xf4ece0), M(0xa86a3a), M(0x3a3430)];
     for (let k = 0; k < 14; k++) {
-      const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6).scale(1, 0.85, 1.25), hm[k % 3]);
-      body.position.y = 0.5;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 7, 5), hm[k % 3]);
-      head.position.set(0, 0.95, 0.45);
-      const comb = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.3), M(0xd83a2a));
-      comb.position.set(0, 1.22, 0.45);
-      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.2, 4).rotateX(Math.PI / 2), M(0xe8b83a));
-      beak.position.set(0, 0.9, 0.74);
+      const {g,stride}=hen(k);
       const heart = glow(0xff7aa0, 1.2);
       heart.position.y = 1.8;
       heart.visible = false;
-      g.add(body, head, comb, beak, heart);
+      g.add(heart);
       G.add(g);
-      hens.push({ g, heart, x: P.x + Math.cos(k) * 6, z: P.z + Math.sin(k) * 6, h: k, full: 0, P });
+      hens.push({ g, stride, heart, x: P.x + Math.cos(k) * 6, z: P.z + Math.sin(k) * 6, h: k, full: 0, P });
     }
     live.push((t, dt) => {
       for (const h of hens) {
@@ -1196,8 +1160,9 @@ export function initCityLife(city, api) {
           h.z = h.P.z + (dz / d) * (h.P.r - 1);
           h.h += Math.PI * 0.7;
         }
-        h.g.position.set(h.x, H(h.x, h.z) + Math.abs(Math.sin(t * 8 + h.h)) * 0.08, h.z);
+        h.g.position.set(h.x, H(h.x, h.z), h.z);
         h.g.rotation.y = h.h;
+        h.stride(t,sp);
         if (h.full > 0) h.full -= dt;
         h.heart.visible = h.full > 0;
       }
@@ -1262,8 +1227,10 @@ export function initCityLife(city, api) {
     EV.score = 0;
     if (id === "reedmere") {
       api.placePlayer(0, 31, Math.PI);
+      showRaceLogs(true);
       api.setRaceRaft(true);
-      course.forEach((c) => (c.ring.visible = true));
+      course.forEach(c=>{c.root.visible=true});
+      city.props.gates.forEach(c=>{c.root.visible=false});
     }
     if (id === "golden") {
       api.placePlayer(62, -40, 0);
@@ -1276,14 +1243,16 @@ export function initCityLife(city, api) {
       api.setRide({ speed: 34 * (S.owned.racingsled ? 1.15 : 1), sled: true });
       course.forEach((c) => (c.marker.visible = true));
     }
-    api.say({ reedmere: "🛶 GO! Paddle through every blue ring in order — mind the logs!", golden: "🐔 GO! Feed as many hens as you can (E) — 40 seconds!", frostpine: "🛷 GO! Steer (A/D) through every gate — mind the snowmen!" }[id], true);
+    api.say({ reedmere: "🛶 GO! Paddle between each pair of gold lanterns in order — mind the logs!", golden: "🐔 GO! Feed as many hens as you can (E) — 40 seconds!", frostpine: "🛷 GO! Steer (A/D) through every gate — mind the snowmen!" }[id], true);
   }
   function endEvent(result) {
     EV.running = false;
+    if(id==="reedmere")city.props.gates.forEach(c=>{c.root.visible=true});
+    showRaceLogs(false);
     api.setRaceRaft(false);
     api.setRide(null);
     course.forEach((c) => {
-      if (c.ring) c.ring.visible = false;
+      if (c.root) c.root.visible = false;
       if (c.marker) c.marker.visible = false;
     });
     evHud.style.display = "none";
@@ -1324,10 +1293,9 @@ export function initCityLife(city, api) {
     }
     EV.t += dt;
     const c = course[EV.step];
-    evHud.textContent = `${id === "reedmere" ? "🛶" : "🛷"} ${EV.t.toFixed(1)}s · ${id === "reedmere" ? "Ring" : "Gate"} ${EV.step + 1}/${course.length}  (🥇 under ${MEDALS.gold}s)`;
+    evHud.textContent = `${id === "reedmere" ? "🛶" : "🛷"} ${EV.t.toFixed(1)}s · Gate ${EV.step + 1}/${course.length}  (🥇 under ${MEDALS.gold}s)`;
     course.forEach((k, i) => {
-      const col = i < EV.step ? 0x6aff8a : i === EV.step ? 0xffd84a : 0x5ad8ff;
-      if (k.ring) k.ring.material.color.set(col);
+      if(k.setState)k.setState(i<EV.step?"done":i===EV.step?"next":"idle");
       if (k.marker) k.marker.visible = i >= EV.step;
     });
     if (near(c.x, c.z, id === "reedmere" ? 3.4 : 4)) {
@@ -1357,7 +1325,7 @@ export function initCityLife(city, api) {
     if (official && near(official.x, official.z)) {
       const best = S.medals[id] ? ` Your best: ${S.medals[id]}.` : "";
       const lines = {
-        reedmere: [`The Reedmere Raft Race! Round the island through all ${course.length} rings, as fast as you can. Under ${MEDALS.gold} seconds wins gold!${best} Ready?`],
+        reedmere: [`The Reedmere Raft Race! Round the island through all ${course.length} lantern gates, as fast as you can. Under ${MEDALS.gold} seconds wins gold!${best} Ready?`],
         golden: [`The Chicken Feeding Contest! 40 seconds in the pen — feed every hungry hen you can catch. ${MEDALS.gold} hens wins gold!${best} Ready?`],
         frostpine: [`The Frostpine Sled Race! Once round the town through all ${course.length} gates. Under ${MEDALS.gold} seconds wins gold!${best} Ready?`],
       }[id];
@@ -1494,6 +1462,11 @@ export function initCityLife(city, api) {
       if (!st) return;
       const C = CROPS[st.crop];
       const k = st.ripe ? 1 : st.watered ? Math.min(1, (st.t || 0) / C.grow) : 0.15;
+      if(cfg===VEG_FARM){
+        b.grow=plantRows(b.crop,st.crop,.92);
+        b.grow(st.watered?k:0,st.ripe);
+        return;
+      }
       if (cfg.key === "crystalFarm") {
         // crystals rising out of the stone, glowing brighter as they grow
         for (let n = 0; n < 5; n++) {
@@ -1538,7 +1511,8 @@ export function initCityLife(city, api) {
           save();
           api.say(`${CROPS[st.crop].icon} Your ${CROPS[st.crop].name.toLowerCase()} are ripe — harvest them!`);
         }
-        if (Math.random() < dt * 0.5) drawBed(b);
+        if(cfg===VEG_FARM)b.grow(Math.min(1,st.t/CROPS[st.crop].grow),st.ripe);
+        else if (Math.random() < dt * 0.5) drawBed(b);
       }
     });
     function seedPicker(b) {
@@ -1613,19 +1587,9 @@ export function initCityLife(city, api) {
     S.dairy ||= { owned: false, milkT: {} };
     const F = S.dairy;
     // the barn
-    const y0 = H(D.x, D.z);
-    const barn = new THREE.Group();
-    barn.position.set(D.x - 6, y0, D.z - 4);
-    barn.rotation.y = Math.atan2(-D.x, -D.z);
-    const walls = new THREE.Mesh(new THREE.BoxGeometry(6, 4, 5), M(0xb83a2a));
-    walls.position.y = 2;
-    const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 4.6, 2.6, 4).rotateY(Math.PI / 4).scale(1, 1, 0.8), M(0x5a3a2a));
-    roof.position.y = 5.3;
-    const doorX = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.8), M(0xf4ece0));
-    doorX.position.set(0, 1.4, 2.52);
-    barn.add(walls, roof, doorX);
-    G.add(barn);
-    addCol(D.x - 6, D.z - 4, 3.8);
+    const bx=D.x-6,bz=D.z-4;
+    farms.cottage(bx,H(bx,bz),bz,3.5,24);
+    farmDoor(bx,bz,3.5,"Clover Dairy",harvestRoom("Clover Dairy"));
     // the pen + three dairy cows of your own
     for (let k = 0; k < 20; k++) {
       const a = (k / 20) * Math.PI * 2;
@@ -1739,6 +1703,14 @@ export function initCityLife(city, api) {
     }[id];
     const runeMat = new THREE.MeshBasicMaterial({ color: 0x9fd8ff });
     for (const L of LORE) {
+      // (never inside a willow — step the stone out from under any tree it landed in, to stand right beside it)
+      for (const w of G.userData.willows || []) {
+        const dx = L.at.x - w.x, dz = L.at.z - w.z, d = Math.hypot(dx, dz), want = 6.2 * (w.scale || 1);
+        if (d < want) {
+          const k = d > 0.01 ? want / d : 1;
+          L.at = { x: w.x + (d > 0.01 ? dx : 1) * k, z: w.z + (d > 0.01 ? dz : 0) * k };
+        }
+      }
       const g = new THREE.Group();
       g.position.set(L.at.x, H(L.at.x, L.at.z), L.at.z);
       g.rotation.y = Math.atan2(-L.at.x, -L.at.z);
@@ -1754,7 +1726,15 @@ export function initCityLife(city, api) {
       const h = glow(0x9fd8ff, 1.6);
       h.position.set(0, 1.7, 0.4);
       h.visible = !read0;
-      g.add(slab, crescent, lines, h);
+      // 🔦 a tall soft beam of moonlight over every UNREAD lore stone, so you can spot it from across the city
+      const beamMat = new THREE.MeshBasicMaterial({ color: 0xbfe4ff, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.9, 40, 12, 1, true), beamMat);
+      beam.position.y = 22;
+      beam.visible = !read0;
+      const sparkle = glow(0xdff2ff, 3.2);
+      sparkle.position.y = 3.4;
+      sparkle.visible = !read0;
+      g.add(slab, crescent, lines, h, beam, sparkle);
       G.add(g);
       addCol(L.at.x, L.at.z, 0.9);
       const read = () => {
@@ -1769,6 +1749,7 @@ export function initCityLife(city, api) {
               save();
               myRune.color.set(0xffd36a);
               h.visible = false;
+              beam.visible = sparkle.visible = false;
               window.dispatchEvent(new Event("ww-refresh")); // tick it off in the list
               api.say(`📜 A new page of history: "${L.title}" (lore found: ${Object.keys(S.lore).length})`);
             }
@@ -1805,6 +1786,17 @@ export function initCityLife(city, api) {
     }
     // ✨ each city's own enchantment
     if (id === "frostpine") {
+      const view=signBoard("Glimmerhold", {w:3.3,h:.84,style:"wood"});
+      const post=new THREE.Mesh(new THREE.CylinderGeometry(.11,.15,2.3,7),M(0x59352a));
+      view.position.set(-3,2.05,68);
+      post.position.set(-3,1.15,68);
+      G.add(post,view);
+      addCol(-3,68,.25);
+      extraShops.push({interactable:p=>Math.hypot(p.x+3,p.z-68)<3?{
+        label:"look up at Glimmerhold",
+        act:()=>playCutscene([{dur:5,from:[5,19,92],to:[15,39,-21],lookFrom:[20,42,0],lookTo:[48,80,-147],
+          who:"Glimmerhold",text:"The Snow King’s palace lies beyond the glacier. In Phase 39, press 1 outside to fly there by dragon."}])
+      }:null});
       // the AURORA: shimmering ribbons of light across the sky
       const auroraMat = new THREE.ShaderMaterial({
         uniforms: { uTime: { value: 0 } },
@@ -2012,12 +2004,18 @@ export function initCityLife(city, api) {
   {
     const c = CAFE.at;
     const y = H(c.x, c.z);
-    const hut = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.3, 4, 12), M(CAFE.color));
-    hut.position.set(c.x, y + 2, c.z);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(5.2, 3, 12), M(0x6a4a2c));
-    roof.position.set(c.x, y + 5.4, c.z);
-    G.add(hut, roof);
-    addCol(c.x, c.z, 4.6);
+    if(farms){
+      farms.cottage(c.x,y,c.z,4,20);
+      farmDoor(c.x,c.z,4,CAFE.name,{name:CAFE.name,kind:"cafe",buildThistle,wall:0xffdb90,rug:0x568460,decorate:wares(CAFE.name),clearAisle:true});
+    }else if(neighborhood)neighborhood.cottage(c.x,y,c.z,4,1);
+    else {
+      const hut = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.3, 4, 12), M(CAFE.color));
+      hut.position.set(c.x, y + 2, c.z);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(5.2, 3, 12), M(0x6a4a2c));
+      roof.position.set(c.x, y + 5.4, c.z);
+      G.add(hut, roof);
+    }
+    if(!alpine&&!farms)addCol(c.x, c.z, 4.6);
     // tables + stools out front (facing the middle of town)
     const out = Math.atan2(-c.x, -c.z);
     const tx = c.x + Math.sin(out) * 7;
@@ -2070,24 +2068,30 @@ export function initCityLife(city, api) {
     const c = HO.at;
     const y = H(c.x, c.z);
     const out = Math.atan2(-c.x, -c.z);
-    const hall = new THREE.Mesh(new THREE.BoxGeometry(8, 4.5, 6.5), M(HO.color));
-    hall.position.set(c.x, y + 2.25, c.z);
-    hall.rotation.y = out;
-    const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 6.2, 3.2, 4).rotateY(Math.PI / 4).scale(1.05, 1, 0.85), M(HO.roof));
-    roof.position.set(c.x, y + 6.1, c.z);
-    roof.rotation.y = out;
-    G.add(hall, roof);
-    for (const [ox, oy] of [[-2.3, 2.6], [2.3, 2.6]]) {
-      const w = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), winMat);
-      w.position.set(c.x + Math.sin(out) * 3.28 + Math.cos(out) * ox, y + oy, c.z + Math.cos(out) * 3.28 - Math.sin(out) * ox);
-      w.rotation.y = out;
-      G.add(w);
+    if(farms){
+      farms.cottage(c.x,y,c.z,3.84,c.x<0?19:21);
+      farmDoor(c.x,c.z,3.84,HO.name);
+    }else if(neighborhood)neighborhood.cottage(c.x,y,c.z,3.84,c.x<0?2:3);
+    else {
+      const hall = new THREE.Mesh(new THREE.BoxGeometry(8, 4.5, 6.5), M(HO.color));
+      hall.position.set(c.x, y + 2.25, c.z);
+      hall.rotation.y = out;
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 6.2, 3.2, 4).rotateY(Math.PI / 4).scale(1.05, 1, 0.85), M(HO.roof));
+      roof.position.set(c.x, y + 6.1, c.z);
+      roof.rotation.y = out;
+      G.add(hall, roof);
+      for (const [ox, oy] of [[-2.3, 2.6], [2.3, 2.6]]) {
+        const w = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), winMat);
+        w.position.set(c.x + Math.sin(out) * 3.28 + Math.cos(out) * ox, y + oy, c.z + Math.cos(out) * 3.28 - Math.sin(out) * ox);
+        w.rotation.y = out;
+        G.add(w);
+      }
+      const door = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.4), doorMat);
+      door.position.set(c.x + Math.sin(out) * 3.28, y + 1.2, c.z + Math.cos(out) * 3.28);
+      door.rotation.y = out;
+      G.add(door);
     }
-    const door = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.4), doorMat);
-    door.position.set(c.x + Math.sin(out) * 3.28, y + 1.2, c.z + Math.cos(out) * 3.28);
-    door.rotation.y = out;
-    G.add(door);
-    addCol(c.x, c.z, 5);
+    if(!alpine&&!farms)addCol(c.x, c.z, 5);
     // chimney smoke-glow in Frostpine
     if (id === "frostpine") city.heat.push({ x: c.x + Math.sin(out) * 6, z: c.z + Math.cos(out) * 6, y, on: true, big: false });
     // sign
@@ -2152,10 +2156,10 @@ export function initCityLife(city, api) {
     {
       const orderAct = wonders[wonders.length - 1].act;
       const roomId = "room:" + HO.name;
-      registerRoom(roomId, { name: HO.name, kind: "cafe", wall: HO.color, rug: 0x8a3a3a, keeper: { tunic: HO.hostTunic }, buildThistle, onUse: orderAct, useLabel: `order from ${HO.host}` });
-      const ddx = c.x + Math.sin(out) * 3.6;
-      const ddz = c.z + Math.cos(out) * 3.6;
-      wonders.push({ at: { x: ddx, z: ddz }, r: 1.8, label: `go inside ${HO.name}`, act: () => shopHouseEnter && shopHouseEnter(roomId, { x: ddx + Math.sin(out) * 1.5, z: ddz + Math.cos(out) * 1.5, face: out }) });
+      registerRoom(roomId, { name: HO.name, kind: "cafe", ...(farms?{decorate:wares(HO.name),clearAisle:true}:{}), wall: HO.color, rug: 0x8a3a3a, keeper: { tunic: HO.hostTunic }, buildThistle, onUse: orderAct, useLabel: `order from ${HO.host}` });
+      const ddx = c.x + Math.sin(out) * (neighborhood?5.32:3.6);
+      const ddz = c.z + Math.cos(out) * (neighborhood?5.32:3.6);
+      if(!farms)wonders.push({ at: { x: ddx, z: ddz }, r: 1.8, label: `go inside ${HO.name}`, act: () => shopHouseEnter && shopHouseEnter(roomId, { x: ddx + Math.sin(out) * 1.5, z: ddz + Math.cos(out) * 1.5, face: out }) });
     }
     // sit and listen
     wonders.push({ at: { x: tx, z: tz }, r: 3.2, label: `sit at ${HO.name} and listen`, act: () =>
@@ -2199,13 +2203,22 @@ export function initCityLife(city, api) {
       const g = new THREE.Group();
       g.position.set(x, 0.2, z);
       const deck = new THREE.Mesh(new THREE.BoxGeometry(5, 0.4, 5), M(0x8a6a42));
-      const hut = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2, 2.6, 8), M(0xb8a86a));
-      hut.position.y = 1.5;
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 2.2, 8), M(0x8a7a3a));
-      roof.position.y = 3.9;
-      const win = new THREE.Mesh(new THREE.CircleGeometry(0.4, 8), winMat);
-      win.position.set(0, 1.8, 2.02);
-      g.add(deck, hut, roof, win);
+      const floating=reedNeighborhood(g);
+      floating.cottage(0,.09,0,1.87,ang/36,0);
+      floating.finish();
+      g.add(deck);
+      for(const side of [-1,1]){
+        for(const end of [-1,1]){
+          const piling=new THREE.Mesh(new THREE.CylinderGeometry(.13,.15,.96,8),M(0x614027));
+          piling.position.set(side*2.32,.32,end*2.32);
+          const cap=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,.1,8),M(0xefbb51));
+          cap.position.set(side*2.32,.82,end*2.32);
+          g.add(piling,cap);
+        }
+        const rail=new THREE.Mesh(new THREE.BoxGeometry(.09,.09,4.65),M(0xc18e4b));
+        rail.position.set(side*2.32,.68,0);
+        g.add(rail);
+      }
       g.lookAt(0, 0.2, 0);
       G.add(g);
       addCol(x, z, 3.2);
@@ -2285,10 +2298,10 @@ export function initCityLife(city, api) {
 
   if (id === "golden") {
     // 🎨 Dyer Madder's cloth dye shop, by the market
-    const dyer = shopHouse(G, H, { x: -72, z: 62 }, 0xd8a8e8, "Madder's Cloth Dyes", "Dyer Madder", 0xa84a6a, () => openDyeShop("cloth", api), addCol);
+    const dyer = shopHouse(G, H, { x: -72, z: 62 }, 0xd8a8e8, "Madder's Cloth Dyes", "Dyer Madder", 0xa84a6a, () => openDyeShop("cloth", api), addCol, farms);
     wonders.push({ at: { x: -72 - (-72 / Math.hypot(72, 62)) * -5, z: 62 }, r: 0, label: "", act: () => {} }); // (placeholder)
     wonders.pop();
-    extraShops.push(dyer);
+    doors.push(dyer.door);
     // 🥧 the COOKING COMPETITION (a second event, at the Harvest Hall)
     const chef = fixedPerson("Chef Saffron", { x: 10, z: -31 }, 0xe8e0d0, Math.PI, 1.05);
     const PANTRY = [
@@ -2387,11 +2400,6 @@ export function initCityLife(city, api) {
     // 🧊 the ICE CAVE: a glittering grotto of blue crystal
     const IC = { x: 78, z: -42 };
     const iy = H(IC.x, IC.z);
-    const ice = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, roughness: 0.15, transparent: true, opacity: 0.55, emissive: 0x2a6a9a, emissiveIntensity: 0.5, side: THREE.DoubleSide });
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(11, 18, 10, 0.5, Math.PI * 2 - 1, 0, Math.PI / 2), ice);
-    dome.position.set(IC.x, iy - 0.5, IC.z);
-    dome.rotation.y = Math.atan2(-IC.x, -IC.z) - Math.PI / 2 + 0.5; // the opening faces town
-    G.add(dome);
     const cl = new THREE.PointLight(0x8ad8ff, 20, 22, 1.6);
     cl.position.set(IC.x, iy + 4, IC.z);
     G.add(cl);
@@ -2419,6 +2427,15 @@ export function initCityLife(city, api) {
   // 🏡 the house for sale
   const HOUSE_AT = { reedmere: { x: 70, z: -20 }, golden: { x: -30, z: 72 }, frostpine: { x: 22, z: 80 } }[id];
   extraShops.push(makeHouseForSale(G, H, HOUSE_AT, id, { ...api, addCollider: addCol }));
+  if(farms){
+    const entry=address(HOUSE_AT.x,HOUSE_AT.z,4.2,"Orchard Cottage");
+    entry.forSale=true;
+    registerRoom(entry.key,{name:entry.name,build:()=>{
+      const room=buildHomeInterior("golden");
+      return {...room,id:entry.key,name:entry.name,slots:[]};
+    }});
+    doors.push(entry);
+  }
   // 🐴 Golden Hollow's stable
   if (id === "golden") {
     const stable = {
@@ -2427,7 +2444,12 @@ export function initCityLife(city, api) {
       items: [{ key: "horse", icon: "🐴", name: "Buttercup the Pony", price: 80, keep: true, desc: "RIDE HER: Caps Lock to gallop — anywhere outdoors (not in Frostpine's snow)" }],
     };
     MARKETS.stable = { stalls: [stable] };
-    extraShops.push(shopHouse(G, H, { x: 40, z: 76 }, 0xa86a3a, "Dapple's Stable", "Stablemaster Dapple", 0x7a4a2a, () => openOutfitShop(stable, api), addCol));
+    doors.push(shopHouse(G, H, { x: 40, z: 76 }, 0xa86a3a, "Dapple's Stable", "Stablemaster Dapple", 0x7a4a2a, () => openOutfitShop(stable, api), addCol, farms).door);
+    const {base,rotor}=stableWeatherVane();
+    base.position.set(40,H(40,76)+8.79,76);
+    G.add(base);
+    city.props.stableHorse=rotor;
+    live.push(t=>{rotor.rotation.y=t*Math.PI/6});
     // a pony waiting in the paddock
     const pony = buildPony();
     pony.position.set(48, H(48, 70), 70);
@@ -2447,18 +2469,21 @@ export function initCityLife(city, api) {
       const z = Math.sin(a) * r;
       if (city.waterAt(x, z) === null && city.waterAt(x + 5, z) === null && city.waterAt(x, z + 5) === null && !city.colliders.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 7)) at = { x, z };
     }
-    if (at) extraShops.push(shopHouse(G, H, at, 0xf4c8d8, "Madame Ribbon’s Boutique", "Madame Ribbon", 0xd85a8a, () => openStudio(api), addCol));
+    if (at) extraShops.push(shopHouse(G, H, at, 0xf4c8d8, "Madame Ribbon’s Boutique", "Madame Ribbon", 0xd85a8a, () => openStudio(api), addCol, neighborhood));
   }
   // 🐄 Golden Hollow's dairy farm · 💎 Frostpine's crystal farm · 🌸 Reedmere's flower garden
   if (id === "golden") extraShops.push(makeDairy());
   if (id === "frostpine") extraShops.push(makeFarmPlot(CRYSTAL_FARM));
   if (id === "reedmere") extraShops.push(makeFarmPlot(FLOWER_FARM));
   // 🐾 pets!
-  if (id === "frostpine") extraShops.push(shopHouse(G, H, { x: -30, z: -40 }, 0xc8d8e8, "Frostbrush's Pet Shop", "Petkeeper Frostbrush", 0x6a8aa8, () => openPetShop(api), addCol));
-  if (id === "reedmere") extraShops.push(shopHouse(G, H, { x: -64, z: 26 }, 0xf0c8d8, "Lagoon Pet Boutique", "Groomer Ripple", 0xd87aa0, () => openPetBoutique(api), addCol));
+  if (id === "frostpine") extraShops.push(shopHouse(G, H, { x: -30, z: -40 }, 0xc8d8e8, "Frostbrush's Pet Shop", "Petkeeper Frostbrush", 0x6a8aa8, () => openPetShop(api), () => {}, neighborhood));
+  if (id === "reedmere") extraShops.push(shopHouse(G, H, { x: -64, z: 26 }, 0xf0c8d8, "Lagoon Pet Boutique", "Groomer Ripple", 0xd87aa0, () => openPetBoutique(api), addCol, neighborhood));
   // ✨ the magic + the lore of the place
   addMagic();
 
+  farms?.finish();
+  igloos?.finish();
+  neighborhood?.finish();
   function wondersInteract() {
     for (const sh of extraShops) {
       const it = sh.interactable(me());
@@ -2477,6 +2502,10 @@ export function initCityLife(city, api) {
   function interactable() {
     const ev = eventInteract();
     if (ev || EV.running) return ev;
+    for(const d of doors)if(near(d.x,d.z,1.57)){
+      if(d.forSale&&homeOwned("golden"))return {label:"go inside your house",act:()=>api.enterHome("golden",d.back)};
+      return {label:"go inside "+d.name,act:()=>api.enterHome(d.key,d.back)};
+    }
     const fishHere = fishInteract();
     if (fishHere) return fishHere;
     const wonder = wondersInteract();
@@ -2499,7 +2528,7 @@ export function initCityLife(city, api) {
     for (const a of advs) for (const f of a.finds) if (f.g.visible) f.g.children[1].material.opacity = 0.55 + Math.sin(t * 3 + f.i) * 0.3;
     coinChip.textContent = `🪙 ${S.coins}`;
   }
-  return { update, interactable, ownsRaft: () => !!S.owned.raft, eventRunning: () => EV.running || !!CH.run, leave: () => {
+  return { doors, update, interactable, ownsRaft: () => !!S.owned.raft, eventRunning: () => EV.running || !!CH.run, leave: () => {
     if (EV.running) endEvent(MEDALS.unit === "s" ? 999 : EV.score);
     if (CH.run) endChallenge(999);
   } };
@@ -2627,6 +2656,7 @@ function openBackRoom(msg = "") {
     S.coins -= it.price;
     bought(it.key);
     (S.owned ||= {})[it.key] = true;
+    equipPurchase(it.key);
     save();
     openBackRoom(`You bought ${it.icon} ${it.name}! ${powerText(it.key)}`);
   }));
@@ -2695,6 +2725,12 @@ function shopEl() {
     "keydown",
     (e) => {
       if (!shopOpenNow) return;
+      const folio=_shop.querySelector("#folio");
+      if(folio){
+        folio.onkeydown(e);
+        e.stopImmediatePropagation();
+        return;
+      }
       if (e.code === "Escape" || e.code === "KeyE" || (e.code === "KeyL" && !e.repeat && _shop.querySelector("[data-mail]"))) {
         _shop.classList.remove("open");
         shopOpenNow = false;
@@ -2846,10 +2882,11 @@ export function initMuseum(group, H, api) {
 //  One thing per slot: head, ears, neck, body, wrist, feet, back.
 //  Worn warm things keep you warm in Frostpine (see warmthBonus).
 // ======================================================================
-import {WEAR,shopKeys,clearFittings,fitClothes} from './fitting.js';
+import {WEAR,accessories,shopKeys,clearFittings,fitClothes} from './fitting.js';
 export {WEAR};
 // each piece of clothing can ONLY be worn in the city that made it
 const WEAR_CITY = {
+  ...Object.fromEntries(Object.keys(accessories).map(k=>[k,"any"])),
   acornpendant: "golden",
   glassnecklace: "reedmere", reedhat: "reedmere", seaglassearring: "reedmere", shellnecklace: "reedmere", pearlpendant: "reedmere", shellbracelet: "reedmere",
   strawhat: "golden", sunbonnet: "golden", harvestcrown: "golden",
@@ -2866,7 +2903,7 @@ function registerTint(k) {
 for (const k of Object.keys(S.owned)) if (k.includes("~")) registerTint(k);
 const CITY_LABEL = { reedmere: "Reedmere", golden: "Golden Hollow", frostpine: "Frostpine", everbough: "Everbough", any: "anywhere" };
 let wardrobeCity = null; // the city you're standing in right now (main.js tells us)
-const SLOT_NAMES = { head: "Head", ears: "Ears", neck: "Neck", body: "Body", wrist: "Wrist", feet: "Feet", back: "Back", cloak: "Cloak" };
+const SLOT_NAMES = { ankle:"Anklet",bag:"Bag",pin:"Brooch",ring:"Ring", head: "Head", ears: "Ears", neck: "Neck", body: "Body", wrist: "Wrist", feet: "Feet", back: "Back", cloak: "Cloak" };
 S.worn ||= {};
 S.look ||= {};
 // what you had on in EACH city (put back on automatically when you return)
@@ -2885,7 +2922,14 @@ if (oldAcorn && splitTint(oldAcorn)[0] === "acornpendant") {
   if (S.owned[oldAcorn]) (S.wornBy.golden ||= {}).neck ||= oldAcorn;
 }
 /** what's being worn right now (only clothes from the city you're in) */
-const wornNow = () => ({ ...(S.wornBy.any || {}), ...((wardrobeCity && S.wornBy[wardrobeCity]) || {}) });
+const wornNow = () => ({ ...((wardrobeCity && S.wornBy[wardrobeCity]) || {}), ...(S.wornBy.any || {}) });
+export function equipPurchase(k){
+  if(!WEAR[k]||!S.owned[k])return;
+  const home=wardrobeHome(k),slot=WEAR[k].slot;
+  if(home!=="any"&&S.wornBy.any)delete S.wornBy.any[slot];
+  (S.wornBy[home] ||= {})[slot]=k;
+  lookChanged();
+}
 /** main.js calls this whenever you go somewhere new */
 export function setWardrobeCity(c) {
   if (c === wardrobeCity) return false;
@@ -2950,8 +2994,11 @@ export function toggleWear(k) {
   const home = wardrobeHome(k);
   if (home !== "any" && home !== wardrobeCity) return `${w.icon} ${w.name} can only be worn in ${CITY_LABEL[home]}.`;
   const worn = (S.wornBy[home] ||= {});
-  if (worn[w.slot] === k) delete worn[w.slot];
-  else worn[w.slot] = k;
+  if (wornNow()[w.slot] === k) delete worn[w.slot];
+  else {
+    if(home!=="any"&&S.wornBy.any)delete S.wornBy.any[w.slot];
+    worn[w.slot]=k;
+  }
   save();
   lookChanged();
   return null;
@@ -3337,7 +3384,7 @@ function wearBasePrice(k) {
 const wearSellPrice = (k) => Math.max(2, Math.round(wearBasePrice(k) * 0.5 * sellMult()));
 const sellsClothes = (stall) => [stall.items, ...(RESTOCK[stall.vendor] || [])].flat().some((it) => it && WEAR[it.key]);
 function sellClothesHTML() {
-  const list = wardrobeList();
+  const list = wardrobeList().filter(w=>!w.key.startsWith("craft:")&&!["owlcloak","whispercharm","pipsatchel"].includes(w.key));
   return `<h4>👗 Sell your clothes</h4>${list.length
     ? `<div class="sell">${list.map((w) => `<button class="cell" data-sellwear="${w.key}" title="Sell your ${w.name}"><span class="ic">${w.icon}</span><span class="nm">${w.name}${w.worn ? " (wearing)" : ""}</span><span class="pr">🪙 ${wearSellPrice(w.key)}</span></button>`).join("")}</div>`
     : `<div class="empty">You don't have any clothes to sell.</div>`}`;
@@ -3408,7 +3455,7 @@ export function openStudio(api) {
     .filter(item => shopKeys.includes(item.key));
   openOutfitShop({vendor: "Madame Ribbon’s Boutique", theme: "reedmere", items}, api);
 }
-export function shopHouse(group, H, at, color, label, keeperName, keeperTunic, onOpen, addCol) {
+export function shopHouse(group, H, at, color, label, keeperName, keeperTunic, onOpen, addCol, neighborhood=null) {
   const y = H(at.x, at.z);
   const face = Math.atan2(-at.x, -at.z);
   const trade=Object.keys(trades).find(key=>trades[key].name===label);
@@ -3449,17 +3496,23 @@ export function shopHouse(group, H, at, color, label, keeperName, keeperTunic, o
   g.position.set(at.x, y, at.z);
   g.rotation.y = face;
   const M = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true });
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 4, 12), M(color));
-  body.position.y = 2;
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.4, 3, 12), M(0x5a3e5a));
-  roof.position.y = 5.5;
-  const win = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.2), new THREE.MeshBasicMaterial({ color: 0xffd8a0 }));
-  win.position.set(0, 1.7, 3.42);
-  g.add(body, roof, win);
+  const harvest=neighborhood?.harvest;
+  if(harvest)neighborhood.cottage(at.x,y,at.z,3.62,label.includes("Dyes")?23:label.includes("Stable")?22:25);
+  else if(neighborhood)neighborhood.cottage(at.x,y,at.z,3.46,at.x===-64?4:2);
+  else {
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 4, 12), M(color));
+    body.position.y = 2;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.4, 3, 12), M(0x5a3e5a));
+    roof.position.y = 5.5;
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.2), new THREE.MeshBasicMaterial({ color: 0xffd8a0 }));
+    win.position.set(0, 1.7, 3.42);
+    g.add(body, roof, win);
+  }
   // (🪧 crisp, high-res, unlit — see signs.js)
   const tex = signTexture(label, { bg: "#3a2a3a", frame: "#e8b8d8", ink: "#ffe6f0" }, 4.4 / 1.1);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
   sign.position.set(0, 3.25, 3.45); // (under the eaves, never behind them)
+  if(neighborhood)sign.position.set(0,3.93,harvest?3.79:4.68);
   g.add(sign);
   group.add(g);
   addCol(at.x, at.z, 4);
@@ -3467,21 +3520,32 @@ export function shopHouse(group, H, at, color, label, keeperName, keeperTunic, o
   const door = new THREE.Mesh(new THREE.CircleGeometry(1.05, 14), new THREE.MeshBasicMaterial({ color: 0x000000 }));
   door.position.set(Math.sin(0.58) * 3.78, 1.05, Math.cos(0.58) * 3.78); // (just outside the round wall)
   door.rotation.y = 0.58;
-  g.add(door);
+  if(!neighborhood)g.add(door);
   const roomId = "room:" + label;
-  registerRoom(roomId, { name: label, kind: "shop", wall: color, rug: 0x6a4a8a, keeper: { tunic: keeperTunic }, buildThistle, onUse: onOpen, useLabel: `talk to ${keeperName}` });
-  const dx = at.x + Math.sin(face) * 5 + Math.cos(face) * 1.9;
-  const dz = at.z + Math.cos(face) * 5 - Math.sin(face) * 1.9;
+  registerRoom(roomId, { name: label, kind: "shop", ...(harvest?{decorate:wares(label)}:{}), wall: color, rug: 0x6a4a8a, keeper: { tunic: keeperTunic }, buildThistle, onUse: onOpen, useLabel: `talk to ${keeperName}` });
+  const offset=neighborhood?0:1.9;
+  const dx = at.x + Math.sin(face) * 5 + Math.cos(face) * offset;
+  const dz = at.z + Math.cos(face) * 5 - Math.sin(face) * offset;
   return {
+    door:harvest?address(at.x,at.z,4,label,face):null,
     interactable: (p, api2) => (Math.hypot(p.x - dx, p.z - dz) < 2.6 ? { label: `go inside ${label}`, act: () => (shopHouseEnter ? shopHouseEnter(roomId, { x: dx, z: dz, face }) : onOpen()) } : null),
   };
 }
+
+// 📚 the Grand Library (registered at load, so it's always there)
+let librarySay = null;
+function registerLibrary() {
+  registerRoom("room:moon-sanctuary",{build:()=>sanctuary({state:S,save,openCard,closeCard})});
+  registerRoom("room:branch-library", { name: "Grand Library", build: () => buildGrandLibrary({ state:S,save,enter:id=>shopHouseEnter(id),buildThistle, openCard, closeCard, say: (t, sticky) => librarySay && librarySay(t, sticky) }) });
+}
+registerLibrary();
 
 /** Everbough's fashion street: the Fur Dye Salon + the Tailor (capes) */
 export function initEverboughShops(group, H, api) {
   const branches = branchDoors(group,H,api,EVER_STALLS,registerRoom,buildThistle,openEverStall,stockOf);
   // 📚 behind the Heartwood's library door: the real Grand Library, galleries and all (grandLibrary.js)
-  registerRoom("room:branch-library", { name: "Grand Library", build: () => buildGrandLibrary({ buildThistle, say: (t, sticky) => api.say && api.say(t, sticky) }) });
+  librarySay = api.say;
+  registerLibrary(); // (again — branchDoors just registered its plain study under the same id)
   const salon = shopHouse(group, H, addresses.velvet, 0xe8b8d8, "Fur Dye Salon", "Madame Velvet", 0xc87ab0, () => openDyeShop("fur", api), api.addCollider);
   const tailorStall = {
     vendor: "Tailor Bobbin",
@@ -3607,6 +3671,22 @@ export function initTerraceMarket(city,api){
     const sign=signBoard(stall.vendor,{w:2.8,h:.56,style:"wood"});
     sign.position.set(x,stand.position.y+3.42,z+1.39);
     city.group.add(sign);
+    if(!lunar){
+      const key='room:deep-'+id,front=-9;
+      const store=burrowHome({r:2.68,h:3.4,stone:0x826351,roof:stall.tunic,door:0});
+      store.position.set(x,city.height(x,-6),-6);
+      store.rotation.y=Math.PI;
+      const trim=burrowKit(store,'Guild roof');
+      trimBurrow(trim,0,0,0,0,2.68,3.4,i,true);
+      trim.finish();
+      const plaque=signBoard(stall.title,{w:4.6,h:.73});
+      plaque.position.set(x,3.17,front);plaque.rotation.y=Math.PI;
+      city.group.add(store,plaque);
+      city.colliders.push({x,z:-6,r:3});
+      registerRoom(key,{name:stall.title,kind:'shop',keeper:stall,buildThistle,
+        wall:0xa58061,rug:stall.tunic,decorate:workshopDisplay(id),onUse:()=>openEverStall(stall,api),useLabel:'trade with '+stall.vendor});
+      city.district.doors.push({x,z:front-.85,key,name:stall.title,back:{x,z:front-2.5,face:Math.PI}});
+    }
     return {x,z,stall};
   });
   const light=new THREE.PointLight(lunar?0xcecdff:0xffcd95,48,21,1.4);
@@ -3670,8 +3750,7 @@ function openEverStall(stall, api, selected=null, refreshDisplays=null) {
         let msg = `You bought ${it.icon} ${it.name}!`;
         if (it.keep) S.owned[it.key] = true;
         if (it.keep && WEAR[it.key]) {
-          (S.wornBy.everbough ||= {})[WEAR[it.key].slot]=it.key;
-          lookChanged();
+          equipPurchase(it.key);
           msg = `You're wearing your new ${it.name}!`;
         }
         if (it.keep && powerText(it.key)) msg += ` ${powerText(it.key)}!`;
@@ -3711,7 +3790,7 @@ function openOutfitShop(stall, api) {
         let msg = `You bought ${it.icon} ${it.name}!`;
         if (it.keep) S.owned[it.key] = true;
         if (it.keep && WEAR[it.key]) {
-          ((S.wornBy[WEAR_CITY[it.key]] ||= {})[WEAR[it.key].slot] = it.key); // put it straight on
+          equipPurchase(it.key);
           msg = `You're wearing your new ${it.name}!`;
         }
         if (it.keep && powerText(it.key)) msg += ` ${powerText(it.key)}!`;
@@ -3821,7 +3900,18 @@ export function makeHouseForSale(group, H, at, homeId, api) {
   const g = new THREE.Group();
   g.position.set(at.x, y, at.z);
   g.rotation.y = face;
-  if (homeId === "roothaven") {
+  if(homeId==="golden"){
+    const home=farmhouses(g);
+    home.cottage(0,0,0,3.6,3,0);
+    home.finish();
+  }else if(homeId==="reedmere"||homeId==="frostpine"){
+    const home=homeId==="frostpine"?iceHomes(g):reedNeighborhood(g);
+    home.cottage(0,0,0,3.6,6,0);
+    home.finish();
+  }else if (homeId === "roothaven") {
+    const trim=burrowKit(g,'Hearth cottage');
+    trimBurrow(trim,0,0,0,0,3.7,3.8,0);
+    trim.finish();
     // 🍄 down in Roothaven it's a burrow home, like its neighbours (buildings.js)
     g.add(burrowHome({ r: 3.7, h: 3.8, stone: 0x8a8478, roof: 0x4e7a3a, door: 0 }));
   } else if (!clover) {
@@ -3854,7 +3944,18 @@ export function makeHouseForSale(group, H, at, homeId, api) {
   const dz = at.z + Math.cos(face) * step;
   return {
     interactable(p) {
-      if (Math.hypot(p.x - dx, p.z - dz) > 2.6) return null;
+      if((homeId==="golden"||homeId==="roothaven")&&!homeOwned(homeId)){
+        const signX=at.x+Math.sin(face)*4.8-Math.cos(face)*2.6;
+        const signZ=at.z+Math.cos(face)*4.8+Math.sin(face)*2.6;
+        if(Math.hypot(p.x-signX,p.z-signZ)>1.92){
+          if(homeId==="roothaven"&&Math.hypot(p.x-dx,p.z-dz)<1.55){
+            const key="room:hearth-preview";
+            registerRoom(key,{build:()=>({...buildHomeInterior(homeId),id:key,slots:[]})});
+            return {label:"tour the burrow",act:()=>api.enterHome(key,{x:dx+Math.sin(face)*1.4,z:dz+Math.cos(face)*1.4,face})};
+          }
+          return null;
+        }
+      }else if (Math.hypot(p.x - dx, p.z - dz) > 2.6) return null;
       if (homeOwned(homeId)) return { label: "go inside your house", act: () => api.enterHome(homeId, { x: dx + Math.sin(face) * 1.2, z: dz + Math.cos(face) * 1.2, face }) };
       return {
         label: `buy this house (🪙 ${homePrice()})`,

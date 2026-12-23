@@ -4,7 +4,7 @@
 //  uses one in every place a letter blew to; afterwards Hootsworth the
 //  post-owl lets you play any of them again.
 //
-//    playMinigame(kind, { onWin, onLose }) → opens it (Esc quits = a loss)
+//    playMinigame(kind, { onWin, onLose }) → opens it (E/Esc quits = a loss)
 //
 //    📮 sort    — POST SORT: send each letter to the bag of its stamp (keys 1–4)
 //    🍃 catch   — LEAF CATCH: catch falling letters in your basket, dodge pinecones
@@ -43,7 +43,7 @@ function ensure() {
   root = document.createElement("div");
   root.id = "ww-mini";
   root.innerHTML = `<div class="box"><h3></h3><div class="how"></div><canvas width="${W}" height="${H}"></canvas>
-    <div class="bar"><span class="info"></span><span><button class="again" style="display:none">↻ Play again</button> <button class="quit">✕ Quit (Esc)</button></span></div></div>`;
+    <div class="bar"><span class="info"></span><span><button class="again" style="display:none">↻ Play again</button> <button class="quit">✕ Quit (E · Esc)</button></span></div></div>`;
   document.body.appendChild(root);
   cv = root.querySelector("canvas");
   g = cv.getContext("2d");
@@ -65,7 +65,7 @@ window.addEventListener("keydown", (e) => {
   e.preventDefault();
   e.stopImmediatePropagation();
   if (e.repeat) return;
-  if (e.code === "Escape") return end(false, true);
+  if (e.code === "Escape" || (e.code === "KeyE" && !cur.over && cur.kind !== "bob")) return end(false, true); // (E quits too — except Bottle Bob, where E hooks)
   if (cur.over) {
     if (e.code === "Space" || e.code === "Enter" || e.code === "KeyE") cur.won ? end(true) : start(cur.kind, cur.opts);
     return;

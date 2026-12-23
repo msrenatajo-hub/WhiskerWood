@@ -1,3 +1,5 @@
+import {buildValley} from "./paradiseValley.js";
+import {glimmerhold} from './frostpine.js';
 // ------------------------------------------------------------
 //  🗺️  QUEST ZONES — two whole worlds just for the big adventures.
 //  They look like a "city" to main.js (height, platforms, colliders,
@@ -3526,16 +3528,7 @@ function buildFrozenSea() {
   // ---- Glimmerhold, the Snow King's palace (south)
   {
     const P = { x: 0, z: 128 };
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(44, 12, 4), ICE);
-    wall.position.set(P.x, 6, P.z);
-    G.add(wall);
-    for (const [dx, h] of [[-20, 22], [-9, 18], [0, 26], [9, 18], [20, 22]]) {
-      const tw = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, h, 10), M(0xd8ecff));
-      tw.position.set(P.x + dx, h / 2, P.z - 1);
-      const sp = new THREE.Mesh(new THREE.ConeGeometry(3, 6, 10), M(0x7ab0e8));
-      sp.position.set(P.x + dx, h + 3, P.z - 1);
-      G.add(tw, sp);
-    }
+    glimmerhold(G,P.x,0,P.z-1.3,Math.PI);
     for (let x = -22; x <= 22; x += 2.5) Z.colliders.push({ x, z: P.z - 2.6, r: 1.3 });
     const door = new THREE.Mesh(new THREE.PlaneGeometry(6, 8), M(0x3a5a8a));
     door.position.set(P.x, 4, P.z - 2.05);
@@ -4912,130 +4905,8 @@ export const PARADISE = {
   ],
 };
 function buildParadise() {
-  const K = PARADISE;
-  const Z = baseZone("paradise", K.R);
-  Z.spots.arrive = { x: K.door.x, z: K.door.z - 3 };
-  const G = Z.group;
-  const live = [];
-  const L = K.lagoon;
-  Z.height = (x, z) => {
-    const d = Math.hypot(x - L.x, z - L.z);
-    return d < L.r ? -1.4 : d < L.r + 4 ? -1.4 + ((d - L.r) / 4) * 1.6 : 0.2 + Math.sin(x * 0.08) * Math.cos(z * 0.07) * 0.35;
-  };
-  Z.waterAt = (x, z) => (Math.hypot(x - L.x, z - L.z) < L.r - 0.5 ? 0 : null);
-  // warm golden sand, darker and damp near the water
-  {
-    const g = new THREE.PlaneGeometry(2 * K.R + 40, 2 * K.R + 40, 100, 100);
-    g.rotateX(-Math.PI / 2);
-    const pos = g.attributes.position;
-    const col = [];
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i);
-      pos.setY(i, Z.height(x, z));
-      const d = Math.hypot(x - L.x, z - L.z);
-      const c = new THREE.Color(d < L.r + 5 ? 0xc8a868 : 0xe8d098).lerp(new THREE.Color(0xd8b878), Math.abs(Math.sin(x * 0.21 + z * 0.13)) * 0.4);
-      col.push(c.r, c.g, c.b);
-    }
-    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    g.computeVertexNormals();
-    G.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true })));
-  }
-  // the lagoon: clear turquoise over the shallows, deep blue in the middle, with coral
-  {
-    const deep = new THREE.Mesh(new THREE.CircleGeometry(L.r * 0.6, 30), new THREE.MeshStandardMaterial({ color: 0x0a6a8a, roughness: 0.1, transparent: true, opacity: 0.92 }));
-    deep.rotation.x = -Math.PI / 2;
-    deep.position.set(L.x, 0.01, L.z);
-    const shallow = new THREE.Mesh(new THREE.RingGeometry(L.r * 0.6, L.r + 1.5, 40), new THREE.MeshStandardMaterial({ color: 0x2ac8c0, roughness: 0.1, transparent: true, opacity: 0.85 }));
-    shallow.rotation.x = -Math.PI / 2;
-    shallow.position.set(L.x, 0, L.z);
-    G.add(deep, shallow);
-    for (let k = 0; k < 16; k++) {
-      const a = k * 2.4, d = L.r * (0.5 + (k % 4) * 0.12);
-      const coral = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.1, 5), M([0xd8603a, 0xe8a03a, 0xb84a6a][k % 3]));
-      coral.position.set(L.x + Math.cos(a) * d, -1.0, L.z + Math.sin(a) * d);
-      G.add(coral);
-    }
-    const shimmer = [];
-    for (let k = 0; k < 20; k++) {
-      const sp = glow(0xe8ffff, 0.9, 0.5);
-      sp.position.set(L.x + (Math.random() - 0.5) * L.r * 1.6, 0.1, L.z + (Math.random() - 0.5) * L.r * 1.6);
-      G.add(sp);
-      shimmer.push(sp);
-    }
-    live.push((t) => shimmer.forEach((sp, i) => (sp.material.opacity = 0.15 + 0.5 * Math.abs(Math.sin(t * 1.7 + i)))));
-  }
-  // great jungle cliffs all round the back, with waterfalls thundering down them into the lagoon
-  {
-    const rock = M(0x7a6a5a), green = M(0x2e6a2a);
-    for (let k = 0; k < 22; k++) {
-      const a = Math.PI + (k / 21) * Math.PI; // the far half of the valley
-      const r = K.R + 6 + (k % 3) * 3;
-      const h = 22 + ((k * 7) % 5) * 5;
-      const cliff = new THREE.Mesh(new THREE.CylinderGeometry(7, 9, h, 7), rock);
-      cliff.position.set(Math.cos(a) * r, h / 2 - 1, Math.sin(a) * r);
-      cliff.rotation.y = k;
-      const top = new THREE.Mesh(new THREE.SphereGeometry(8, 8, 6), green);
-      top.scale.y = 0.45;
-      top.position.set(cliff.position.x, h - 1, cliff.position.z);
-      G.add(cliff, top);
-    }
-    for (const fx of [-14, 0, 14]) {
-      const h = 30;
-      const fall = new THREE.Mesh(new THREE.PlaneGeometry(fx === 0 ? 7 : 4, h), new THREE.MeshBasicMaterial({ color: 0xe8fcff, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
-      fall.position.set(fx, h / 2 - 1.2, -K.R - 2);
-      G.add(fall);
-      // the river from the falls to the lagoon
-      const run = new THREE.Mesh(new THREE.PlaneGeometry(fx === 0 ? 6 : 3, K.R + 2 - (L.r - L.z) + 2), new THREE.MeshStandardMaterial({ color: 0x3ac8d0, roughness: 0.1 }));
-      run.rotation.x = -Math.PI / 2;
-      const zz = (-K.R - 2 + (L.z - L.r)) / 2;
-      run.position.set(fx * 0.6, 0.12, zz);
-      G.add(run);
-      const mist = glow(0xffffff, 12, 0.35);
-      mist.position.set(fx, 1.5, -K.R);
-      G.add(mist);
-      live.push((t) => (mist.material.opacity = 0.25 + Math.sin(t * 2 + fx) * 0.08));
-    }
-  }
-  // tall leaning palms, giant ferns and red hibiscus — a real jungle edge
-  for (let k = 0; k < 44; k++) {
-    const a = k * 2.39, d = 16 + ((k * 11.3) % 42);
-    const x = Math.cos(a) * d, z = Math.sin(a) * d;
-    if (Math.hypot(x - L.x, z - L.z) < L.r + 4 || K.shops.some((sh) => Math.hypot(sh.x - x, sh.z - z) < 8) || Math.hypot(x - K.door.x, z - K.door.z) < 7) continue;
-    const y = Z.height(x, z);
-    if (k % 4 !== 3) {
-      const lean = Math.sin(k * 1.7) * 0.25;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, 9, 7), M(0x8a6a42));
-      trunk.position.set(x, y + 4.5, z);
-      trunk.rotation.z = lean;
-      G.add(trunk);
-      const tx = x - Math.sin(lean) * 4.5, ty = y + 9;
-      for (let f = 0; f < 8; f++) {
-        const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.08, 4.4), M(f % 2 ? 0x2a7a3a : 0x3a8a3a));
-        leaf.geometry.translate(0, 0, 2.2);
-        leaf.position.set(tx, ty, z);
-        leaf.rotation.set(0.55, (f / 8) * Math.PI * 2, 0);
-        G.add(leaf);
-      }
-      for (let c = 0; c < 3; c++) {
-        const nut = new THREE.Mesh(new THREE.SphereGeometry(0.28, 7, 5), M(0x5a3a1a));
-        nut.position.set(tx + Math.cos(c * 2.1) * 0.35, ty - 0.3, z + Math.sin(c * 2.1) * 0.35);
-        G.add(nut);
-      }
-      Z.colliders.push({ x, z, r: 0.6 });
-    } else {
-      for (let f = 0; f < 7; f++) {
-        const frond = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 2.4), M(0x3a7a2a));
-        frond.geometry.translate(0, 0, 1.2);
-        frond.position.set(x, y + 0.3, z);
-        frond.rotation.set(-0.5, (f / 7) * Math.PI * 2, 0);
-        G.add(frond);
-      }
-      const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), M(0xc82a2a));
-      bloom.scale.y = 0.5;
-      bloom.position.set(x + 0.6, y + 1, z);
-      G.add(bloom);
-    }
-  }
+  const Z=buildValley(baseZone("paradise",PARADISE.R),PARADISE,glow);
+  const G=Z.group,live=[Z.update];
   // parrots wheeling over the treetops
   {
     const birds = [];
@@ -5055,87 +4926,7 @@ function buildParadise() {
       wings.rotation.z = Math.sin(t * 9 + i) * 0.5;
     }));
   }
-  // the bazaar: open-air stalls of carved wood and earthy canvas, with lanterns (the well is an old temple well)
-  Z.shopAt = {};
-  for (const sh of K.shops) {
-    const y = Z.height(sh.x, sh.z);
-    const g = new THREE.Group();
-    g.position.set(sh.x, y, sh.z);
-    g.rotation.y = Math.atan2(-sh.x, -sh.z);
-    if (sh.key === "wish") {
-      for (let k = 0; k < 10; k++) {
-        const st = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1, 0.7), M(0x9a8a72));
-        const a = (k / 10) * Math.PI * 2;
-        st.position.set(Math.cos(a) * 2.2, 0.5, Math.sin(a) * 2.2);
-        st.rotation.y = -a;
-        g.add(st);
-      }
-      const water = new THREE.Mesh(new THREE.CircleGeometry(1.9, 18), new THREE.MeshStandardMaterial({ color: 0x1a6a7a, roughness: 0.1 }));
-      water.rotation.x = -Math.PI / 2;
-      water.position.y = 0.7;
-      g.add(water);
-      for (const sx of [-2.6, 2.6]) {
-        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 5, 8), M(0xb8a888));
-        pillar.position.set(sx, 2.5, 0);
-        g.add(pillar);
-      }
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.6, 0.9), M(0xb8a888));
-      lintel.position.y = 5.2;
-      const vine = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.3, 1.1), M(0x3a7a2a));
-      vine.position.y = 5.55;
-      g.add(lintel, vine);
-      Z.colliders.push({ x: sh.x, z: sh.z, r: 2.8 });
-    } else {
-      const wood = M(0x6a4a2a);
-      for (const [px, pz] of [[-2.6, -1.6], [2.6, -1.6], [-2.6, 2.4], [2.6, 2.4]]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 3.6, 6), wood);
-        post.position.set(px, 1.8, pz);
-        g.add(post);
-      }
-      const awning = new THREE.Mesh(new THREE.BoxGeometry(6, 0.12, 4.8), M(sh.roof));
-      awning.position.set(0, 3.7, 0.4);
-      awning.rotation.x = -0.12;
-      const back = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.6, 0.2), M(0x8a6a4a));
-      back.position.set(0, 1.3, -1.6);
-      const counter = new THREE.Mesh(new THREE.BoxGeometry(5, 1, 0.9), wood);
-      counter.position.set(0, 0.5, 2.6);
-      g.add(awning, back, counter);
-      // wares heaped on the counter
-      for (let k = 0; k < 6; k++) {
-        const w = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22), M([0xc8902a, 0x8a3a2a, 0x3a6a8a, 0xd8c8a8, 0x6a8a3a, 0xa86a3a][(k + sh.x) & 5 ? k : 5 - k]));
-        w.position.set(-1.8 + k * 0.72, 1.15, 2.6);
-        g.add(w);
-      }
-      for (const lx of [-2.4, 2.4]) {
-        const lantern = glow(0xffb860, 1.6, 0.85);
-        lantern.position.set(lx, 3.1, 2.6);
-        g.add(lantern);
-      }
-      // the sign, carved and painted (crisp, bold, lit the same day or night)
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.1), new THREE.MeshBasicMaterial({ map: signTexture(sh.icon + " " + sh.name, "wood", 5.6 / 1.1), toneMapped: false, fog: false }));
-      sign.position.set(0, 4.2, 2.85);
-      g.add(sign);
-      Z.colliders.push({ x: sh.x, z: sh.z, r: 3 });
-    }
-    G.add(g);
-    const fx = Math.sin(g.rotation.y), fz = Math.cos(g.rotation.y);
-    Z.shopAt[sh.key] = { x: sh.x + fx * 4.8, z: sh.z + fz * 4.8, keeperAt: { x: sh.x + fx * 1.3, z: sh.z + fz * 1.3 }, face: g.rotation.y };
-  }
-  // the way back: a little arched door standing on its own in the sand
-  {
-    const D = K.door;
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.3, 8, 18, Math.PI), M(0xa89878));
-    arch.position.set(D.x, 1.6, D.z);
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.6), new THREE.MeshBasicMaterial({ color: 0x3a2a1a }));
-    panel.position.set(D.x, 0.8, D.z);
-    const top = new THREE.Mesh(new THREE.CircleGeometry(1.15, 16, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0x3a2a1a }));
-    top.position.set(D.x, 1.6, D.z);
-    for (const m of [panel, top]) m.rotation.y = Math.PI;
-    G.add(arch, panel, top);
-  }
-  Z.update = (t) => {
-    for (const f of live) f(t);
-  };
+  Z.update=t=>live.forEach(f=>f(t));
   return Z;
 }
 
@@ -7323,6 +7114,7 @@ function buildSecretRoom(id) {
       trunk.rotation.y = a;
       G.add(trunk);
       Z.colliders.push({ x, z, r: 0.9 });
+      (Z.atticTrunks ||= []).push({ x, z }); // (🧳 rummage trunks — catAttic.js)
     });
     const dust = [];
     for (let k = 0; k < 30; k++) {

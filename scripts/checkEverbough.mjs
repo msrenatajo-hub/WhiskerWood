@@ -1,8 +1,9 @@
+import {lampSites,stalls,nightCounters,marketOpen,nightBlend,buildNightMarket} from '../src/moonMarket.js';
 // Approximate the outdoor shop footprints without loading browser assets.
 import {postAt} from '../src/cottageMailbox.js';
 import {pitch} from '../src/thistleMarket.js';
 import assert from 'node:assert/strict'
-import {createBough,addresses,gardenPlots} from '../src/everboughWalk.js'
+import {createBough,addresses,gardenPlots,circusLanding} from '../src/everboughWalk.js'
 import {Vector3} from 'three'
 const b=createBough(),cols=[...b.solids]
 for(const k of ['velvet','tuft','bobbin']){
@@ -12,6 +13,19 @@ for(const k of ['velvet','tuft','bobbin']){
 cols.push({...postAt,r:.56},{...pitch,r:2.23},{...addresses.museum,r:7.6},{x:59,z:-37,r:2})
 for(const a of [.28,.82,1.52,2.78,3.68,4.58,5.09,5.79]){
  cols.push({x:24*Math.cos(a),z:24*Math.sin(a),r:2.05})
+}
+assert.ok(marketOpen(0)&&!marketOpen(.5)&&nightBlend(0)===1&&nightBlend(.5)===0);
+const market=buildNightMarket(b.floor);
+assert.equal(market.children.length,6);
+cols.push(...nightCounters,...lampSites.map(site=>({...site,r:.4})));
+const tent=checkCircusLanding();
+function checkCircusLanding(){
+ const {x,z,face}=circusLanding;
+ assert.ok(b.decks.some(d=>d.x===x&&d.z===z&&d.r>10));
+ assert.ok(cols.every(c=>Math.hypot(c.x-x,c.z-z)>c.r+5.4));
+ cols.push({x,z,r:4.8});
+ for(const distance of [6.35,7.85])assert.ok(b.floor(x+distance*Math.sin(face),z+distance*Math.cos(face))!==null);
+ return {id:"Circus",x:x+6.35*Math.sin(face),z:z+6.35*Math.cos(face)};
 }
 const queue=[[0,19]],key=(x,z)=>x*1000+z,seen=new Set([key(0,19)]);
 for(const [x,z] of queue){
@@ -33,7 +47,7 @@ for(const [i,plot] of gardenPlots.entries()){
  const reachable=queue.some(([x,z])=>Math.abs(x-plot.x)<2.6 && Math.abs(z-plot.z)<4.4);
  assert.ok(reachable,'Garden bed '+(i+1)+' is unreachable');
 }
-for(const {id,x,z} of [...b.doors,frontStep,{id:"mailbox",...postAt},{id:'garden aisle',x:balcony.x,z:balcony.z}]){
+for(const {id,x,z} of [...stalls.map(s=>({id:s.key,...s.front})),...lampSites.map(p=>({id:"lamp",...p})),...b.doors,tent,frontStep,{id:"mailbox",...postAt},{id:'garden aisle',x:balcony.x,z:balcony.z}]){
  const gap=Math.min(...queue.map(([a,c])=>Math.hypot(a-x,c-z)))
  assert.ok(gap<1.5, id+' entrance unreachable')
 }

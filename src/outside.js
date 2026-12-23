@@ -1,3 +1,9 @@
+import {riverVolume,poolVolume,cascade} from './livingWater.js';
+import {workshop as gorgeKit} from './sceneryKit.js';
+import {distantPeaks,ridgeHeight,silverFir,wayside,canopyMap,woodlandHabitat} from './forestArt.js';
+import {moonGarden} from './moonGarden.js';
+import { pondFrog as buildFrog } from "./fauna.js";
+import { applyCoat, ANIMAL_YAW } from "./wildCoats.js";
 // ============================================================
 //  WhiskerWood — THE OUTDOORS 🌿
 //  Builds the outside world from the map: a grassy land with the
@@ -84,6 +90,7 @@ export const FALLS_POS = { x: -306, z: -800 };
 const FALLS_LEN = Math.hypot(FALLS_POS.x, FALLS_POS.z);
 const FALLS_AX = FALLS_POS.x / FALLS_LEN;
 const FALLS_AZ = FALLS_POS.z / FALLS_LEN;
+const overlook=fallsToWorld(53,-78);
 // Hand-sculpted terrain: smooth mounds/dips painted in the editor and saved
 // in the world layout as { kind: "bump", x, z, r, h } entries. Set by
 // buildOutside before the ground is meshed, so everything lines up.
@@ -241,6 +248,9 @@ export function terrainHeight(x, z) {
     out += t1 * 22 + t2 * 26 * (1 - hollowK);
   }
 
+  // A climbable grassy shoulder on the west bank, clear of the channel.
+  const shoulder=1-((x-overlook.x)**2+(z-overlook.z)**2)/3600;
+  if(shoulder>0)out+=24*shoulder*shoulder;
   // 🏞️ the outlet brook: a carved channel that carries the pool's water
   // down to the creek's western end — one unbroken waterway, peak to creek
   const obx = x - OUTLET_P0.x;
@@ -417,7 +427,16 @@ const BIOME_SPECS = {
 
 // Fill every biome with instanced growth (a handful of draw calls for
 // thousands of plants) and push a collider for everything solid.
-function fillBiomes(group, colliders, landmarks) {
+let woodland=woodlandHabitat();
+function mushroomSite(x,z){
+  if(!woodland.sheltered(x,z)||isWater(x,z)||isHollow(x,z))return false;
+  if(NO_GRASS.some(n=>(x-n.x)**2+(z-n.z)**2<n.r*n.r))return false;
+  if(SCHOOL_POS&&Math.abs(x-SCHOOL_POS.x)<18&&Math.abs(z-SCHOOL_POS.z)<8)return false;
+  if(Math.abs(terrainHeight(x,z)-groundMeshHeight(x,z))>.42)return false;
+  const biome=biomeAt(x,z);
+  return biome==='pine'||biome==='aspen'||LITTER_ZONES.some(n=>n.biome==='fallenlog'&&Math.hypot(x-n.x,z-n.z)<n.r);
+}
+function fillBiomes(group, colliders, landmarks, shade) {
   const kindToBiome = {
     aspen: "aspen",
     pine: "pine",
@@ -485,13 +504,20 @@ function fillBiomes(group, colliders, landmarks) {
         if (isHollow(x, z)) continue; // …or inside the Hollow
         if (SCHOOL_POS && Math.abs(x - SCHOOL_POS.x) < 16 && Math.abs(z - SCHOOL_POS.z) < 7) continue;
         if (maze && Math.hypot(x - maze.x, z - maze.z) < 155) continue;
-        const url = spec.kinds[(hash2(gx * 1.3, gz * 9.1) * spec.kinds.length) | 0];
+        const gorge=Math.hypot(x-FALLS_POS.x,z-FALLS_POS.z)<206;
+        if(gorge){
+          const dx=x-overlook.x,dz=z-overlook.z;
+          if(Math.abs(dx-.03*dz)<12 && dz<9 && dz>-105)continue;
+        }
+        const url = gorge && biome==="aspen" && hash2(gx,gz)>.28 ? "/models/nature/Pine_4.gltf" : spec.kinds[(hash2(gx * 1.3, gz * 9.1) * spec.kinds.length) | 0];
         const s = spec.sMin + hash2(gx + 7, gz + 13) * spec.sVar;
         if (!placements.has(url)) placements.set(url, []);
         placements
           .get(url)
           .push({ x, z, s, rot: hash2(gx - 3, gz + 3) * Math.PI * 2, fr: spec.collide * s * 0.9, col: null });
         if (spec.collide) {
+          if(spec.collide>=3)woodland.add(x,z,3*s+.45,14*s);
+          shade(x,z,spec.collide*s*(spec.collide>=3?5.4:2.5));
           const col = { x, z, r: spec.collide * s }; // (its .top is filled in once the model loads — for climbing)
           colliders.push(col);
           placements.get(url)[placements.get(url).length - 1].col = col;
@@ -500,8 +526,20 @@ function fillBiomes(group, colliders, landmarks) {
     }
   }
 
+  // Break the treeline into little stands climbing the distant foothills.
+  for(let i=0;i<470;i++){
+    const a=i*2.39996,r=1059+hash2(i,2)*35,s=.38+hash2(3,i)*.78;
+    const url='/models/nature/Pine_2.gltf';
+    if(!placements.has(url))placements.set(url,[]);
+    placements.get(url).push({x:Math.sin(a)*r,z:Math.cos(a)*r,s,rot:a,fr:2*s});
+  }
   for (const [url, list] of placements) {
-    getBaseModel(url).then((base) => {
+    const fir=/Pine_/.test(url);
+    const tree=fir?new THREE.Mesh(silverFir(url.includes('_4')),new THREE.MeshLambertMaterial({
+      vertexColors:true,side:THREE.DoubleSide
+    })):null;
+    if(tree)addWind(tree.material,.32,45);
+    (fir?Promise.resolve(tree):getBaseModel(url)).then((base) => {
       base.updateMatrixWorld(true);
       // 🧗 how tall is it? → every tree/rock knows its top, so you can climb ALL the way up
       const tallY = new THREE.Box3().setFromObject(base).max.y;
@@ -529,6 +567,7 @@ function fillBiomes(group, colliders, landmarks) {
           chunk.forEach((p, i) => {
             _gq.setFromAxisAngle(_gup, p.rot);
             _gm4.compose(_gpos.set(p.x, groundY(p.x, p.z, p.fr), p.z), _gq, _gscl.set(p.s, p.s, p.s));
+            if(fir)inst.setColorAt(i,new THREE.Color().setHSL(.19+.17*hash2(p.x,p.z),.26,.81+.16*hash2(p.z,p.x)));
             inst.setMatrixAt(i, _gm4);
           });
           inst.castShadow = throwsShadow;
@@ -861,8 +900,9 @@ function createWaterfall(group, colliders) {
 
   // --- the cliff itself: stacked faceted rock, mossy on top, so the water
   //     pours over STONE instead of smeared grass ---
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x6f6d64, roughness: 1, flatShading: true });
-  const mossMat = new THREE.MeshStandardMaterial({ color: 0x4e6a38, roughness: 1, flatShading: true });
+  const rockMat = new THREE.MeshLambertMaterial({color:0x666578,flatShading:true});
+  const mossMat = new THREE.MeshLambertMaterial({color:0x70843c,flatShading:true});
+  const scree=gorgeKit(g,"Gorge ledges");
   const slab = (x, y, z, sx, sy, sz, seed) => {
     const geo = cragGeometry(seed);
     const m = new THREE.Mesh(geo, rockMat);
@@ -875,9 +915,19 @@ function createWaterfall(group, colliders) {
     // (solid rock — you can't walk through it)
     if (colliders) colliders.push({ x: FALLS_POS.x + x * FALLS_AZ + z * FALLS_AX, z: FALLS_POS.z - x * FALLS_AX + z * FALLS_AZ, r: Math.max(sx, sz) * 0.8 });
     const moss = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), mossMat);
-    moss.scale.set(sx * 0.8, sy * 0.16, sz * 0.8);
+    moss.scale.set(sx*.78,sy*.095,sz*.78);
     moss.position.set(x, y + sy * 0.95, z);
     g.add(moss);
+    // Smaller ledges break the columns into strata; moss trails over the lip.
+    for(let j=0;j<6;j++){
+      const a=seed+j*2.4,k=hash2(j,seed);
+      const offX=sx*.58*Math.sin(a),offZ=sz*.54*Math.cos(a);
+      const level=y+sy*(.15+.68*k);
+      scree.put('rock',j%2?0x555868:0x716e71,x+offX,level,z+offZ,sx*.54,sy*(.16+.22*k),sz*.55,a,.08,.09);
+      const u=x+offX,v=z+offZ;
+      scree.put('rock',j%2?0x637932:0x839339,u,y+sy*.98,v,sx*.34,.64,sz*.33,a);
+      for(let q=0;q<4;q++)scree.put('leaf',q%2?0x426239:0x758733,u+.37*q,y+sy*.95-q*.57,v-sz*.29,.51,.92,.41,a);
+    }
   };
   for (let i = 0; i < 7; i++) {
     if (i === 3) continue; // the gap the water pours through
@@ -893,6 +943,37 @@ function createWaterfall(group, colliders) {
   }
   slab(-10.5, y1 + 3, 77, 3.5, (y2 - y1) * 0.66, 4, 12.9);
   slab(16.5, y1 + 3, 77, 3.5, (y2 - y1) * 0.66, 4, 15.3);
+
+  for(let i=0;i<105;i++){
+    const a=hash2(i,9)*Math.PI*2,r=24+hash2(i,2)*5;
+    const x=Math.sin(a)*r,z=Math.cos(a)*r;
+    if(Math.abs(x)<10||z>21)continue;
+    const p=fallsToWorld(x,z),y=groundMeshHeight(p.x,p.z);
+    const k=.41+hash2(i,3)*1.61;
+    scree.put('rock',i%2?0x666371:0x868174,x,y,z,1.23*k,k,k,a);
+    if(i%3)scree.put('rock',0x82913b,x,y+.7*k,z,.96*k,.35*k,.84*k,a);
+  }
+  // A ledge over the grotto carries the upper brook, flanked by
+  // weathered outcrops. Leave the bridge and lower portal unobstructed.
+  for(let i=0;i<14;i++){
+    const z=83+i*3.25;
+    scree.put('rock',0x545464,2,y2-4,z,11,4.3,5.4,i*.31);
+    for(const side of [-1,1]){
+      const x=3+side*(8+hash2(i,8)*3);
+      scree.put('rock',i%2?0x727064:0x615e63,x,y2-.5,z,5,3,4,i);
+      scree.put('rock',0x697d37,x,y2+1.21,z,4.9,1.72,4,i);
+    }
+  }
+  for(let i=0;i<142;i++){
+    const side=i%2?1:-1,z=22+hash2(i,8)*93;
+    const x=side*(22+hash2(i,43)*57);
+    if(Math.abs(z-44)<6||Math.abs(z-70)<5)continue;
+    const p=fallsToWorld(x,z),y=groundMeshHeight(p.x,p.z);
+    const k=1.1+hash2(7,i)*3.8;
+    scree.put('rock',i%2?0x606275:0x757168,x,y-.35*k,z,k*1.42,k,k*.96,i);
+    scree.put('rock',i%3?0x617934:0x87913c,x,y+.26*k,z,k*1.19,.45*k,k*.91,i);
+  }
+  scree.finish();
 
   // --- honest riverside rocks from the Kenney Nature Kit (CC0), placed
   //     around the plunge pool at prop scale — where they look right ---
@@ -923,42 +1004,48 @@ function createWaterfall(group, colliders) {
     });
   }
 
-  // --- the falling water: curved sheets that kick out at the base,
-  //     streaked, edge-faded, churning white where they land ---
+  // Moving highlights on the curved volumes of falling water.
   const fallsMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    uniforms: { uTime: WIND.uTime },
+    uniforms: { uTime: WIND.uTime,uDark:waterMat.uniforms.uDark },
     vertexShader: /* glsl */ `
+      uniform float uTime;
       varying vec2 vUv;
       void main() {
         vUv = uv;
         vec3 p = position;
-        // the sheet arcs outward as it falls (uv.y = 1 at the lip)
-        p.z += pow(1.0 - uv.y, 2.2) * 3.2 - (uv.y > 0.94 ? (uv.y - 0.94) * 18.0 : 0.0);
+        float surge=sin(uv.y*27.+uTime*4.7+uv.x*14.);
+        p.x+=.068*surge;
+        p.z+=.09*sin(uv.x*97.+surge);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform float uTime;
+      uniform float uTime,uDark;
       varying vec2 vUv;
       void main() {
         // several ropes of water sliding at slightly different speeds
-        float s1 = sin(vUv.x * 42.0 + sin(uTime * 2.4 + vUv.y * 11.0));
+        float t=1.-sqrt(max(.0,1.-vUv.y))+uTime*.67;
+        float lane=vUv.x+.014*sin(6.*t+vUv.x*17.)+.012*sin(8.*vUv.y);
+        float s1=sin(lane*47.+sin(lane*71.)*1.7+sin(t*9.)*.54);
         float s2 = sin(vUv.x * 17.0 - uTime * 0.7 + vUv.y * 5.0);
-        float flow = fract(vUv.y * 2.0 - uTime * 1.1 + s2 * 0.06);
+        float flow = .5+.5*sin(vUv.y*18.+uTime*6.+s2*1.6+s1*.63);
         float streak = 0.5 + 0.5 * s1;
-        vec3 deep = vec3(0.34, 0.58, 0.66);
+        vec3 deep = vec3(0.023, 0.22, 0.34);
         vec3 pale = vec3(0.88, 0.96, 0.99);
-        vec3 col = mix(deep, pale, streak * 0.45 + (1.0 - flow) * 0.35);
+        vec3 col = mix(deep, pale, pow(streak,3.) * .39 + flow*.14+.08);
         // churn: boiling white at the base with a ragged edge
-        float churn = smoothstep(0.30, 0.02, vUv.y + s1 * 0.03);
+        float churn=1.-smoothstep(.025,.19,vUv.y+s1*.048+.025*sin(lane*56.+uTime*4.));
         col = mix(col, vec3(0.97, 1.0, 1.0), churn);
-        // the sheet thins to nothing at its side edges
-        float edge = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
-        float alpha = edge * (0.66 + streak * 0.18 + churn * 0.35);
-        gl_FragColor = vec4(col, alpha);
+        float alpha=.57+.13*streak+.27*churn;
+        float ropes=smoothstep(.23,.79,.5+.27*sin(82.*lane)+.23*sin(31.*lane+.6));
+        float spray=smoothstep(.59,.94,sin(t*32.+s2)*sin(lane*146.));
+        col+=vec3(.22,.33,.38)*(spray+.26*ropes);
+        alpha*=mix(.72+.28*ropes,1.,churn);
+        col*=mix(vec3(1.),vec3(.06,.14,.27),uDark);
+        gl_FragColor=vec4(col,min(1.,alpha));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -980,74 +1067,54 @@ function createWaterfall(group, colliders) {
   for (let z = zFoot; z < 44; z += 0.25) {
     if (meshAt(0, z) >= y1 - 0.6) { zLip = z; break; }
   }
-  {
-    const top = new THREE.Vector3(0, y1 + 2.8, zLip);
-    const bot = new THREE.Vector3(0, yPool - 1.2, zFoot - 1.2);
-    const len = top.distanceTo(bot);
-    const sheet1 = new THREE.Mesh(new THREE.PlaneGeometry(13, len + 2, 8, 16), fallsMat);
-    sheet1.position.copy(top).add(bot).multiplyScalar(0.5);
-    sheet1.rotation.x = Math.atan2(top.z - bot.z, top.y - bot.y); // lean with the cliff
-    sheet1.scale.z = -1; // its foot kicks OUT into the pool, not into the rock
-    g.add(sheet1);
-  }
+  const lowerLip=Math.max(y1,meshAt(0,zLip))+.38;
+  cascade(g,fallsMat,WIND.uTime,[0,lowerLip,zLip],[0,yPool+.92,zFoot-3],12);
   FALLS_FOOT.z = zFoot; // (the hidden arch goes here)
   FALLS_FOOT.lean = Math.atan2(zLip - zFoot, y1 - yPool);
-  const h2 = y2 - y1 + 12;
-  const sheet2 = new THREE.Mesh(new THREE.PlaneGeometry(10, h2, 8, 16), fallsMat);
-  sheet2.position.set(3, y2 + 2.8 - h2 / 2, 79.2);
-  g.add(sheet2);
-
+  const upperLanding=Math.max(meshAt(2,69),meshAt(-2,69),meshAt(5,69))+.34;
+  cascade(g,fallsMat,WIND.uTime,[3,y2+.44,76],[1.6,upperLanding,69],10);
+  const lip=new THREE.Mesh(cragGeometry(22),rockMat);
+  lip.position.set(3,y1+12,82);lip.scale.set(9,y2-y1-12,5.6);g.add(lip);
   // --- the CONNECTING streams, so the water is one unbroken chain:
   //     a source brook on the top terrace feeds the upper falls, a
   //     mid-terrace stream carries it to the lower falls, and the pool
   //     already overlaps the creek's end. All draped on the terrain. ---
-  const stream = (z0, z1, w, segs = 22) => {
+  const stream = (z0, z1, w, segs = 22, upstream=false) => {
     const verts = [];
-    const sides = [];
-    const idx = [];
     for (let i = 0; i <= segs; i++) {
       const k = i / segs;
       const z = z0 + (z1 - z0) * k;
-      const meander = Math.sin(k * 5.2 + z0) * 1.6;
+      const meander = upstream?3+Math.sin(k*5.2)*.7:Math.sin(k * 5.2 + z0) * 1.6;
       // (the water's surface sits over the HIGHEST ground under it, so it's never buried)
       const toW = (lx) => [FALLS_POS.x + z * FALLS_AX + lx * FALLS_AZ, FALLS_POS.z + z * FALLS_AZ - lx * FALLS_AX];
-      const level = Math.max(...[-w / 2, 0, w / 2].map((o) => groundTop(...toW(meander + o)))) + 0.25;
+      const level = upstream ? y2+.42+(z-z0)*.013 :
+        Math.max(...[-w / 2, 0, w / 2].map((o) => groundTop(...toW(meander + o)))) + 0.25;
       for (const sd of [-1, 1]) {
         const lx = meander + (sd * w) / 2;
         verts.push(lx, level, z);
-        sides.push(sd);
-      }
-      if (i < segs) {
-        const a = i * 2;
-        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
       }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
-    geo.setAttribute("aSide", new THREE.Float32BufferAttribute(sides, 1));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    return new THREE.Mesh(geo, waterMat);
+    return new THREE.Mesh(riverVolume(verts), waterMat);
   };
-  g.add(stream(38, 80, 7)); // the mid-terrace run between the two falls
-  g.add(stream(124, 138, 5.5)); // the source brook, arriving from the peaks (it sinks into the rock behind the Hollow)
+  const plunge=new THREE.Mesh(poolVolume(5.3,2),waterMat);
+  plunge.position.set(1.6,upperLanding,69);g.add(plunge);
+  g.add(stream(zLip, 74, 7)); // the mid-terrace run between the two falls
+  g.add(stream(76,125,5.6,26,true));
 
   // --- the plunge pool, and drifting MIST rising off the churn ---
   // The basin floor sits ~0.9 below this waterline, and the shore rises
   // above it on every side, so the pond reads as REAL standing water.
-  const pool = new THREE.Mesh(new THREE.CircleGeometry(30, 32), waterMat);
-  pool.rotation.x = -Math.PI / 2;
+  const pool = new THREE.Mesh(poolVolume(30,4), waterMat);
+
   pool.position.set(0, yPool + 0.9, 2);
   g.add(pool);
 
-  // --- the outlet brook's water: a draped ribbon (world coords) that
+  // --- the outlet brook (world coords) that
   //     slides out of the pool, through the shore notch, to the creek ---
   {
     const segs = 44;
     const w = 7;
     const verts = [];
-    const sides = [];
-    const idx = [];
     for (let i = 0; i <= segs; i++) {
       const u = -0.08 + (1.11 * i) / segs;
       const mw = Math.sin(u * 7.3) * 4.5; // gentle meander inside the carve
@@ -1058,29 +1125,18 @@ function createWaterfall(group, colliders) {
         const px = cx - OUTLET_AZ * ((sd * w) / 2);
         const pz = cz + OUTLET_AX * ((sd * w) / 2);
         verts.push(px, level, pz);
-        sides.push(sd);
-      }
-      if (i < segs) {
-        const a = i * 2;
-        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
       }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
-    geo.setAttribute("aSide", new THREE.Float32BufferAttribute(sides, 1));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    group.add(new THREE.Mesh(geo, waterMat));
+    group.add(new THREE.Mesh(riverVolume(verts), waterMat));
   }
-
-  const mistCount = 70;
+  const mistCount = 220;
   const mp = new Float32Array(mistCount * 3);
   const ms = new Float32Array(mistCount);
   for (let i = 0; i < mistCount; i++) {
-    const tier = i % 3 === 0 ? 1 : 0; // some mist at the upper falls too
+    const tier = i % 2 === 0 ? 1 : 0; // some mist at the upper falls too
     mp[i * 3] = (Math.random() - 0.5) * 14 + (tier ? 3 : 0);
-    mp[i * 3 + 1] = (tier ? y1 : yPool) + Math.random() * 6;
-    mp[i * 3 + 2] = (tier ? 76 : 26) + (Math.random() - 0.5) * 8;
+    mp[i * 3 + 1] = (tier ? upperLanding : yPool) + Math.random() * 2;
+    mp[i * 3 + 2] = (tier ? 69 : zFoot-3) + (Math.random() - 0.5) * 8;
     ms[i] = Math.random();
   }
   const mistGeo = new THREE.BufferGeometry();
@@ -1101,7 +1157,7 @@ function createWaterfall(group, colliders) {
         p.x += sin(uTime * 0.5 + aSeed * 20.0) * (1.0 + life * 2.5);
         vLife = life;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = clamp((240.0 + aSeed * 200.0) * (0.4 + life) / max(-mv.z, 1.0), 4.0, 64.0);
+        gl_PointSize = clamp((1580.0 + aSeed * 1040.0) * (0.4 + life) / max(-mv.z, 1.0), 4.0, 64.0);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -1111,7 +1167,7 @@ function createWaterfall(group, colliders) {
         vec2 c = gl_PointCoord * 2.0 - 1.0;
         float d = dot(c, c);
         if (d > 1.0) discard;
-        float a = smoothstep(1.0, 0.1, d) * (1.0 - vLife) * 0.16;
+        float a = (1.-smoothstep(.0,1.,d))*(1.-vLife)*.24;
         gl_FragColor = vec4(vec3(0.94, 0.98, 1.0), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -1198,8 +1254,8 @@ function createWaterfall(group, colliders) {
   g.add(dome);
 
   // the grotto's own silver light
-  const moonGlow = new THREE.PointLight(0x9fd4ff, 560, 58, 1.7);
-  moonGlow.position.set(0, y1 + 6, 100);
+  const moonGlow = new THREE.PointLight(0x8bbfff, 96, 43, 1.83);
+  moonGlow.position.set(0, lyAt(0,100) + 7, 100);
   g.add(moonGlow);
 
   // Everything below paints the hollow to match the concept art:
@@ -1271,7 +1327,8 @@ function createWaterfall(group, colliders) {
     const lx = (hash2(i, 33.1) - 0.5) * 21;
     const z = 82 + hash2(i, 35.3) * 36;
     const plate = new THREE.Mesh(new THREE.IcosahedronGeometry(1.4 + hash2(i, 37.5) * 1.5, 0), caveRockMat);
-    plate.scale.y = 0.16;
+    if(Math.abs(lx)<3.3||Math.abs(lx-hollowBrookX(z))<1.9)continue;
+    plate.scale.y = 0.11;
     plate.position.set(lx, lyAt(lx, z) + 0.05, z);
     plate.rotation.y = hash2(i, 39.7) * 6;
     g.add(plate);
@@ -1303,23 +1360,15 @@ function createWaterfall(group, colliders) {
   {
     const segs = 16;
     const verts = [];
-    const idx = [];
     for (let i = 0; i <= segs; i++) {
       const z = 83 + (i / segs) * 25;
       for (const sd of [-1, 1]) {
         const lx = hollowBrookX(z) + sd * 0.9; // a narrow glowing rill along the left wall
         verts.push(lx, lyAt(lx, z) + 0.3, z);
       }
-      if (i < segs) {
-        const a = i * 2;
-        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-      }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    g.add(new THREE.Mesh(geo, glowWaterMat));
+    g.add(new THREE.Mesh(riverVolume(verts), glowWaterMat));
+
   }
 
   // — dark rock shelves under the crystal beds —
@@ -1355,6 +1404,7 @@ function createWaterfall(group, colliders) {
   const stemMat2 = new THREE.MeshStandardMaterial({ color: 0x2a4a3c, roughness: 1 });
   for (let i = 0; i < 18; i++) {
     const lx = (hash2(i, 5.1) - 0.5) * 22;
+    if(Math.abs(lx)<3)continue;
     const z = 82 + hash2(i, 9.3) * 36;
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.7 + hash2(i, 2.7) * 0.8, 8, 6), glowMossMat);
     m.scale.y = 0.25;
@@ -1382,6 +1432,7 @@ function createWaterfall(group, colliders) {
   for (let i = 0; i < 14; i++) {
     const lx = (hash2(i, 11.7) - 0.5) * 20;
     const z = 83 + hash2(i, 13.1) * 35;
+    if(Math.abs(lx)<2.7)continue;
     const gy = lyAt(lx, z);
     const h = 0.5 + hash2(i, 3.9) * 0.6;
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, h, 6), shroomStemMat);
@@ -1405,6 +1456,7 @@ function createWaterfall(group, colliders) {
   for (let i = 0; i < 6; i++) {
     const lx = (hash2(i, 12.3) - 0.5) * 18;
     const z = 85 + hash2(i, 15.7) * 30;
+    if(Math.abs(lx)<2.7)continue;
     const gy = lyAt(lx, z);
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 1.4, 5), stemMat2);
     stem.position.set(lx, gy + 0.7, z);
@@ -1413,41 +1465,14 @@ function createWaterfall(group, colliders) {
     g.add(stem, bloom);
   }
 
-  // — ivy trailing down from the dome's dark ceiling —
-  const ivyMat = new THREE.MeshStandardMaterial({
-    color: 0x2e6b34,
-    emissive: 0x123820,
-    emissiveIntensity: 0.35,
-    roughness: 1,
-    flatShading: true,
-  });
-  for (let sI = 0; sI < 20; sI++) {
-    const lx = (hash2(sI, 21.3) - 0.5) * 22;
-    const z = 84 + hash2(sI, 23.7) * 34;
-    const top = y1 + 6 + hash2(sI, 25.1) * 4;
-    const len = 2 + hash2(sI, 27.9) * 3;
-    const leaves = 5 + (sI % 3);
-    for (let li = 0; li < leaves; li++) {
-      const t = li / (leaves - 1);
-      const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16 + (li % 2) * 0.07, 0), ivyMat);
-      leaf.position.set(lx + Math.sin(t * 7 + sI) * 0.25, top - t * len, z + Math.cos(t * 5 + sI) * 0.25);
-      leaf.scale.set(1, 0.6, 0.5);
-      leaf.rotation.set(t * 2, sI, t);
-      g.add(leaf);
-    }
-  }
-
   // — the inner cascade: a small falls down the back wall into a
   //   GLOWING pool (the brook then slips on through the grotto) —
-  const innerPool = new THREE.Mesh(new THREE.CircleGeometry(HOLLOW_POOL.r, 24), glowWaterMat);
-  innerPool.rotation.x = -Math.PI / 2;
+  const innerPool = new THREE.Mesh(poolVolume(HOLLOW_POOL.r,1), glowWaterMat);
+
   innerPool.position.set(HOLLOW_POOL.lx, lyAt(HOLLOW_POOL.lx, HOLLOW_POOL.z) + 0.35, HOLLOW_POOL.z);
   g.add(innerPool);
   const innerFallsY = lyAt(-8, 122);
-  const innerFalls = new THREE.Mesh(new THREE.PlaneGeometry(3.5, innerFallsY - lyAt(-8, 112) + 8, 4, 10), fallsMat);
-  innerFalls.rotation.y = 0.35;
-  innerFalls.position.set(-8, lyAt(-8, 112) + (innerFallsY - lyAt(-8, 112)) / 2 + 0.5, 114);
-  g.add(innerFalls);
+  cascade(g,fallsMat,WIND.uTime,[-8,innerFallsY+1,114],[-6.5,innerPool.position.y,110],3.5);
   // rocky terraces under the cascade, like the painting's stepped falls
   for (let st = 0; st < 3; st++) {
     const tr = new THREE.Mesh(new THREE.IcosahedronGeometry(1.6 - st * 0.25, 0), caveRockMat);
@@ -1473,7 +1498,7 @@ function createWaterfall(group, colliders) {
     cap.position.set(llx, gy + 2.85, lz);
     g.add(post, cage, cap);
   }
-  const lanternLight = new THREE.PointLight(0xffb060, 42, 16, 1.8);
+  const lanternLight = new THREE.PointLight(0xffb060, 14, 16, 1.8);
   lanternLight.position.set(-3, lyAt(-3, 112) + 2.6, 112);
   g.add(lanternLight);
   const signLight = new THREE.PointLight(0xffb060, 30, 13, 1.8);
@@ -1501,18 +1526,18 @@ function createWaterfall(group, colliders) {
     side: THREE.DoubleSide,
   });
   const moonDisc = new THREE.Mesh(new THREE.CircleGeometry(1.35, 24), moonFaceMat);
-  moonDisc.position.set(0, doorY + 6.2, 111.4);
+  moonDisc.position.set(0, doorY + 6.2, 110.92);
   moonDisc.rotation.y = Math.PI; // face the entrance
   g.add(moonDisc);
   const bite = new THREE.Mesh(new THREE.CircleGeometry(1.15, 24), doorMat.clone());
-  bite.position.set(0.55, doorY + 6.35, 111.35);
+  bite.position.set(0.55, doorY + 6.35, 110.88);
   bite.rotation.y = Math.PI;
   g.add(bite);
   const doorCols = [addCol(-1.6, 113, 2.2), addCol(1.6, 113, 2.2)];
   addCol(-4.6, 113.4, 1.6);
   addCol(4.6, 113.4, 1.6);
   const moonRing = new THREE.Mesh(new THREE.TorusGeometry(1.85, 0.1, 6, 28), moonFaceMat);
-  moonRing.position.set(0, doorY + 6.2, 111.45);
+  moonRing.position.set(0, doorY + 6.2, 110.94);
   g.add(moonRing);
   // the dark stairway the door hides (seen once it sinks away)
   const stairway = new THREE.Mesh(new THREE.CircleGeometry(3.2, 20, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0x020306, side: THREE.DoubleSide }));
@@ -1640,7 +1665,7 @@ function createWaterfall(group, colliders) {
     const rx = [-2.6, -1.9, 1.9, 2.6][col];
     for (let r = 0; r < 5; r++) {
       const rune = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.42, 0.06), moonFaceMat);
-      rune.position.set(rx, doorY + 2.2 + r * 0.85, 111.55 - Math.abs(rx) * 0.12);
+      rune.position.set(rx, doorY + 1.52 + r * 0.62, 110.83);
       rune.rotation.z = (hash2(col, r) - 0.5) * 1.3;
       g.add(rune);
       MOON_DOOR.parts.push(rune); // carved on the door — it sinks with it
@@ -1665,7 +1690,7 @@ function createWaterfall(group, colliders) {
     MOON_STEPS.push({ w, z0: z - 0.8, z1: z + 0.8, top: y + 0.25 });
   }
 
-  // (no sign inside the Hollow — it speaks for itself)
+  moonGarden(g,meshAt,hollowBrookX,MOON_DOOR,innerPool,WIND.uTime);
 
   // — 📖 PIP'S JOURNAL: a little open book waiting on a reading rock
   //   beside the glowing pool (walk up and press E to read Entry One) —
@@ -1956,34 +1981,7 @@ export const ANIMAL_HEIGHTS = {
   woodpecker: 0.6,
   snake: 0.4,
 };
-// Per-model facing fix, measured from lineup renders: most Poly-by-Google
-// quadrupeds face -X (turn them +90°), the raccoon faces -Z (turn 180°),
-// and the fox/wolf/bear/bobcat/owl already face +Z.
-const QT = Math.PI / 2;
-export const ANIMAL_YAW = {
-  rabbit: QT,
-  hedgehog: QT,
-  raccoon: Math.PI,
-  porcupine: QT,
-  squirrel: QT,
-  deer: QT,
-  mule_deer: QT,
-  river_otter: QT,
-  turtle: QT,
-  bluebird: QT,
-  hummingbird: QT,
-  trout: QT,
-  badger: QT,
-  coyote: QT,
-  beaver: QT,
-  moose: QT,
-  turkey: QT,
-  bison: QT,
-  muskrat: QT,
-  woodpecker: QT,
-  snake: QT,
-};
-
+export { ANIMAL_YAW };
 export function buildAnimal(name) {
   const g = new THREE.Group();
   getBaseModel("/models/animals/" + name + ".glb").then((base) => {
@@ -2328,24 +2326,6 @@ function buildFish(tint) {
     g.add(eye);
   }
   g.userData.tail = tail;
-  return g;
-}
-
-function buildFrog() {
-  const g = new THREE.Group();
-  const skin = FUR(0x5a8a3a);
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), skin);
-  body.scale.set(1.1, 0.7, 1.2);
-  body.position.y = 0.1;
-  g.add(body);
-  for (const sx of [-1, 1]) {
-    const bump = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), skin);
-    bump.position.set(sx * 0.07, 0.19, 0.08);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 5), FUR(0x14100a));
-    eye.position.set(sx * 0.07, 0.21, 0.11);
-    g.add(bump, eye);
-  }
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
 
@@ -2794,6 +2774,7 @@ export function updateOutsideFX(time, center, night = 0, rain = 0) {
     puff.material.opacity = 0.55 * (1 - k);
   }
   WIND.uTime.value = time;
+  waterMat.uniforms.uDark.value=night*.86+rain*.12;
   if (leafUniforms) leafUniforms.uCenter.value.copy(center);
   if (pollenUniforms) {
     pollenUniforms.uCenter.value.copy(center);
@@ -2811,7 +2792,7 @@ export function updateOutsideFX(time, center, night = 0, rain = 0) {
 }
 
 // ---- shared materials ----
-const grassMat = new THREE.MeshStandardMaterial({ color: 0x6aa83f, roughness: 1, flatShading: true });
+const grassMat = new THREE.MeshStandardMaterial({ color: 0x94aa43, roughness: 1, flatShading: true });
 // A tiling detail texture for the ground: thousands of tiny blade strokes and
 // dirt flecks in near-neutral tones, so the vertex colors keep the hue while
 // the texture adds up-close realism (and bump for the light to catch).
@@ -2857,11 +2838,11 @@ groundDetail.repeat.setScalar(Math.round(((46 * OUTDOOR_SCALE + 40) * 2) / 9));
 
 // The terrain uses per-vertex colors (green flats, browner slopes) multiplied
 // by the detail texture, plus a bump so the grass catches the light.
-const groundMat = new THREE.MeshStandardMaterial({
+const groundMat = new THREE.MeshLambertMaterial({
   vertexColors: true,
   map: groundDetail,
   bumpMap: groundDetail,
-  bumpScale: 0.35,
+  bumpScale: 0.12,
   roughness: 1,
   flatShading: true, // chunky faceted low-poly, like the concept art
 });
@@ -2877,6 +2858,7 @@ const waterMat = new THREE.ShaderMaterial({
   side: THREE.DoubleSide, // the winding creek ribbon must show from any bend
   uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), {
     uTime: WIND.uTime, // shared clock (assigned after clone so it stays shared)
+    uDark: {value:0},
     uIce: { value: 0 }, // ❄️ 0 = water, 1 = frozen solid (winter)
   }),
   vertexShader: /* glsl */ `
@@ -2891,6 +2873,7 @@ const waterMat = new THREE.ShaderMaterial({
       vec4 wp = modelMatrix * vec4(position, 1.0);
       // little rolling swells (stilled when it freezes)
       wp.y += sin(uTime * 1.2 + wp.x * 0.22 + wp.z * 0.18) * 0.12 * (1.0 - abs(aSide)) * (1.0 - uIce);
+      wp.y+=.053*sin(wp.z*2.3+wp.x*.85+uTime*2.)*sin(wp.x*1.3+uTime)*(1.-abs(aSide))*(1.-uIce);
       vWp = wp.xyz;
       vec4 mvPosition = viewMatrix * wp;
       gl_Position = projectionMatrix * mvPosition;
@@ -2900,6 +2883,7 @@ const waterMat = new THREE.ShaderMaterial({
   fragmentShader: /* glsl */ `
     #include <fog_pars_fragment>
     uniform float uTime;
+    uniform float uDark;
     uniform float uIce;
     varying vec3 vWp;
     varying float vSide;
@@ -2907,7 +2891,14 @@ const waterMat = new THREE.ShaderMaterial({
       float w1 = sin(vWp.x * 0.35 + uTime * 1.3) * sin(vWp.z * 0.28 + uTime * 0.9);
       float w2 = sin(vWp.x * 1.1 - uTime * 2.0 + vWp.z * 0.9);
       float m = 0.5 + 0.32 * w1 + 0.18 * w2;
-      vec3 col = mix(vec3(0.02, 0.34, 0.42), vec3(0.30, 0.78, 0.78), m);
+      float shore=smoothstep(.35,1.,abs(vSide)+.13*w1);
+      vec3 col=mix(vec3(.009,.134,.31),vec3(.038,.47,.56),m);
+      col=mix(col,vec3(.24,.73,.65),shore*.78);
+      vec3 eye=normalize(cameraPosition-vWp);
+      float skim=pow(1.-abs(eye.y),4.);
+      float ripple=sin(vWp.z*5.+w1*4.+uTime*2.+vWp.x*.68);
+      col=mix(col,vec3(.51,.77,1.),skim*(.35+.17*ripple));
+      col+=vec3(.48,.71,.84)*smoothstep(.91,1.,ripple)*smoothstep(.38,.87,w1);
       // sun glitter: two waves at unrelated frequencies so the sparkles
       // scatter naturally instead of forming a polka-dot grid
       float sp1 = sin(vWp.x * 2.3 + uTime * 2.6) * sin(vWp.z * 2.1 - uTime * 2.2);
@@ -2924,6 +2915,7 @@ const waterMat = new THREE.ShaderMaterial({
         ice = mix(ice, vec3(1.0), crack * 0.7);
         col = mix(col, ice, uIce);
       }
+      col*=mix(vec3(1.),vec3(.042,.087,.21),uDark);
       gl_FragColor = vec4(col, mix(0.92, 1.0, uIce));
       #include <fog_fragment>
       #include <tonemapping_fragment>
@@ -2993,8 +2985,8 @@ function buildPlace(kind, entry) {
   } else if (kind === "well") {
     const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 1.0, 14, 1, true), stoneMat);
     ring.position.y = 0.5;
-    const water = new THREE.Mesh(new THREE.CircleGeometry(0.85, 14), waterMat);
-    water.rotation.x = -Math.PI / 2; water.position.y = 0.45;
+    const water = new THREE.Mesh(poolVolume(.85,.8), waterMat);
+    water.position.y = 0.45;
     g.add(ring, water);
     for (const sx of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.6, 6), barkMat);
@@ -3141,7 +3133,7 @@ function buildPlace(kind, entry) {
       seat.position.set(nx, 0.63, nz);
       const cushion = new THREE.Mesh(
         new THREE.CylinderGeometry(0.3, 0.32, 0.07, 8),
-        new THREE.MeshStandardMaterial({ color: 0x6aa83f, roughness: 1, flatShading: true })
+        new THREE.MeshStandardMaterial({ color: 0x94aa43, roughness: 1, flatShading: true })
       );
       cushion.position.set(nx, 0.87, nz);
       g.add(seat, cushion);
@@ -3324,8 +3316,6 @@ function buildPlace(kind, entry) {
       ]);
     }
     const verts = [];
-    const sides = []; // -1 = left bank, +1 = right bank (drives edge foam)
-    const idx = [];
     for (let i = 0; i <= SEGS; i++) {
       const [x, z] = path[i];
       const [px, pz] = path[Math.max(0, i - 1)];
@@ -3342,20 +3332,9 @@ function buildPlace(kind, entry) {
         const wx = x + lx * half * s;
         const wz = z + lz * half * s;
         verts.push(wx, level, wz);
-        sides.push(s);
-      }
-      if (i < SEGS) {
-        const a = i * 2;
-        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
       }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
-    geo.setAttribute("aSide", new THREE.Float32BufferAttribute(sides, 1));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    g.add(new THREE.Mesh(geo, waterMat));
-
+    g.add(new THREE.Mesh(riverVolume(verts), waterMat));
     // 🌉 A little wooden plank bridge across the middle of the creek —
     // rope rails, weathered posts, just wide enough for a brave mouse.
     const mid = path[Math.floor(SEGS / 2)];
@@ -3601,7 +3580,8 @@ function getBaseModel(url) {
       // size it by its KIND (trees tall, pebbles tiny) and stand it on the ground
       const size = new THREE.Vector3();
       new THREE.Box3().setFromObject(m).getSize(size);
-      // let living things sway in the wind (in the model's own units)
+      const animal = url.match(/models\/animals\/([^/]+)\.glb$/);
+      if (animal) applyCoat(m, animal[1], ANIMAL_YAW[animal[1]]);
       applyWind(m, url, size.y || 1);
       m.scale.setScalar(targetHeightFor(url) / (size.y || 1));
       const b2 = new THREE.Box3().setFromObject(m);
@@ -3681,18 +3661,19 @@ export function buildOutside(layout) {
   // The plane lies in its own XY; after we rotate it flat, a vertex (px, py)
   // ends up at world (px, height, -py) — so sample the terrain accordingly.
   for (let i = 0; i < gp.count; i++) {
-    gp.setZ(i, terrainHeight(gp.getX(i), -gp.getY(i)));
+    const x=gp.getX(i),z=-gp.getY(i);
+    gp.setZ(i,ridgeHeight(x,z,terrainHeight(x,z),valueNoise));
   }
   groundGeo.computeVertexNormals();
 
   // Paint it: lush green on the flats, browner as slopes get steeper, with a
   // little noisy patchiness so the huge field isn't one dead-flat color.
-  const green = new THREE.Color(0x6aa83f);
-  const dryGreen = new THREE.Color(0x577f34);
+  const green = new THREE.Color(0x94aa43);
+  const dryGreen = new THREE.Color(0x346343);
   const dirt = new THREE.Color(0x6b5030);
-  const rock = new THREE.Color(0x8a877e); // chunky mountain stone
+  const rock = new THREE.Color(0x656981); // chunky mountain stone
   const snow = new THREE.Color(0xf2f5f8); // the white caps
-  const mud = new THREE.Color(0x54452e); // wet earth along the creek
+  const mud = new THREE.Color(0x787355); // wet earth along the creek
   // sample the creek's path so the banks can darken with damp
   const layoutForBanks = layout && layout.length ? layout : DEFAULT_LAYOUT;
   const creekLm = layoutForBanks.find((e) => e.kind === "creek");
@@ -3718,12 +3699,13 @@ export function buildOutside(layout) {
     // so the Z component of the normal is how flat this spot is.
     const steep = 1 - nrm.getZ(i); // 0 flat -> ~1 on a cliff
     const patch = valueNoise(gp.getX(i) * 0.03, -gp.getY(i) * 0.03); // 0..1
-    c.copy(green).lerp(dryGreen, patch * 0.6); // gentle green variation
+    c.copy(green).lerp(dryGreen, smooth(.11,.9,patch)*.91); // gentle green variation
     c.lerp(dirt, Math.min(1, steep * 3.2)); // slopes show bare earth
     // altitude bands: green foothills -> bare rock -> snow caps
     const alt = gp.getZ(i); // displaced height of this vertex
     c.lerp(rock, smooth(55, 130, alt));
-    c.lerp(snow, smooth(200, 300, alt));
+    const line=152+patch*72+steep*82;
+    c.lerp(snow,smooth(line-37,line+16,alt));
     // damp mud along the creek banks
     if (bankPts.length) {
       const vx = gp.getX(i);
@@ -3737,6 +3719,7 @@ export function buildOutside(layout) {
         c.lerp(mud, (1 - smooth(15, 30, Math.sqrt(dMin))) * 0.85);
       }
     }
+    if(isHollow(gp.getX(i),-gp.getY(i)))c.setHex(0x232940);
     colors[i * 3] = c.r;
     colors[i * 3 + 1] = c.g;
     colors[i * 3 + 2] = c.b;
@@ -3747,6 +3730,7 @@ export function buildOutside(layout) {
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   group.add(ground);
+  distantPeaks(group,hash2);
 
   // --- Home from outside: a COZY COTTAGE (round, thatched, smoke curling) ---
   {
@@ -3835,8 +3819,29 @@ export function buildOutside(layout) {
   const logLenHalfWorld = 13.5; // the school log's half-length (world units)
   const objects = [];
   const colliders = []; // { x, z, r } the mouse must walk around
+  // 🌲 Fill every biome with dense instanced growth (forests! thickets!) —
+  // colliders for all of it get pushed into the same array main.js reads.
+  const landmarks = useLayout.filter((e) => e.kind);
+  const canopy=canopyMap(groundSize);
+  woodland=woodlandHabitat();
+  for(const p of useLayout){
+    if(p.kind==='log')woodland.add(p.x,p.z,3,22);
+    if(/tree|pine_/i.test(p.modelUrl||''))woodland.add(p.x,p.z,3*(p.scale||1),13*(p.scale||1));
+  }
+  fillBiomes(group,colliders,landmarks,canopy.shade);
+  for(const p of useLayout)if(p.modelUrl&&/tree|pine_/i.test(p.modelUrl))canopy.shade(p.x,p.z,13*(p.scale||1));
+  canopy.shade(EVERBOUGH_POS.x,EVERBOUGH_POS.z,52);
+  groundMat.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',
+      '#include <aomap_fragment>\n reflectedLight.directDiffuse *= texture2D(aoMap,vAoMapUv).rgb;');
+  };
+  groundMat.aoMap=canopy.texture;
+  groundMat.aoMapIntensity=.97;
+  groundMat.needsUpdate=true;
+
   for (const entry of useLayout) {
     if (entry.kind === "bump") continue; // sculpted terrain, not an object
+    if (/mushroom/i.test(entry.modelUrl||"")&&!mushroomSite(entry.x,entry.z))continue;
     if (entry.modelUrl && isHollow(entry.x, entry.z)) continue; // no stray trees in the Hollow
     const root = buildObject(entry);
     group.add(root);
@@ -3895,11 +3900,6 @@ export function buildOutside(layout) {
       }
     }
   }
-
-  // 🌲 Fill every biome with dense instanced growth (forests! thickets!) —
-  // colliders for all of it get pushed into the same array main.js reads.
-  const landmarks = useLayout.filter((e) => e.kind);
-  fillBiomes(group, colliders, landmarks);
 
   // 🎨 Dress the world like the concept art: snow-capped crags, boulders,
   // giant toadstools, daisies, lupines, and Everbough itself.
@@ -3970,6 +3970,21 @@ function createGrassFields(group) {
     { url: "/models/nature/Grass_Wispy_Tall.gltf", count: 4200, cell: 6, radius: 150, sMin: 0.22, sVar: 0.22 },
     { url: "/models/nature/Grass_Common_Short.gltf", count: 3200, cell: 5, radius: 115, sMin: 0.35, sVar: 0.3 },
   ];
+  // The same hashed grid as the swaying grasses, with clustered wildflowers.
+  for(const [ki,name,cell,radius,min,spread] of [
+    [3,'leaf',1.52,32,.48,.82],[4,'sun',2.3,38,.52,.68],
+    [5,'bell',2.5,33,.41,.52],[6,'cap',3.45,36,.57,.83],
+    [7,'fern',1.87,28,.65,.94],[8,'moss',3.5,36,.6,1.4]
+  ]){
+    const mat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+    if(name!=='cap'&&name!=='moss')addWind(mat,.061,1);
+    const count=Math.ceil(2*Math.PI*(radius/cell)**2)+40;
+    const inst=new THREE.InstancedMesh(wayside(name),mat,count);
+    inst.frustumCulled=false;inst.receiveShadow=true;inst.count=0;
+    inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    group.add(inst);
+    grassFields.push({inst,ki,cell,radius,count,sMin:min,sVar:spread,lastX:1e9,lastZ:1e9});
+  }
   KINDS.forEach((kind, ki) => {
     getBaseModel(kind.url).then((base) => {
       base.updateMatrixWorld(true);
@@ -4084,18 +4099,14 @@ function paintGeo(geo, hex) {
   return geo;
 }
 
-/** A jagged low-poly rock: jittered icosahedron folded upward (sits on y=0). */
+// Shared corners keep the basalt watertight, including under the moss.
 function cragGeometry(seed) {
-  const geo = new THREE.IcosahedronGeometry(1, 1);
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const j = 1 + (hash2(i * 3.1 + seed, i * 1.7 - seed) - 0.5) * 0.55;
-    p.setXYZ(
-      i,
-      p.getX(i) * j,
-      Math.abs(p.getY(i)) * (1.1 + hash2(i * 0.7, seed + 2.2) * 0.55),
-      p.getZ(i) * j
-    );
+  const geo=new THREE.CylinderGeometry(.76,1.14,1.19,8,3).translate(0,.395,0);
+  const p=geo.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    const k=.91+.21*hash2(Math.round(x*100)+seed,Math.round(z*100));
+    p.setXYZ(i,x*k+.15*y*Math.sin(seed),y+.049*x,z*k);
   }
   geo.computeVertexNormals();
   return geo;
@@ -4148,28 +4159,7 @@ function toadstoolGeometry() {
 
 /** A chunky white daisy with a yellow heart. */
 function daisyGeometry() {
-  const parts = [];
-  parts.push(paintGeo(new THREE.CylinderGeometry(0.035, 0.045, 0.62, 6).translate(0, 0.31, 0), 0x4a7a34));
-  const petals = new THREE.TorusGeometry(0.2, 0.1, 6, 10);
-  petals.scale(1, 1, 0.32);
-  petals.rotateX(-Math.PI / 2);
-  petals.translate(0, 0.64, 0);
-  parts.push(paintGeo(petals, 0xf2efe4));
-  parts.push(paintGeo(new THREE.SphereGeometry(0.12, 8, 6).translate(0, 0.66, 0), 0xe8c33a));
-  return mergeGeometries(parts, false);
-}
-
-/** A purple lupine spike. */
-function lupineGeometry() {
-  const parts = [];
-  parts.push(paintGeo(new THREE.CylinderGeometry(0.04, 0.05, 0.75, 6).translate(0, 0.37, 0), 0x4a7a34));
-  for (let i = 0; i < 9; i++) {
-    const t = i / 8;
-    const bud = new THREE.SphereGeometry(0.13 - t * 0.07, 7, 5);
-    bud.translate((i % 2 ? 0.05 : -0.05) * (1 - t), 0.55 + t * 0.6, (i % 3 ? 0.04 : -0.04) * (1 - t));
-    parts.push(paintGeo(bud, i % 2 ? 0x8a6ac9 : 0x9d7fd6));
-  }
-  return mergeGeometries(parts, false);
+  return wayside('sun');
 }
 
 /** Drop `list` placements of a merged geometry as one instanced mesh. */
@@ -4200,7 +4190,7 @@ function scatterMerged(group, colliders, geo, list, collideK, matOpts = {}) {
 function decorateWorld(group, colliders, landmarks) {
   const maze = landmarks.find((l) => l.kind === "tallgrass");
   const log = landmarks.find((l) => l.kind === "log");
-  const well = landmarks.find((l) => l.kind === "well");
+
 
   // --- red spotted toadstools (some giant, like the picture) ---
   {
@@ -4215,18 +4205,19 @@ function decorateWorld(group, colliders, landmarks) {
         const d = Math.hypot(x, z);
         if (d < 50 || d > WORLD_RADIUS * 0.82) continue;
         const b = biomeAt(x, z);
-        if (b !== "pine" && b !== "berry") continue;
+        if (b !== "pine" || !mushroomSite(x,z)) continue;
         const s = 1 + hash2(gx * 2.2, gz * 6.1) * 1.6;
         list.push({ x, y: terrainHeight(x, z), z, s, rot: hash2(gx, gz) * Math.PI * 2 });
       }
     }
-    // a few GIANTS near the Fallen Log and the Old Well
-    for (const home of [log, well]) {
+    // A few larger caps where the fallen log rots
+    for (const home of [log]) {
       if (!home) continue;
       for (let i = 0; i < 3; i++) {
         const a = i * 2.1 + 0.6;
-        const x = home.x + Math.cos(a) * (26 + i * 9);
-        const z = home.z + Math.sin(a) * (24 + i * 7);
+        const x = home.x + Math.cos(a) * (12 + i * 3);
+        const z = home.z + Math.sin(a) * (12 + i * 3);
+        if(isWater(x,z)||isHollow(x,z))continue;
         list.push({ x, y: terrainHeight(x, z), z, s: 3.2 + i * 0.7, rot: a });
       }
     }
@@ -4251,7 +4242,7 @@ function decorateWorld(group, colliders, landmarks) {
         list.push({ x, y: terrainHeight(x, z), z, s, rot: h * 40 });
       }
     }
-    scatterMerged(group, colliders, geo, list, 0);
+    scatterMerged(group, colliders, geo, list, 0,{side:THREE.DoubleSide});
   };
   flowerScatter(daisyGeometry(), 11.3);
   // (the giant purple lupines were retired by royal decree 🐭)
@@ -4418,6 +4409,14 @@ function refillGrassField(field, cx, cz) {
         const x = gx * cell + (h1 - 0.5) * cell;
         const z = gz * cell + (h2 - 0.5) * cell;
         if (Math.hypot(x - cx, z - cz) > radius) continue;
+        if(ki>=3){
+          const patch=valueNoise(x*.128+ki*3,z*.128);
+          if(patch<(ki===3?.36:ki===6?.69:.57))continue;
+          if(ki===6&&(h2>.32||!mushroomSite(x,z)))continue;
+          if(ki===7&&!woodland.sheltered(x,z)&&!isWater(x+6,z)&&!isWater(x-6,z))continue;
+          if(ki===8&&h2>.43)continue;
+          if((ki===4||ki===5)&&woodland.sheltered(x,z)&&h2>.22)continue;
+        }
         const dHome = Math.hypot(x, z);
         if (dHome < MOUND_RADIUS + 3 || dHome > WORLD_RADIUS) continue;
         if (isWater(x, z) || isHollow(x, z)) continue; // no tufts in the water (or the Hollow)
@@ -4425,7 +4424,7 @@ function refillGrassField(field, cx, cz) {
         if (SCHOOL_POS && Math.abs(x - SCHOOL_POS.x) < 15 && Math.abs(z - SCHOOL_POS.z) < 5.4) continue;
         const s = field.sMin + hash2(gx + k * 11.7, gz * 1.9 - ki) * field.sVar;
         _gq.setFromAxisAngle(_gup, h1 * Math.PI * 2);
-        _gm4.compose(_gpos.set(x, terrainHeight(x, z), z), _gq, _gscl.set(s, s, s));
+        _gm4.compose(_gpos.set(x, ki>=3?groundMeshHeight(x,z)-.025:terrainHeight(x,z), z), _gq, _gscl.set(s, s, s));
         inst.setMatrixAt(placed++, _gm4);
         if (placed >= count) break outer;
       }
@@ -4703,6 +4702,7 @@ function refillLitter(cx, cz, force = false) {
           break;
         }
       }
+      if((kind==="mushroom"||kind==="medshroom")&&!mushroomSite(x,z))kind="twig";
       const inst = litter.meshes[kind];
       const i = counts[kind];
       if (i >= LITTER_CAP) continue;

@@ -1,7 +1,7 @@
 import type { Page } from "@/types";
 import type { ShelfDef } from "@/types/category";
 import type { Codex } from "@/data/Codex";
-import { getCategory, canonLabel } from "@/data/registry";
+import { getCategory, canonLabel } from "../data/registry";
 import type { Block } from "@/engine/pageRender";
 
 /**

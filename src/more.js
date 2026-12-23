@@ -16,7 +16,7 @@ import { inflate, bought, cost as priceNow } from "./economy.js";
 import { playCutscene } from "./cutscene.js";
 import { glowTexture } from "./phase2.js";
 import { buildThistle } from "./outside.js";
-import { cityState, saveCity, openCard, closeCard, registerKeepsake } from "./cityLife.js";
+import { equipPurchase, cityState, saveCity, openCard, closeCard, registerKeepsake } from "./cityLife.js";
 import { bagFood } from "./food.js";
 import { powerText } from "./powers.js";
 import { CLOUD } from "./questZones.js";
@@ -196,7 +196,7 @@ export function initMore(ctx) {
         return `<div class="item"><span class="ic">🏠</span><span class="nm">${st.name}<small>from ${st.from} · ${st.job}</small><small>${has ? "✓ lives here!" : "build a house: " + cost}</small></span>${has ? "" : `<button data-s="${i}" ${can ? "" : "disabled"}>build</button>`}</div>`;
       }).join("")}
       ${n >= 3 ? `<div style="text-align:center;margin-top:8px"><button id="vname">✏️ ${V.name ? "Rename" : "Name"} your village</button></div>` : `<div class="coins">Three neighbours, and you can name your village!</div>`}
-      <div class="msg">${msg}</div><div class="close">Esc — close · O — open this board from anywhere in the forest</div></div>`,
+      <div class="msg">${msg}</div><div class="close">E — close · O — open this board from anywhere in the forest</div></div>`,
       (el) => {
         el.querySelectorAll("button[data-s]").forEach((b) => (b.onclick = () => {
           const st = SETTLERS[+b.dataset.s];
@@ -509,7 +509,7 @@ export function initMore(ctx) {
       <span style="font:900 16px 'Trebuchet MS',sans-serif;min-width:110px;color:#fff;letter-spacing:2px">${flute.all.slice(-6).join(" ") || "play!"}</span>
       <span style="font-size:13px;color:#e8d4a8;flex-basis:100%;text-align:center">${songs}</span>
       ${flute.msg ? `<span style="color:#a8ffb8;font-weight:900">${flute.msg}</span>` : ""}
-      <button id="ww-flute-x" style="border:0;border-radius:9px;padding:5px 10px;background:#8a3a2a;color:#fff;font:900 13px 'Trebuchet MS',sans-serif;cursor:pointer">✕ Put away (Esc)</button>`;
+      <button id="ww-flute-x" style="border:0;border-radius:9px;padding:5px 10px;background:#8a3a2a;color:#fff;font:900 13px 'Trebuchet MS',sans-serif;cursor:pointer">✕ Put away (E)</button>`;
     fEl.style.display = "flex";
     fEl.querySelector("#ww-flute-x").onclick = closeFlute;
   }
@@ -521,7 +521,7 @@ export function initMore(ctx) {
         else openFlute();
         return;
       }
-      if (e.code === "Escape") {
+      if ((e.code === "Escape" || e.code === "KeyE")) {
         if (flute) closeFlute();
         contest = null;
         drawContest();
@@ -672,7 +672,7 @@ export function initMore(ctx) {
       <div style="text-align:center"><button id="mgo" style="font:bold 17px system-ui;padding:8px 22px">🎼 I'm ready — start!</button></div>`
       : `<p style="font:14px Georgia">“Every Moonkeeper should carry a song! You need a reed flute to play in my contest — just 15 coins.”</p>
       <div style="text-align:center"><button id="mbuy" ${S.coins < priceNow(15, "flute") ? "disabled" : ""}>🪈 Buy a Reed Flute (🪙 ${priceNow(15, "flute")})</button></div>`}
-      <div class="close">Esc — leave · U — play your flute anywhere</div></div>`,
+      <div class="close">E — leave · U — play your flute anywhere</div></div>`,
       (el) => {
         const b = el.querySelector("#mbuy");
         if (b) b.onclick = () => {
@@ -719,7 +719,7 @@ export function initMore(ctx) {
       <div style="margin-bottom:6px;color:#d8c8ff">${C.phase === "play" ? `Note ${Math.min(C.heard.length + 1, C.tune.length)} of ${C.tune.length} — press its number:` : C.phase === "listen" ? "Remember the colors and numbers — they'll hide on your turn!" : ""}</div>
       <div>${[1, 2, 3, 4].map((n) => `<button data-n="${n}" ${C.phase === "play" ? "" : "disabled"} style="width:92px;height:72px;margin:5px;border:0;border-radius:14px;background:${NOTE_COL[n]};color:#fff;font:bold 26px system-ui;cursor:pointer;opacity:${C.phase === "play" ? 1 : 0.45}">${n}<div style="font:12px system-ui">${["", "red", "yellow", "green", "blue"][n]}</div></button>`).join("")}</div>
       <div style="min-height:22px;margin-top:8px;color:#a8ffb8;font-weight:bold">${msg}</div>
-      <div style="font:12px system-ui;color:#b8a8d8;margin-top:4px">${C.phase === "done" ? "Talk to Bard Lilting to play again · Esc — close" : "Esc — stop the contest"}</div>`;
+      <div style="font:12px system-ui;color:#b8a8d8;margin-top:4px">${C.phase === "done" ? "Talk to Bard Lilting to play again · E — close" : "E — stop the contest"}</div>`;
     cEl.querySelectorAll("button[data-n]").forEach((b) => (b.onclick = () => contest && contest.phase === "play" && contestNote(+b.dataset.n)));
   }
   function nextRound() {
@@ -896,7 +896,7 @@ export function initMore(ctx) {
       `<div class="card" style="max-height:84vh;overflow:auto"><h3>🏆 Titles & Badges</h3><div class="coins">${Object.keys(S.badges).length}/${BADGES.length} earned · click one to wear it</div>
       ${BADGES.map((b) => `<div class="item" style="${S.badges[b.key] ? "" : "opacity:.45"}"><span class="ic">${S.badges[b.key] ? b.icon : "🔒"}</span><span class="nm">${b.name}</span>${S.badges[b.key] ? `<button data-t="${b.key}" ${S.title === b.key ? "disabled" : ""}>${S.title === b.key ? "wearing" : "wear"}</button>` : ""}</div>`).join("")}
       ${ctx.story().p14 && ctx.story().p14.done ? `<div style="text-align:center;margin-top:10px"><button id="ngplus">🌙 Start NEW GAME+ ${window.__wwNGPlus && window.__wwNGPlus() ? `(you've done it ${window.__wwNGPlus()}×)` : ""}</button></div>` : `<div class="coins">🌙 Finish the Road to Silverveil to unlock NEW GAME+</div>`}
-      <div class="close">Y or Esc — close</div></div>`,
+      <div class="close">Y or E — close</div></div>`,
       (el) => {
         el.querySelectorAll("button[data-t]").forEach((x) => (x.onclick = () => {
           S.title = x.dataset.t;
@@ -942,7 +942,7 @@ export function initMore(ctx) {
       openCard(`<div class="card"><h3>🌦️ The Weather Spire</h3><div class="coins">Storm-Keeper Gale · 🪙 ${S.coins}</div>
         <p style="font:14px Georgia">“From up here, I stir the weather for the whole world below. For ${priceNow(25, "weather")} coins, I'll make TODAY special!”</p>
         ${EVENTS.map((e) => `<div class="item"><span class="ic">${e.icon}</span><span class="nm">${e.name}<small>${e.text}</small></span><button data-e="${e.key}" ${S.coins < priceNow(25, "weather") ? "disabled" : ""}>🪙 ${priceNow(25, "weather")}</button></div>`).join("")}
-        <div class="close">Esc — leave</div></div>`, (el) => el.querySelectorAll("button[data-e]").forEach((b) => (b.onclick = () => {
+        <div class="close">E — leave</div></div>`, (el) => el.querySelectorAll("button[data-e]").forEach((b) => (b.onclick = () => {
         S.coins -= priceNow(25, "weather");
         bought("weather");
         S.event = { day: day(), key: b.dataset.e };
@@ -962,7 +962,7 @@ export function initMore(ctx) {
       inflate(goods, (g) => g.name);
       const draw = (msg = "") => openCard(`<div class="card"><h3>☁️ Fluff's Cloud Bakery</h3><div class="coins">🪙 ${S.coins}</div>
         ${goods.map((g, i) => `<div class="item"><span class="ic">${g.icon}</span><span class="nm">${g.name}<small>+${g.heal} ❤️</small></span><button data-g="${i}" ${S.coins < g.price ? "disabled" : ""}>🪙 ${g.price}</button></div>`).join("")}
-        <div class="msg">${msg}</div><div class="close">Esc — leave</div></div>`, (el) => el.querySelectorAll("button[data-g]").forEach((b) => (b.onclick = () => {
+        <div class="msg">${msg}</div><div class="close">E — leave</div></div>`, (el) => el.querySelectorAll("button[data-g]").forEach((b) => (b.onclick = () => {
         const g = goods[+b.dataset.g];
         S.coins -= g.price;
         bought(g.name);
@@ -990,7 +990,7 @@ export function initMore(ctx) {
         const owned = W.keep && (S.owned || {})[W.key];
         return `<div class="item"><span class="ic">${W.icon}</span><span class="nm">${W.name}${W.pack > 1 ? ` ×${W.pack}` : ""}<small>${W.food ? `food · +${W.food.heal} ❤️${W.food.warm ? " · warming" : ""}` : W.pack ? "for your pack" : "a keepsake"}${powerText(W.key) ? ` · <b>${powerText(W.key)}</b>` : ""}</small></span><button data-w="${W.key}" ${owned || S.coins < W.price ? "disabled" : ""}>${owned ? "owned" : "🪙 " + W.price}</button></div>`;
       }).join("")}
-      <div class="msg">${msg}</div><div class="close">Esc — say goodbye</div></div>`, (el) => el.querySelectorAll("button[data-w]").forEach((b) => (b.onclick = () => {
+      <div class="msg">${msg}</div><div class="close">E — say goodbye</div></div>`, (el) => el.querySelectorAll("button[data-w]").forEach((b) => (b.onclick = () => {
       const W = wares.find((x) => x.key === b.dataset.w);
       if (!W || S.coins < W.price) return;
       S.coins -= W.price;
@@ -1000,6 +1000,7 @@ export function initMore(ctx) {
       else if (W.pack) ctx.addToPack(W.name, W.pack);
       else if (W.keep) {
         (S.owned ||= {})[W.key] = true;
+        equipPurchase(W.key);
         if (powerText(W.key)) m += ` ${powerText(W.key)}!`;
       }
       save();

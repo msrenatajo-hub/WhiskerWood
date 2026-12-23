@@ -42,7 +42,7 @@ export function openTravel(dests, onPick) {
   root.innerHTML = `<div class="card"><h3>🛤️ The Moonkeepers' Roads</h3>
     <div class="sub">Where shall we go?</div>
     ${dests.map((d) => `<button class="dest ${d.here ? "here" : ""}" data-id="${d.id}"><span class="ic">${d.icon}</span><span>${d.name}<small>${d.here ? "(you are here)" : d.sub}</small></span></button>`).join("")}
-    <div class="close">Esc — stay here</div></div>`;
+    <div class="close">E — stay here</div></div>`;
   root.querySelectorAll("button.dest").forEach((b) => {
     b.onclick = () => {
       const d = dests.find((x) => x.id === b.dataset.id);
@@ -57,7 +57,7 @@ window.addEventListener(
   "keydown",
   (e) => {
     if (!open) return;
-    if (e.code === "Escape") closeTravel();
+    if ((e.code === "Escape" || e.code === "KeyE")) closeTravel();
     e.stopImmediatePropagation(); // (nothing else while choosing)
   },
   true

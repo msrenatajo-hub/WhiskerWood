@@ -38,8 +38,10 @@ const CHAPTERS = [
     ["Z", "❓ this help book"],
   ]],
   ["🌙 Moonkeeper powers", [
-    ["K", "travel the Moonkeepers' roads (once you're a Moonkeeper)"],
-    ["Waystones / stations", "E to travel the roads"],
+    ["🛤️ The Moonkeepers' Roads", "magic roads between the Great Cities — whoosh, you're there in a blink"],
+    ["🪨 Roadstones", "the glowing waystone in every city, and the relit Moonkeeper stations in the Great Forest. Walk up to one and press E, then click where you want to go"],
+    ["🔍 Only found places", "the roads only reach cities you've FOUND yourself. Lost cities must be reached the hard way first (follow the ⭐ golden trail on your map) — then their road opens forever"],
+    ["K", "open the roads from anywhere (once you're the Moonkeeper)"],
     ["🎈 Balloons", "fly between cities — steer with A/D, W/S, catch ⭐ stars"],
   ]],
   ["🎨 Fun extras", [

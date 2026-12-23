@@ -1,3 +1,4 @@
+import { companion } from "./fauna.js";
 // ------------------------------------------------------------
 //  🐾  PETS — friends who follow you everywhere (no leashes!).
 //
@@ -15,19 +16,8 @@ import { cityState, saveCity, openCard, closeCard } from "./cityLife.js";
 import { splitTint, tintKey, nthTint, tintMeshes } from "./restock.js";
 import { powerText } from "./powers.js";
 
-export const SPECIES = {
-  cat: { icon: "🐱", name: "Cat", price: 30, variants: [["Grey Tabby", 0x8a8a90, 0x5a5a62], ["Orange Tabby", 0xe0904a, 0xb8642a], ["Black Cat", 0x2a2a30, 0x2a2a30], ["White Cat", 0xf4f2ee, 0xf4f2ee]] },
-  hedgehog: { icon: "🦔", name: "Hedgehog", price: 25, variants: [["Brown Hedgehog", 0x6a4a30, 0xd8c0a0], ["Snowy Hedgehog", 0xd8d0c4, 0xf4ece0]] },
-  fox: { icon: "🦊", name: "Fox", price: 40, variants: [["Red Fox", 0xd8682a, 0xf4ece0], ["Arctic Fox", 0xf4f4f8, 0xf4f4f8], ["Silver Fox", 0x6a6a74, 0xd8d8e0]] },
-  wolf: { icon: "🐺", name: "Wolf", price: 45, variants: [["Grey Wolf", 0x7a7a82, 0xd8d8dc], ["White Wolf", 0xeeeef2, 0xffffff], ["Black Wolf", 0x2e2e34, 0x5a5a62]] },
-  owl: { icon: "🦉", name: "Spotted Barn Owl", price: 50, fly: true, variants: [["Barn Owl", 0xd8a868, 0xfaf6ee]] },
-  wren: { icon: "🐦", name: "Winter Wren", price: 20, fly: true, variants: [["Winter Wren", 0x7a5232, 0xb8885a]] },
-  hummingbird: { icon: "🐦", name: "Hummingbird", price: 35, fly: true, variants: [["Ruby-Throat", 0x3a9a5a, 0xd83a4a]] },
-  // (only found in the wild — companions you befriend, never sold: see animals.js)
-  badger: { icon: "🦡", name: "Badger", price: 0, found: true, variants: [["Badger", 0x4a4a50, 0xf0f0f0]] },
-  leopard: { icon: "🐆", name: "Snow Leopard", price: 0, found: true, variants: [["Snow Leopard", 0xeeeef2, 0xffffff]] },
-  babydragon: { icon: "🐲", name: "Baby Dragon", price: 0, found: true, fly: true, variants: [["Baby Dragon", 0xd85a3a, 0xf8c070]] },
-};
+import { SPECIES } from "./petSpecies.js";
+export { SPECIES };
 export const PET_WEAR = {
   bandana: { icon: "🧣", name: "Red Bandana", price: 6, slot: "neck" },
   bluebandana: { icon: "🧣", name: "Blue Bandana", price: 6, slot: "neck" },
@@ -95,193 +85,8 @@ const M = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0
 /** build a pet model. Returns a Group with userData { head, neck, body, legs, wings, tail, fly } */
 export function buildPet(species, variant) {
   const sp = SPECIES[species];
-  const [, main, belly] = sp.variants[variant] || sp.variants[0];
-  const g = new THREE.Group();
-  const u = { legs: [], wings: [], fly: !!sp.fly };
-  if (species === "cat" || species === "fox" || species === "wolf" || species === "badger" || species === "leopard") {
-    const big = species === "wolf" ? 1.25 : species === "fox" ? 1.05 : species === "badger" ? 1.1 : species === "leopard" ? 1.6 : 0.9;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.32 * big, 0.3 * big, 0.6 * big), M(main));
-    body.position.y = 0.38 * big;
-    const head = new THREE.Group();
-    head.position.set(0, 0.6 * big, 0.36 * big);
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.17 * big, 8, 6), M(main));
-    skull.scale.set(1, 0.9, species === "cat" ? 0.95 : 1.1);
-    head.add(skull);
-    const snout = new THREE.Mesh(species === "cat" ? new THREE.SphereGeometry(0.07 * big, 6, 4) : new THREE.ConeGeometry(0.08 * big, 0.2 * big, 6).rotateX(Math.PI / 2), M(belly));
-    snout.position.set(0, -0.04 * big, species === "cat" ? 0.14 * big : 0.2 * big);
-    head.add(snout);
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.025 * big, 5, 4), M(species === "cat" ? 0xe8909a : 0x1a1a1a));
-    nose.position.set(0, -0.02 * big, species === "cat" ? 0.2 * big : 0.3 * big);
-    head.add(nose);
-    for (const sx of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.06 * big, 0.14 * big, 4), M(main));
-      ear.position.set(sx * 0.1 * big, 0.15 * big, -0.02);
-      ear.rotation.z = -sx * 0.25;
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.03 * big, 6, 5), M(species === "cat" ? 0x8ad84a : 0x2a1a0a));
-      eye.position.set(sx * 0.07 * big, 0.03 * big, 0.14 * big);
-      head.add(ear, eye);
-    }
-    // tabby stripes
-    if (species === "cat" && sp.variants[variant] && /Tabby/.test(sp.variants[variant][0])) {
-      for (let k = 0; k < 3; k++) {
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.33 * big, 0.04, 0.07), M(sp.variants[variant][2]));
-        stripe.position.set(0, 0.535 * big, (-0.18 + k * 0.16) * big);
-        g.add(stripe);
-      }
-    }
-    if (species === "leopard") {
-      // grey rosettes all over
-      for (let k = 0; k < 12; k++) {
-        const spot = new THREE.Mesh(new THREE.SphereGeometry(0.035 * big, 5, 4), M(0x5a5a64));
-        spot.position.set((k % 2 ? 1 : -1) * 0.12 * big, (0.42 + (k % 3) * 0.06) * big, (-0.26 + Math.floor(k / 2) * 0.1) * big);
-        g.add(spot);
-      }
-    }
-    if (species === "badger") {
-      // the white stripe down its face and back
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.08 * big, 0.04, 0.62 * big), M(belly));
-      stripe.position.set(0, 0.54 * big, 0);
-      g.add(stripe);
-    }
-    if (species === "fox" || species === "wolf") {
-      const chest = new THREE.Mesh(new THREE.BoxGeometry(0.22 * big, 0.2 * big, 0.08), M(belly));
-      chest.position.set(0, 0.36 * big, 0.31 * big);
-      g.add(chest);
-    }
-    for (const [lx, lz] of [[-0.1, 0.2], [0.1, 0.2], [-0.1, -0.2], [0.1, -0.2]]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08 * big, 0.26 * big, 0.08 * big), M(main));
-      leg.geometry.translate(0, -0.13 * big, 0);
-      leg.position.set(lx * big, 0.26 * big, lz * big);
-      g.add(leg);
-      u.legs.push(leg);
-    }
-    const tail = new THREE.Group();
-    tail.position.set(0, 0.45 * big, -0.3 * big);
-    const t1 = new THREE.Mesh(
-      species === "cat" ? new THREE.CylinderGeometry(0.03 * big, 0.035 * big, 0.38 * big, 5) : new THREE.ConeGeometry(0.09 * big, 0.42 * big, 6),
-      M(main)
-    );
-    t1.position.y = 0.17 * big;
-    tail.add(t1);
-    if (species === "fox") {
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.12, 6), M(0xf4ece0));
-      tip.position.y = 0.4 * big;
-      tail.add(tip);
-    }
-    tail.rotation.x = species === "cat" ? -0.4 : -1.0;
-    g.add(body, head, tail);
-    Object.assign(u, { head, body, tail, neck: { y: 0.55 * big, z: 0.3 * big, r: 0.13 * big }, headTop: 0.16 * big });
-  } else if (species === "hedgehog") {
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 9, 7), M(main));
-    body.scale.set(1, 0.75, 1.2);
-    body.position.y = 0.2;
-    for (let k = 0; k < 26; k++) {
-      const a = k * 2.4;
-      const sp2 = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.14, 4), M(main));
-      const phi = 0.3 + (k % 6) * 0.22;
-      sp2.position.set(Math.cos(a) * Math.sin(phi) * 0.24, 0.2 + Math.cos(phi) * 0.18, -0.05 + Math.sin(a) * Math.sin(phi) * 0.26);
-      sp2.lookAt(sp2.position.x * 3, sp2.position.y * 3, sp2.position.z * 3 - 0.2);
-      sp2.rotateX(Math.PI / 2);
-      g.add(sp2);
-    }
-    const head = new THREE.Group();
-    head.position.set(0, 0.17, 0.24);
-    const face = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 7).rotateX(Math.PI / 2), M(belly));
-    face.position.z = 0.06;
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.025, 5, 4), M(0x1a1a1a));
-    nose.position.z = 0.18;
-    head.add(face, nose);
-    for (const sx of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 5, 4), M(0x1a1a1a));
-      eye.position.set(sx * 0.05, 0.04, 0.06);
-      head.add(eye);
-    }
-    for (const [lx, lz] of [[-0.12, 0.1], [0.12, 0.1], [-0.12, -0.12], [0.12, -0.12]]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.05), M(belly));
-      leg.geometry.translate(0, -0.04, 0);
-      leg.position.set(lx, 0.08, lz);
-      g.add(leg);
-      u.legs.push(leg);
-    }
-    g.add(body, head);
-    Object.assign(u, { head, body, neck: { y: 0.2, z: 0.2, r: 0.12 }, headTop: 0.1 });
-  } else if (species === "babydragon") {
-    // 🐲 a baby dragon (hatched from an egg) — little horns, bat wings, a long tail
-    const s = 1.2;
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.18 * s, 9, 7), M(main));
-    body.scale.set(0.9, 0.95, 1.3);
-    const belly2 = new THREE.Mesh(new THREE.SphereGeometry(0.14 * s, 8, 6), M(belly));
-    belly2.scale.set(0.8, 0.8, 1.2);
-    belly2.position.set(0, -0.04 * s, 0.03 * s);
-    const head = new THREE.Group();
-    head.position.set(0, 0.16 * s, 0.17 * s);
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.12 * s, 9, 7), M(main));
-    skull.scale.set(1, 0.9, 1.2);
-    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.12 * s, 0.08 * s, 0.12 * s), M(main));
-    snout.position.set(0, -0.03 * s, 0.12 * s);
-    head.add(skull, snout);
-    for (const sx of [-1, 1]) {
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.025 * s, 0.1 * s, 5), M(0xf8e8c0));
-      horn.position.set(sx * 0.06 * s, 0.11 * s, -0.03 * s);
-      horn.rotation.x = -0.4;
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.025 * s, 6, 4), M(0xffd040, { emissive: 0xffa020, emissiveIntensity: 0.6 }));
-      eye.position.set(sx * 0.055 * s, 0.03 * s, 0.1 * s);
-      head.add(horn, eye);
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.32 * s, 0.02 * s, 0.2 * s), M(belly, { transparent: true, opacity: 0.9 }));
-      wing.geometry.translate(sx * 0.16 * s, 0, 0);
-      wing.position.set(sx * 0.12 * s, 0.08 * s, 0);
-      g.add(wing);
-      u.wings.push({ m: wing, sx });
-    }
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.06 * s, 0.4 * s, 6).rotateX(-Math.PI / 2), M(main));
-    tail.position.set(0, -0.02 * s, -0.3 * s);
-    g.add(body, belly2, head, tail);
-    Object.assign(u, { head, body, tail, neck: { y: 0.1 * s, z: 0.12 * s, r: 0.1 * s }, headTop: 0.14 * s });
-  } else {
-    // birds
-    const s = species === "owl" ? 1.3 : species === "wren" ? 0.6 : 0.55;
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.16 * s, 9, 7), M(main));
-    body.scale.set(0.9, 1.1, 1.1);
-    const head = new THREE.Group();
-    head.position.set(0, 0.17 * s, 0.05 * s);
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.12 * s, 9, 7), M(main));
-    head.add(skull);
-    if (species === "owl") {
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.11 * s, 14), M(belly, { side: THREE.DoubleSide }));
-      disc.position.z = 0.1 * s;
-      disc.scale.y = 1.15;
-      head.add(disc);
-      for (let k = 0; k < 7; k++) {
-        const spot = new THREE.Mesh(new THREE.SphereGeometry(0.012 * s, 4, 3), M(0x4a3020));
-        spot.position.set(Math.cos(k * 2.1) * 0.1 * s, -0.05 * s + Math.sin(k * 1.3) * 0.1 * s, 0.13 * s);
-        g.add(spot);
-      }
-    }
-    if (species === "hummingbird") {
-      const throat = new THREE.Mesh(new THREE.SphereGeometry(0.07 * s, 6, 5), M(belly, { emissive: belly, emissiveIntensity: 0.3 }));
-      throat.position.set(0, 0.08 * s, 0.1 * s);
-      g.add(throat);
-    }
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.02 * s, (species === "hummingbird" ? 0.3 : 0.07) * s, 5).rotateX(Math.PI / 2), M(species === "owl" ? 0xe8d0a0 : 0x2a2018));
-    beak.position.set(0, -0.01 * s, 0.13 * s + (species === "hummingbird" ? 0.12 * s : 0));
-    head.add(beak);
-    for (const sx of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022 * s, 6, 4), M(0x1a1a1a));
-      eye.position.set(sx * 0.045 * s, 0.02 * s, 0.11 * s);
-      head.add(eye);
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.22 * s, 0.03 * s, 0.14 * s), M(main));
-      wing.geometry.translate(sx * 0.11 * s, 0, 0);
-      wing.position.set(sx * 0.1 * s, 0.03 * s, 0);
-      g.add(wing);
-      u.wings.push({ m: wing, sx });
-    }
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08 * s, 0.02 * s, 0.14 * s), M(main));
-    tail.position.set(0, -0.04 * s, -0.16 * s);
-    g.add(body, head, tail);
-    Object.assign(u, { head, body, tail, neck: { y: 0.08 * s, z: 0.06 * s, r: 0.1 * s }, headTop: 0.12 * s });
-  }
-  g.userData = u;
-  return g;
+  const [name, coat, belly] = sp.variants[variant] || sp.variants[0];
+  return companion(species, coat, belly, name);
 }
 
 /** dress a pet in its clothes */

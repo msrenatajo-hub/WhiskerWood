@@ -109,6 +109,7 @@ export function initSkating(env) {
       const parts = [];
       for (const hip of [q.userData.legL, q.userData.legR]) {
         const g = iceSkate(L.color, L.ribbon);
+        g.userData.skating=true;
         const knee = hip.userData.knee;
         g.position.y = -153 * .9 / 668;
         knee.add(g);
