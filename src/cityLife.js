@@ -2922,6 +2922,24 @@ if (oldAcorn && splitTint(oldAcorn)[0] === "acornpendant") {
   delete S.wornBy.reedmere.neck;
   if (S.owned[oldAcorn]) (S.wornBy.golden ||= {}).neck ||= oldAcorn;
 }
+// 💍 JEWELRY goes anywhere — pendants, necklaces, earrings, bracelets, rings…
+// no matter which city (or shop) it came from. (Clothes still stay home.)
+const JEWEL_RX = /pendant|necklace|earring|bracelet|anklet|brooch|locket|bangle|ring$|charm|amulet|choker/i;
+const isJewelry = (k) => {
+  const b = splitTint(k)[0], w = WEAR[b];
+  return !!w && (["ring", "ankle", "pin"].includes(w.slot) || JEWEL_RX.test(b) || JEWEL_RX.test(w.name || ""));
+};
+for (const k of Object.keys(WEAR_CITY)) if (isJewelry(k)) WEAR_CITY[k] = "any";
+for (const k of Object.keys(S.owned)) if (WEAR[k] && isJewelry(k)) WEAR_CITY[k] = "any";
+// (jewelry you had on in one city moves to "worn everywhere")
+for (const [c, outfit] of Object.entries(S.wornBy)) {
+  if (c === "any") continue;
+  for (const [slot, k] of Object.entries(outfit)) {
+    if (!isJewelry(k)) continue;
+    delete outfit[slot];
+    (S.wornBy.any ||= {})[slot] ||= k;
+  }
+}
 /** what's being worn right now (only clothes from the city you're in) */
 const wornNow = () => ({ ...((wardrobeCity && S.wornBy[wardrobeCity]) || {}), ...(S.wornBy.any || {}) });
 export function equipPurchase(k){

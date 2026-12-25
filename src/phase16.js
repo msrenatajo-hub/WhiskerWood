@@ -126,10 +126,9 @@ export function initPhase16(api) {
   }
 
   // ---------------------------------------------------------------- ⛵ the silver ship (Sprig points it out)
-  // A little ship on the horizon + a bouncing pop-up pointing right at it.
-  // (The camera looks straight at it, so the pop-up just sits mid-screen.)
+  // A little ship bobbing on the horizon — the camera turns to look at it.
   const SHIP = { x: 34, y: 3, z: -95 };
-  let ship = null, shipPop = null;
+  let ship = null;
   function showShip(c, y) {
     if (!ship) {
       ship = new THREE.Group();
@@ -155,22 +154,8 @@ export function initPhase16(api) {
       c.group.add(ship);
     }
     ship.position.y = y + SHIP.y + Math.sin(performance.now() / 500) * 0.25; // (bobbing on the waves)
-    if (!shipPop) {
-      shipPop = document.createElement("div");
-      shipPop.innerHTML = `<div style="background:rgba(20,28,52,.92);color:#fff;border:2px solid #cfe0ff;border-radius:14px;padding:8px 16px;font:700 17px system-ui;box-shadow:0 0 18px #9fc0ff;white-space:nowrap">⛵ A ship with silver sails!<div style="font:500 13px system-ui;opacity:.85">Where did it come from…?</div></div><div style="font-size:34px;line-height:1;text-shadow:0 0 10px #9fc0ff">⬇️</div>`;
-      shipPop.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-100%);z-index:60;text-align:center;pointer-events:none;animation:shipPopBob 1s ease-in-out infinite alternate";
-      if (!document.getElementById("shipPopCss")) {
-        const css = document.createElement("style");
-        css.id = "shipPopCss";
-        css.textContent = "@keyframes shipPopBob{from{margin-top:-14px}to{margin-top:-4px}}";
-        document.head.appendChild(css);
-      }
-      document.body.appendChild(shipPop);
-    }
   }
   function hideShip() {
-    if (shipPop) shipPop.remove();
-    shipPop = null;
     if (ship) ship.parent && ship.parent.remove(ship);
     ship = null;
   }
