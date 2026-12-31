@@ -1,3 +1,4 @@
+import {spire,spireLife} from "./coralSpire.js";
 // ------------------------------------------------------------
 //  🌅  PHASE 18 — "The Sunrise Lands"
 //
@@ -13,6 +14,8 @@ import { glowTexture } from "./phase2.js";
 import { buildThistle } from "./outside.js";
 import { cityState, saveCity, registerKeepsake } from "./cityLife.js";
 import { SUNRISE } from "./questZones.js";
+import { startTrial, TRIAL_INFO } from "./sunTrials.js";
+import { mesaLife } from "./mesaLife.js";
 
 const glow = (c, s, op = 0.85) => {
   const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: c, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -35,9 +38,21 @@ export function initPhase18(api) {
   const near = (x, z, r = 2.6) => Math.hypot(me().x - x, me().z - z) < r;
   const p18 = () => (st.p18 ||= { started: false, sailed: false, shards: {}, woke: {}, done: false });
   const here = () => (ctx.world() === "city" && ctx.city() ? ctx.city().id : ctx.world());
-  const zone = () => (here() === "sunrise" ? ctx.city() : null);
+  const zone = () => (["sunrise","spire"].includes(here()) ? ctx.city() : null);
+  const cities=Z=>Z.submerged?[spire]:SUNRISE.cities.slice(1);
+  const pool=SUNRISE.cities[0];
+  const reefLife=spireLife({
+    state:p18, position:me, rig:()=>ctx.mouseRig, mouse:buildThistle, move:(x,z,yaw)=>ctx.placePlayer(x,z,yaw), say:text=>ctx.say(text,true),
+    commit:(coins=0)=>{
+      if(coins){const city=C();city.coins=(city.coins||0)+coins;saveCity()}
+      save();redraw();chime();
+    },
+    leave:()=>fadeThrough(()=>{ctx.goCity("sunrise");ctx.placePlayer(pool.x,pool.z+6,0)},.8)
+  });
+  const mesa = mesaLife({ ctx, state: p18, save, chime, redraw, C, saveCity }); // ☀️ getting into (and everything up on) Sunstone Mesa
   let wait = 0;
   let finaleCool = 0;
+  let trial = null; // ☀️ the shard seal being broken right now (sunTrials.js)
 
   function begin() {
     p18().started = true;
@@ -87,7 +102,7 @@ export function initPhase18(api) {
       { dur: 4.2, from: [c.x + 22, y + 14, c.z + 22], look: [c.x, y + 4, c.z], text: WAKE_LINES[c.key], run: () => spawnPeople(Z, c) },
       { dur: 0.4, gameCam: true, end: () => {
         chime();
-        if (n >= 5) finaleCool = 0.5; // (update() plays it once this scene has finished)
+        if(n>=5){finaleCool=.5;if(Z.submerged)ctx.say("All five beacons are lit! Use the south gate ring to surface for the celebration.",true);} // (update() plays it once this scene has finished)
         else ctx.say(`${c.icon} ${c.name} is awake! (${n}/5 lost cities)`, true);
       } },
     ]);
@@ -139,27 +154,52 @@ export function initPhase18(api) {
         ctx.placePlayer(SUNRISE.dock.x, SUNRISE.dock.z - 6, Math.PI);
       }, 1) : sail()) };
     }
+    if (here() === "sunmine") return mesa.interact(ctx.city());
     const Z = zone();
     if (!Z) return null;
-    if (near(SUNRISE.dock.x, SUNRISE.dock.z, 5)) return { label: "sail home to Reedmere ⛵", act: () => fadeThrough(() => ctx.goCity("reedmere"), 1) };
-    for (const c of SUNRISE.cities) {
+    {
+      const ma = mesa.interact(Z);
+      if (ma) return ma;
+    }
+    if (trial) {
+      const ia = trial.interactable(me());
+      if (ia) return ia;
+    }
+    if(Z.submerged){
+      const action=reefLife.interact(Z);
+      if(action)return action;
+    }else if(near(pool.x,pool.z,10.5)){
+      return {label:"Dive to Coral Spire · beware the drowned",act:()=>fadeThrough(()=>{
+        ctx.goCity("spire");
+        ctx.say("Swim through the trench to the city. Dodge the drowned or press E to repel them.",true);
+      },.8)};
+    }
+    if (!Z.submerged && near(SUNRISE.dock.x, SUNRISE.dock.z, 5)) return { label: "sail home to Reedmere ⛵", act: () => fadeThrough(() => ctx.goCity("reedmere"), 1) };
+    for (const c of cities(Z)) {
       const got = (s.shards[c.key] ||= {});
       c.shards.forEach((sp, i) => (Z.cityObjs[c.key].shardObjs[i].visible = !got[i] && !s.woke[c.key]));
       for (let i = 0; i < c.shards.length; i++) {
         const sp = c.shards[i];
         if (got[i] || s.woke[c.key] || !near(sp.x, sp.z, 2.2) || Math.abs(me().y - Z.height(sp.x, sp.z)) > 3) continue;
-        return { label: `pick up ${c.name}'s sun-shard ☀️`, act: () => {
-          got[i] = true;
-          save();
-          redraw();
-          chime();
-          const n = Object.keys(got).length;
-          ctx.say(`☀️ A sun-shard of ${c.name} (${n}/3)${n >= 3 ? " — now relight its beacon in the middle of the city!" : ""}`);
+        if (trial) continue; // (one seal at a time)
+        const T = TRIAL_INFO[c.key];
+        return { label: `break the seal on ${c.name}'s sun-shard ☀️ (${T.icon} ${T.name})`, act: () => {
+          const level = Object.keys(got).length; // (each shard in a city is harder than the last)
+          trial = startTrial({ Z, city: c, shard: sp, level, say: (m) => ctx.say(m, true), onWin: () => {
+            trial = null;
+            got[i] = true;
+            save();
+            redraw();
+            chime();
+            const n = Object.keys(got).length;
+            ctx.say(`☀️ The seal breaks! A sun-shard of ${c.name} (${n}/3)${n >= 3 ? " — now relight its beacon in the middle of the city!" : ""}`, true);
+          } });
+          trial.zone = Z;
         } };
       }
       if (!s.woke[c.key] && Object.keys(got).length >= 3 && near(c.x, c.z, 4.5) && Math.abs(me().y - Z.height(c.x, c.z)) < 3) return { label: `relight ${c.name}'s beacon ${c.icon}`, act: () => wake(c) };
     }
-    return null;
+    return mesa.drink();
   }
 
   // ---------------------------------------------------------------- each frame + the list
@@ -173,13 +213,18 @@ export function initPhase18(api) {
     // (all five awake but the finale never played? play it now)
     // (all five awake but no finale yet? play it — and keep trying until it does)
     finaleCool -= dt;
-    if (Object.keys(s.woke).length >= 5 && !s.done && !ctx.playing() && finaleCool <= 0) {
+    if (here()!=="spire" && Object.keys(s.woke).length >= 5 && !s.done && !ctx.playing() && finaleCool <= 0) {
       finaleCool = 3;
       finale();
     }
+    mesa.update(Math.min(dt, 0.1), ["sunrise", "sunmine"].includes(here()) ? ctx.city() : null);
     const Z = zone();
+    reefLife.update(Z?.submerged&&!ctx.playing()?Z:null,Math.min(dt,.1));
+    if (trial && trial.zone !== Z) (trial.cancel(), (trial = null)); // (left mid-trial — it waits for next time)
     if (!Z) return;
-    for (const c of SUNRISE.cities) {
+    if (trial) trial.update(dt, me());
+    if(Z.diveMark)Z.diveMark.material.color.setHex(s.woke.coral?0xffac98:0x48ffe0);
+    for (const c of cities(Z)) {
       const O = Z.cityObjs[c.key];
       const on = !!s.woke[c.key];
       O.flame.visible = O.halo.visible = O.beam.visible = on;
@@ -195,7 +240,7 @@ export function initPhase18(api) {
     return `<h3>🌅 The Sunrise Lands</h3><ul>
       ${row(s.sailed, "Sail with Marisol from Reedmere's harbour")}
       ${SUNRISE.cities.map((c) => row(s.woke[c.key], `${c.icon} Wake ${c.name} <span class="res">(${Object.keys(s.shards[c.key] || {}).length}/3 shards)</span>`)).join("")}
-    </ul><div class="kit">☀️ each city's dim glow shows where it is · relight its beacon with 3 shards</div>`;
+    </ul>${mesa.panel()}<div class="kit">🪸 Dive at the western tidewell for Coral Spire. Each city seals its shards its own way — break three seals per city to relight its beacon.</div>`;
   }
   return { update, interactable, panelHTML, done: () => !!p18().done };
 }

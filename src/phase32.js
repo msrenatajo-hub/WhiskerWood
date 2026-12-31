@@ -1,3 +1,4 @@
+import {soar,tintScales} from "./greatDragon.js";
 // ------------------------------------------------------------
 //  🏆  PHASE 32 — "Dragon Races: the Sky Cup"
 //
@@ -160,13 +161,7 @@ export function initPhase32(api) {
     ].slice(0, 4 + cup.wild);
     const rivals = RIV.map((R, i) => {
       const g = makeDragon ? makeDragon(2) : new THREE.Group();
-      g.traverse((o) => {
-        if (!o.material || !o.material.color || o.isSprite) return;
-        o.material = o.material.clone();
-        const hsl = {};
-        o.material.color.getHSL(hsl);
-        o.material.color.setHSL(R.hue, R.pale ? 0.35 : Math.min(1, hsl.s + 0.1), R.pale ? Math.min(0.85, hsl.l + 0.35) : hsl.l);
-      });
+      tintScales(g,R.hue,R.pale);
       g.scale.multiplyScalar(0.7);
       Z.group.add(g);
       objs.push(g);
@@ -175,6 +170,7 @@ export function initPhase32(api) {
     });
     // Pip, under you
     const pip = makeDragon ? makeDragon(2) : new THREE.Group();
+    tintScales(pip,.58);
     pip.scale.multiplyScalar(0.7);
     Z.group.add(pip);
     objs.push(pip);
@@ -219,7 +215,8 @@ export function initPhase32(api) {
           R.speed *= 0.5;
         }
       }
-      R.pip.position.set(p.x, p.y - 1.1, p.z);
+      if(R.pip.userData.jaw)soar(R.pip.userData,R.t);
+      R.pip.position.set(p.x, p.y - .52, p.z);
       R.pip.rotation.set(-R.pitch * 0.4, yaw, -turn * 0.35);
     });
     ctx.setFlightCam((dt) => {
@@ -416,6 +413,7 @@ export function initPhase32(api) {
       const u = Math.max(0, rv.d) / K.len;
       const P = pointAt(u), T = tangentAt(u);
       rv.g.position.set(P.x - T.z * rv.lane, P.y + Math.sin(t * 2 + i) * 0.6, P.z + T.x * rv.lane);
+      if(rv.g.userData.jaw)soar(rv.g.userData,t+i);
       rv.g.rotation.set(0, Math.atan2(T.x, T.z), 0);
     }
     // the wind streaks

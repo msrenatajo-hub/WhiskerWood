@@ -136,6 +136,13 @@ export function initPhase17(api) {
       { dur: 1, fadeIn: true, gameCam: true, end: () => ctx.say("🏝️ THE MOONLESS ISLE. Climb the spiral stair round the old lighthouse — and light it!", true) },
     ]);
   }
+  function raiseMoon(Z) {
+    const moon = new THREE.Group();
+    moon.add(new THREE.Mesh(new THREE.SphereGeometry(8, 24, 16), new THREE.MeshBasicMaterial({ color: 0xf4f8ff, fog: false })), glow(0xdfe8ff, 50, 0.6));
+    moon.position.set(0, 0, -120);
+    Z.group.add(moon);
+    Z.moon = moon;
+  }
   function lightIt() {
     const Z = ctx.city();
     const s = p17();
@@ -147,11 +154,7 @@ export function initPhase17(api) {
       } },
       { dur: 4.6, from: [0, T.y + 10, 40], look: [T.x, T.y, T.z], text: "The lighthouse ROARS to life. Its beam sweeps out across the dark sea — and the star chart's stars wink on, one by one, above the island.", run: () => (Z.beam.visible = true) },
       { dur: 4.6, from: [0, T.y + 4, 50], look: [0, T.y + 30, -80], text: "And rising out of the sea, slow and silver and enormous… the island's own MOON. Home at last.", run: () => {
-        const moon = new THREE.Group();
-        moon.add(new THREE.Mesh(new THREE.SphereGeometry(8, 24, 16), new THREE.MeshBasicMaterial({ color: 0xf4f8ff })), glow(0xdfe8ff, 50, 0.6));
-        moon.position.set(0, 0, -120);
-        Z.group.add(moon);
-        Z.moon = moon;
+        raiseMoon(Z);
       }, update: (k) => Z.moon && (Z.moon.position.y = k * 40) },
       { dur: 4.6, from: [6, 4, 30], look: [0, 2, 0], who: "Captain Marisol", text: "“Look at them — every window lit, every mouse outside looking UP. Thistle… you gave a whole island its moon back.”", run: () => Z.islanders.forEach((i) => i.win.material.color.setHex(0xffd8a0)) },
       { dur: 4.6, from: [6, 4, 30], look: [0, 2, 0], who: "Captain Marisol", text: "“But the star chart shows more islands out there. Dark ones. Waiting. The sea is wide, High Moonkeeper — and I think your story is only getting started.”" },
@@ -229,6 +232,17 @@ export function initPhase17(api) {
     if (st.phase < 17) return;
     const s = p17();
     const w = here();
+    if (w === "isle" && s.done) {
+      const Z=ctx.city();
+      if (Z && !Z.moon) {
+        raiseMoon(Z);
+        Z.moon.position.y=40;
+        Z.beam.visible=true;
+        Z.lamp.material.emissive.setHex(0xffe8a0);
+        Z.lamp.material.emissiveIntensity=1.5;
+        Z.islanders.forEach(({win})=>win.material.color.setHex(0xffd8a0));
+      }
+    }
     if (w === "reedmere") shipBuild(ctx.city());
     beacon.visible = false;
     let P = null;

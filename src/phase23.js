@@ -1,3 +1,4 @@
+import {soar,tintScales} from "./greatDragon.js";
 // ------------------------------------------------------------
 //  🐲  PHASE 23 — "Raising the Dragonlings"
 //
@@ -74,13 +75,7 @@ export function initPhase23(api) {
     const big = grown();
     babies = BABIES.map((b, i) => {
       const g = makeDragon(big ? 2 : 1);
-      g.traverse((o) => {
-        if (!o.material || !o.material.color || o.isSprite) return;
-        o.material = o.material.clone();
-        const hsl = {};
-        o.material.color.getHSL(hsl);
-        o.material.color.setHSL(b.hue, b.light ? 0.35 : Math.min(1, hsl.s + 0.1), b.light ? Math.min(0.85, hsl.l + 0.35) : hsl.l);
-      });
+      tintScales(g,b.hue,b.light);
       g.scale.multiplyScalar(big ? 0.7 : 0.95);
       const s0 = seat(i);
       g.position.set(s0.x, s0.y, s0.z);
@@ -217,8 +212,7 @@ export function initPhase23(api) {
         B.g.position.set(B.fly.x, B.fly.y, B.fly.z);
         B.g.rotation.y = Math.atan2(p.x - B.fly.x, p.z - B.fly.z);
       }
-      const u = B.g.userData;
-      if (u && u.wings) u.wings.forEach(({ w, sx }) => (w.rotation.z = sx * Math.sin(tt * (flying ? 9 : 3)) * (flying ? 0.7 : 0.2)));
+      soar(B.g.userData,tt+B.i);
     }
     // 🌥️ the flying lessons: lead them through each hoop
     if (lessons && flying) {

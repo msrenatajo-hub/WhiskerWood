@@ -1,4 +1,5 @@
 import { initSettingsMenu, settingsOpen } from "./settingsMenu.js"; // (⚙️ first: while it's open, nothing else hears the keys)
+import {reefMap} from "./reefMap.js";
 import {keeperMantle} from './keeperMantle.js';
 import {openWardrobe} from './wardrobeView.js';
 import {localBounds} from './frostDoors.js';
@@ -2621,6 +2622,8 @@ const CITY_LOOK = {
   peaks: { bg: 0xb8c8e0, fog: 0.0045, amb: 0.55, ambC: 0xe8f0ff, hemi: 0.7, sun: 1.5, sunC: 0xfff4e0 },
   deep: { bg: 0x0b3a55, fog: 0.022, amb: 0.75, ambC: 0x8ad8ff, hemi: 0.5, sun: 0.6, sunC: 0x9fe8ff },
   aurora: { bg: 0x1a2448, fog: 0.0035, amb: 0.9, ambC: 0xc8d8ff, hemi: 0.6, sun: 0.7, sunC: 0xd8e8ff },
+  spire: {bg:0x062c47,fog:.026,amb:1.12,ambC:0x99dfff,hemi:.76,sun:1.15,sunC:0xbafaff},
+  sunmine: {bg:0x0a0503,fog:.018,amb:.5,ambC:0xffb070,hemi:.2,sun:.15,sunC:0xffb070}, // ⛏️ (your lantern is the only real light)
   sunrise: { bg: 0xf0c8a8, fog: 0.0028, amb: 0.75, ambC: 0xffe8d0, hemi: 0.8, sun: 1.6, sunC: 0xffd8b0 },
   pass: { bg: 0x2a3050, fog: 0.004, amb: 0.9, ambC: 0xdfe8ff, hemi: 0.75, sun: 0.9, sunC: 0xe8f0ff },
   castlehall: { bg: 0x3a3028, fog: 0.008, amb: 1.05, ambC: 0xffe8d0, hemi: 0.6, sun: 0.9, sunC: 0xfff0d8 },
@@ -2641,7 +2644,7 @@ const CITY_LOOK = {
   dunes: { bg: 0xf0d8a8, fog: 0.0035, amb: 0.85, ambC: 0xfff0d8, hemi: 0.8, sun: 1.9, sunC: 0xfff0c0 },
   storm: { bg: 0x252a3c, fog: 0.006, amb: 0.7, ambC: 0xb8c8e8, hemi: 0.5, sun: 0.6, sunC: 0xc8d8ff },
   roost: { bg: 0xf0a888, fog: 0.003, amb: 0.8, ambC: 0xffe0d0, hemi: 0.75, sun: 1.5, sunC: 0xffc8a0 },
-  isle: { bg: 0x141a26, fog: 0.012, amb: 0.55, ambC: 0x8a9ab8, hemi: 0.35, sun: 0.2, sunC: 0x8a9ab8 },
+  isle: { bg: 0x101933, fog: 0.009, amb: 0.86, ambC: 0xb5c6ff, hemi: 0.68, sun: 0.78, sunC: 0xb3daff },
   cliffs: { bg: 0x6a6a9a, fog: 0.006, amb: 0.75, ambC: 0xd8d8ff, hemi: 0.6, sun: 1.0, sunC: 0xe8e8ff },
   starway: { bg: 0x0a0820, fog: 0.002, amb: 0.9, ambC: 0xc8c8ff, hemi: 0.6, sun: 0.6, sunC: 0xd8e0ff },
   circus: { bg: 0x2a1a2a, fog: 0.004, amb: 0.7, ambC: 0xffe8d0, hemi: 0.5, sun: 0.4, sunC: 0xffe0c0 },
@@ -2666,6 +2669,7 @@ CITY_LOOK.cinder = { bg: 0x3a1a10, fog: 0.012, amb: 0.6, ambC: 0xffb080, hemi: 0
 for (const p of PLACES) CITY_LOOK[p.room] = { bg: p.theme.bg, fog: p.theme.wall === null ? 0.012 : 0.02, amb: 1.0, ambC: p.theme.light, hemi: 0.6, sun: 0.8, sunC: p.theme.light };
 function goCity(id) {
   const c = getCity(id);
+  c.setLounge?.(null);
   world = "city";
   sitting = null;
   denGroup.visible = false;
@@ -2707,7 +2711,7 @@ let raceRaft = false; // (the Raft Race lends you one)
 let rideMode = null; // { speed, sled } — the sled race: always moving, A/D steer
 let noRaft = false; // (the Lagoon Swim: no rafts!)
 const raftActive = () =>
-  !noRaft && (raftOn || raceRaft || !!(world === "city" && cityState.current && cityState.current.life && cityState.current.life.ownsRaft()));
+  !(world==="city"&&cityState.current?.submerged) && !noRaft && (raftOn || raceRaft || !!(world === "city" && cityState.current && cityState.current.life && cityState.current.life.ownsRaft()));
 // 🛷 CAPS LOCK on snow: belly-sledding! Zoom around on your stomach
 // across the snow, as fast as Reedmere's raft. (anywhere snowy.)
 let capsLock = false;
@@ -4156,7 +4160,7 @@ function animate() {
     });
     // 🎼 the background music: a song for wherever you are
     updateMusic(dt, {
-      place: world === "city" ? (cityState.current && cityState.current.id) || "town" : world === "outside" ? "forest" : world,
+      place: world === "city" ? (cityState.current?.musicPlace || cityState.current?.id) || "town" : world === "outside" ? "forest" : world,
       night: currentNight > 0.5,
     });
   }
@@ -4407,7 +4411,8 @@ function updatePlay(dt) {
   if (slowWalk) speed *= 0.5; // 🐾 G: a gentle half-speed walk (riding/swimming set their own pace below)
 
   // (⛵ the Sail of the Lighthouse makes the raft faster · 📘 the Tidebound Journal makes you a faster swimmer)
-  if (swimming) speed = raftActive() && world === "city" ? WALK_SPEED * 1.6 * (hasItem("sail") ? 1.3 : 1) * (hasItem("lighthousesail") ? 1.3 : 1) : Math.min(speed, WALK_SPEED * (hasItem("tidejournal") ? 1.05 : 0.7)); // paddling is slower (the raft is FAST)
+  if(world==="city"&&cityState.current?.submerged) speed=WALK_SPEED*(cityState.current.fins?1.24:.88)*(cityState.current.heavy?.62:1); // (heavy: smuggling the Maw's idol)
+  else if (swimming) speed = raftActive() && world === "city" ? WALK_SPEED * 1.6 * (hasItem("sail") ? 1.3 : 1) * (hasItem("lighthousesail") ? 1.3 : 1) : Math.min(speed, WALK_SPEED * (hasItem("tidejournal") ? 1.05 : 0.7)); // paddling is slower (the raft is FAST)
   if (rideMode) speed = rideMode.speed;
   if (bellySledding()) speed = WALK_SPEED * 1.6 * (hasItem("sail") ? 1.3 : 1); // as speedy as the raft
   if (riding() && !onReindeer()) {
@@ -4417,6 +4422,10 @@ function updatePlay(dt) {
     speed = WALK_SPEED * (wantSprint ? 3 : 1.9) * pace;
   }
   if (petRiding() && pets.flies()) speed = WALK_SPEED * (wantSprint ? 3.2 : 2.2); // 🦉 flying is fastest of all
+  else if (world === "city" && cityState.current?.paceAt) { // 🏜️ soft sand · ⛏️ low mine tunnels
+    speed *= cityState.current.paceAt(mouseRig.position.x, mouseRig.position.z, mouseRig.position.y);
+    if (cityState.current.paceMax) speed = Math.min(speed, cityState.current.paceMax);
+  }
   // Walking eases in and out too, so a tap of W is a small step
   // (on ice you SLIDE: speed builds and fades slowly)
   // ⛸️ with your Ice Skates on, skating.js moves you (pushes, glides, carves, spins)
@@ -4664,7 +4673,12 @@ function updatePlay(dt) {
   // 🏊 in water, Thistle SWIMS at the surface instead of walking the bed
   swimming = false;
   onIce = false;
-  if ((world === "outside" || world === "city") && !climbingNow) {
+  if(world==="city" && cityState.current?.submerged){
+    swimming=true;
+    jumpVel=0;
+    const depth=keys["Space"]?4.3:1.05;
+    mouseRig.position.y+=(floorY+depth-mouseRig.position.y)*Math.min(1,dt*5);
+  } else if ((world === "outside" || world === "city") && !climbingNow) {
     const surf =
       world === "city"
         ? cityState.current.waterAt(mouseRig.position.x, mouseRig.position.z)
@@ -4957,7 +4971,7 @@ const ripple = new THREE.Mesh(
 scene.add(ripple);
 let ripplePhase = 0;
 function updateRipple(dt) {
-  if (!swimming) {
+  if (!swimming || (world==="city" && cityState.current?.submerged)) {
     ripple.material.opacity = 0;
     return;
   }
@@ -6009,6 +6023,7 @@ compassEl.innerHTML = `<svg viewBox="-120 -120 240 240" width="100%" height="100
     ${[45, 135, 225, 315].map((a) => `<path d="M0,-50 L9,0 L0,0 Z" fill="#c8a868" transform="rotate(${a})"/><path d="M0,-50 L-9,0 L0,0 Z" fill="#8a6a3a" transform="rotate(${a})"/>`).join("")}
     <circle r="7" fill="#c8963a" stroke="#2a1808" stroke-width="2"/>
   </g>
+  <g id="coralHoldMap" style="display:none"></g>
   <g id="cmpRose">
     ${Array.from({ length: 72 }, (_, i) => `<line x1="0" y1="${i % 9 === 0 ? -116 : -113}" x2="0" y2="-104" stroke="#f0d890" stroke-width="${i % 9 === 0 ? 2.4 : 1}" transform="rotate(${i * 5})"/>`).join("")}
     ${[["N", 0, "#ff5a3a"], ["NE", 45, "#f0d890"], ["E", 90, "#f0d890"], ["SE", 135, "#f0d890"], ["S", 180, "#f0d890"], ["SW", 225, "#f0d890"], ["W", 270, "#f0d890"], ["NW", 315, "#f0d890"]].map(([t, a, c]) => `<text transform="rotate(${a}) translate(0,-90) rotate(${-a})" text-anchor="middle" dominant-baseline="middle" font-family="Georgia,serif" font-weight="bold" font-size="${t.length === 1 ? 22 : 12}" fill="${c}" stroke="#2a1808" stroke-width="${t.length === 1 ? 3 : 2}" paint-order="stroke">${t}</text>`).join("")}
@@ -6016,6 +6031,7 @@ compassEl.innerHTML = `<svg viewBox="-120 -120 240 240" width="100%" height="100
   <g id="cmpFacing"><path d="M0,-121 L11,-99 L0,-104 L-11,-99 Z" fill="#ffd040" stroke="#2a1808" stroke-width="2"/></g>
 </svg>`;
 document.body.appendChild(compassEl);
+const drawReefMap=reefMap(document.getElementById("coralHoldMap"));
 function updateCompass() {
   // in the Great Forest it rings the minimap; everywhere else (but indoors) it's just the compass
   const mm = document.getElementById("minimap");
@@ -6029,6 +6045,7 @@ function updateCompass() {
   const f = new THREE.Vector3();
   camera.getWorldDirection(f);
   const yaw = Math.atan2(f.x, -f.z); // (0 = facing north, turning clockwise)
+  drawReefMap(world==="city"&&cityState.current?.id==="spire"?cityState.current:null,mouseRig.position,yaw*180/Math.PI);
   // (the map is north-up, so the ring stays put — the golden pointer shows which way you're facing)
   document.getElementById("cmpFacing").setAttribute("transform", `rotate(${(yaw * 180) / Math.PI})`);
 }
@@ -6539,12 +6556,12 @@ const devParams = [...new URLSearchParams(location.search).keys()];
 // Test URLs that set up their own scene (cpos, cam, city…) never load or
 // overwrite a save — but the designer's helpers (story jumps, cheats) DO save,
 // so you never lose your progress on a refresh.
-const SAVE_SAFE = ["goto", "hd", "res", "newgame", "savetest", "showpack", "designer", "give", "story", "coins", "season", "shards", "tut", "finishquests", "lifegoals", "growdragon", "nextphase", "gophase"];
+const SAVE_SAFE = ["goto", "hd", "res", "newgame", "savetest", "showpack", "designer", "give", "story", "coins", "season", "shards", "tut", "finishquests", "lifegoals", "growdragon", "nextphase", "gophase", "mesagate"];
 const saving = devParams.every((k) => SAVE_SAFE.includes(k));
 // One-shot helpers (wipe, story jump, cheats) come OFF the address bar once
 // they've run — so pressing refresh just reloads your game, it never repeats them.
 {
-  const ONE_SHOT = ["goto", "newgame", "story", "give", "coins", "designer", "season", "shards", "tut", "finishquests", "lifegoals", "growdragon", "nextphase", "gophase"];
+  const ONE_SHOT = ["goto", "newgame", "story", "give", "coins", "designer", "season", "shards", "tut", "finishquests", "lifegoals", "growdragon", "nextphase", "gophase", "mesagate"];
   const url = new URL(location.href);
   if (ONE_SHOT.some((k) => url.searchParams.has(k)) && saving) {
     setTimeout(() => {
@@ -7352,6 +7369,9 @@ if(devParams.includes("frostpine")){
       if((nightBlend(dayTime)>.5)!==moonlit)lightWalk();
     },1000);
   }
+}
+if(devParams.includes("coralhold")){
+  goCity("spire");placePlayer(0,30,Math.PI);
 }
 if(devParams.includes("silverdoors")){
   goCity("silverveil");setTimeOfDay(.84);placePlayer(1.45,-47,Math.PI+.72);

@@ -1,3 +1,4 @@
+import {soar,tintScales} from "./greatDragon.js";
 // ------------------------------------------------------------
 //  ⛈️  PHASE 22 — "The Great Storm"
 //
@@ -131,16 +132,11 @@ export function initPhase22(api) {
     // Pip, in the eye (once you've followed the whole trail)
     if (!pip && makeDragon) {
       pip = makeDragon(1);
-      pip.traverse((o) => {
-        if (!o.material || !o.material.color) return;
-        o.material = o.material.clone();
-        const hsl = {};
-        o.material.color.getHSL(hsl);
-        o.material.color.setHSL(0.58, Math.min(1, hsl.s + 0.1), hsl.l);
-      });
+      tintScales(pip,.58);
       pip.position.set(STORM.eye.x, STORM.eye.y, STORM.eye.z);
       Z.group.add(pip);
     }
+    if (pip) soar(pip.userData,performance.now()/1000);
     if (pip) pip.visible = s.rings >= R.length && !s.done;
     if (s.done || Z.calm) {
       Z.calm = true;

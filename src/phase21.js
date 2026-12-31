@@ -1,3 +1,4 @@
+import {soar} from "./greatDragon.js";
 // ------------------------------------------------------------
 //  🐉  PHASE 21 — "The Dragon Roost"
 //
@@ -133,6 +134,7 @@ export function initPhase21(api) {
       { dur: 4.6, from: [N.x + 22, N.y + 12, N.z + 22], look: [N.x - 10, N.y + 14, N.z - 10], text: "…and out of the sunset clouds rises the ELDER DRAGON — vast and golden-red, with eyes like two harvest moons.", update: (k) => {
         if (elder) {
           elder.position.set(N.x - 30 + k * 18, N.y + 30 - k * 18, N.z - 30 + k * 18);
+          soar(elder.userData,k*4.6);
           elder.rotation.y = Math.PI * 0.25;
         }
       } },

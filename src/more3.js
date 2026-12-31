@@ -1,5 +1,5 @@
 import { settingValue } from "./settings.js";
-import {greatDragon,soar} from "./greatDragon.js";
+import {greatDragon,soar,tintScales} from "./greatDragon.js";
 import {circusLanding} from './everboughWalk.js';
 // ------------------------------------------------------------
 //  🌟  MORE TO DO, part five.
@@ -157,109 +157,12 @@ export function initMore3(ctx) {
   const dragonAge = () => (!S.dragon ? -1 : Math.min(3, Math.max(0, day() - S.dragon.got)));
   // 0 egg · 1 hatchling · 2 young · 3 grown
   function dragonMesh(age) {
-    if(age===3)return greatDragon();
+    if(age>0)return greatDragon(age);
     const g = new THREE.Group();
-    if (age === 0) {
-      const egg = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 10), M(0xe8783a, { emissive: 0xc84a1a, emissiveIntensity: 0.6 }));
-      egg.scale.y = 1.3;
-      egg.position.y = 0.45;
-      g.add(egg, glow(0xff9a40, 1.6));
-      return g;
-    }
-    // 🐉 a deep-crimson dragon with golden belly-plates, a mane of flame,
-    // great webbed wings, horns, glowing eyes, and a fire-tipped tail
-    const scale = M(0xa8222a, { emissive: 0x3a0808, emissiveIntensity: 0.4 });
-    const gold = M(0xe8b040, { metalness: 0.4 });
-    const s = [0, 0.4, 0.75, 1.8][age];
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 10), scale);
-    body.scale.set(0.95, 0.85, 1.7);
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 8), gold);
-    belly.scale.set(0.8, 0.6, 1.45);
-    belly.position.set(0, -0.25, 0.1);
-    // a long curving neck, in segments
-    const neck = [];
-    for (let i = 0; i < 4; i++) {
-      const n = new THREE.Mesh(new THREE.SphereGeometry(0.38 - i * 0.04, 8, 6), scale);
-      n.position.set(0, 0.35 + i * 0.32, 1.1 + i * 0.28);
-      neck.push(n);
-      g.add(n);
-    }
-    const head = new THREE.Group();
-    head.position.set(0, 1.65, 2.25);
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), scale);
-    skull.scale.set(0.9, 0.75, 1.2);
-    const snout = new THREE.Mesh(new THREE.SphereGeometry(1,14,10).scale(.246,.164,.337), scale);
-    snout.position.set(0, -0.08, 0.5);
-    const jaw = new THREE.Mesh(new THREE.SphereGeometry(1,14,8).scale(.212,.079,.319), gold);
-    jaw.position.set(0, -0.24, 0.45);
-    head.add(skull, snout, jaw);
-    for (const sx of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd040 }));
-      eye.position.set(sx * 0.22, 0.1, 0.3);
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.7, 5), gold);
-      horn.position.set(sx * 0.2, 0.35, -0.25);
-      horn.rotation.x = -0.9;
-      const horn2 = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.4, 5), gold);
-      horn2.position.set(sx * 0.32, 0.18, -0.15);
-      horn2.rotation.set(-0.6, 0, sx * -0.6);
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(.044, 10, 8), M(0x171024));
-      pupil.position.set(sx*.246,.109,.345);
-      const nostril = new THREE.Mesh(new THREE.SphereGeometry(.029, 8, 6), M(0x391625));
-      nostril.position.set(sx*.091,-.008,.768);
-      head.add(eye, pupil, nostril, horn, horn2);
-    }
-    g.add(head);
-    // a mane of flame down the neck and back
-    const flames = [];
-    for (let i = 0; i < 9; i++) {
-      const f = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.45, 5), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffa030 : 0xffd060, transparent: true, opacity: 0.9 }));
-      f.position.set(0, 0.95 + Math.max(0, 3 - i) * 0.25, 1.6 - i * 0.35);
-      g.add(f);
-      flames.push(f);
-    }
-    // great webbed wings (bone + membrane)
-    const wings = [];
-    for (const sx of [-1, 1]) {
-      const w = new THREE.Group();
-      w.position.set(sx * 0.7, 0.55, 0.2);
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.6, 5), gold);
-      arm.rotation.z = Math.PI / 2;
-      arm.position.x = sx * 1.3;
-      const mem = new THREE.Mesh(new THREE.ConeGeometry(1.5, 2.6, 3), M(0xd8404a, { side: THREE.DoubleSide, transparent: true, opacity: 0.88 }));
-      mem.scale.z = 0.08;
-      mem.rotation.z = sx * Math.PI / 2;
-      mem.position.set(sx * 1.3, -0.15, -0.5);
-      mem.rotation.y = 0.2;
-      w.add(arm, mem);
-      g.add(w);
-      wings.push({ w, sx });
-    }
-    // a long tail with a flame at the tip
-    const tail = [];
-    for (let i = 0; i < 6; i++) {
-      const t = new THREE.Mesh(new THREE.SphereGeometry(0.32 - i * 0.045, 8, 6), scale);
-      t.position.set(0, 0.05 - i * 0.05, -1.4 - i * 0.42);
-      g.add(t);
-      tail.push(t);
-    }
-    const tailFire = glow(0xff8a30, 1.6);
-    tailFire.position.set(0, -0.25, -4);
-    g.add(body, belly, tailFire);
-    // four legs with golden claws
-    for (const [x, z] of [[0.5, 0.8], [-0.5, 0.8], [0.5, -0.7], [-0.5, -0.7]]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.7, 6), scale);
-      leg.position.set(x, -0.7, z);
-      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.2, 5), gold);
-      claw.position.set(x, -1.05, z + 0.08);
-      claw.rotation.x = Math.PI / 2;
-      g.add(leg, claw);
-    }
-    // a little saddle for Thistle
-    const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.15, 0.7), M(0x5a3e24));
-    saddle.position.set(0, 0.82, 0.2);
-    g.add(saddle, glow(0xff6a30, 6, 0.25));
-    g.userData = { wings, flames, tail, tailFire, head };
-    g.scale.setScalar(s);
+    const egg = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 10), M(0xe8783a, { emissive: 0xc84a1a, emissiveIntensity: 0.6 }));
+    egg.scale.y = 1.3;
+    egg.position.y = 0.45;
+    g.add(egg, glow(0xff9a40, 1.6));
     return g;
   }
   makeDragon = dragonMesh;
@@ -284,14 +187,7 @@ export function initMore3(ctx) {
   function tintDragon(g, k) {
     const R = RIDERS[k];
     if (!R || R.hue === undefined) return g;
-    g.traverse((o) => {
-      if (!o.material || !o.material.color || o.isSprite) return;
-      o.material = o.material.clone();
-      const hsl = {};
-      o.material.color.getHSL(hsl);
-      o.material.color.setHSL(R.hue, R.light ? 0.35 : Math.min(1, hsl.s + 0.1), R.light ? Math.min(0.85, hsl.l + 0.35) : hsl.l);
-    });
-    return g;
+    return tintScales(g,R.hue,R.light);
   }
   dragonFlying = () => !!flying;
   let dragonFollow = { x: 0, z: 0, set: false };
@@ -330,7 +226,7 @@ export function initMore3(ctx) {
       // (you ride on its back: the dragon is right under you)
       dragon.g.position.set(p.x - Math.sin(yaw) * 0.4, p.y - 1.9, p.z - Math.cos(yaw) * 0.4);
       dragon.g.rotation.set(-(flying.pitch || 0) * 0.35, yaw, -(flying.bank || 0) * 0.35);
-      animateDragon(t, true);
+      if(age>0)soar(dragon.g.userData,t);
       dragonFollow.x = dragon.g.position.x;
       dragonFollow.z = dragon.g.position.z;
       return;
@@ -363,18 +259,7 @@ export function initMore3(ctx) {
     dragonFollow.y += (target.y - dragonFollow.y) * 0.06;
     dragon.g.position.set(dragonFollow.x, dragonFollow.y, dragonFollow.z);
     dragon.g.rotation.y = yaw;
-    animateDragon(t, true);
-  }
-  function animateDragon(t, flying) {
-    const u = dragon.g.userData;
-    if(u.jaw)return soar(u,t);
-    if (!u.wings) return;
-    const beat = flying ? 5 : 2.4;
-    u.wings.forEach(({ w, sx }) => (w.rotation.z = sx * Math.sin(t * beat) * (flying ? 0.7 : 0.25)));
-    u.flames.forEach((f, i) => (f.scale.y = 1 + Math.sin(t * 12 + i) * 0.3));
-    u.tail.forEach((p, i) => (p.position.x = Math.sin(t * 2 - i * 0.5) * i * 0.12));
-    u.tailFire.position.x = Math.sin(t * 2 - 3) * 0.7;
-    u.tailFire.scale.setScalar(1.4 + Math.sin(t * 10) * 0.3);
+    soar(dragon.g.userData,t);
   }
   // 🐉 FLYING — steered with the MOUSE only (mouseSteer.js): left/right turn · up/down climb & dive · W forward · F fire breath · E land
   let flying = null;
@@ -671,17 +556,9 @@ export function initMore3(ctx) {
     const C = buildCourse();
     const D = ctx.dragonlings && ctx.dragonlings();
     const names = D ? D.names : { dawn: "Blaze", storm: "Gust", frost: "Hailstone", jade: "Thicket" };
-    const HUE = { dawn: [0.07], storm: [0.58], frost: [0.55, true], jade: [0.33] };
-    const keys = Object.keys(HUE).filter((k) => !(D && D.grown && riderKey() === k)); // (not the one you're riding!)
+    const keys = Object.keys(RIDERS).filter(k=>k!=="red" && !(D && D.grown && riderKey()===k));
     const racers = keys.map((k, i) => {
-      const g = makeDragon(D && D.grown ? 2 : 3);
-      g.traverse((o) => {
-        if (!o.material || !o.material.color || o.isSprite) return;
-        o.material = o.material.clone();
-        const hsl = {};
-        o.material.color.getHSL(hsl);
-        o.material.color.setHSL(HUE[k][0], HUE[k][1] ? 0.35 : Math.min(1, hsl.s + 0.1), HUE[k][1] ? Math.min(0.85, hsl.l + 0.35) : hsl.l);
-      });
+      const g = tintDragon(makeDragon(D && D.grown ? 2 : 3),k);
       g.scale.multiplyScalar(D && D.grown ? 0.8 : 0.45);
       ctx.outsideGroup.add(g);
       return { k, name: names[k], g, d: -6 - i * 3, v: 21 + i * 1.4 + Math.random() * 1.5, done: 0 };
@@ -749,8 +626,7 @@ export function initMore3(ctx) {
       const side = (R.racers.indexOf(x) - 1.5) * 2.2;
       x.g.position.set(q.x + Math.cos(q.dir) * side, q.y + Math.sin(R.t * 3 + side) * 0.6 - 1, q.z - Math.sin(q.dir) * side);
       x.g.rotation.y = q.dir;
-      const u = x.g.userData;
-      if (u && u.wings) u.wings.forEach(({ w, sx }) => (w.rotation.z = sx * Math.sin(R.t * 9 + side) * 0.7));
+      soar(x.g.userData,R.t+side);
     }
     if (R.t < 0) return;
     // your rings

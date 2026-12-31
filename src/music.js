@@ -26,6 +26,17 @@ const PHRYG_DOM = [0, 1, 4, 5, 7, 8, 10]; // (the desert sound)
 // bass: [step, chordTone (0 root · 1 third · 2 fifth · 3 octave), lengthInSteps] ·
 // drums: 16-step strings per drum ("x" loud, "o" soft) · density: how busy the tune is
 const SONGS = {
+  undertow: {
+    bpm:124,key:50,scale:DORIAN,prog:[0,3,6,2,5,1,3,0],barsPer:1,swing:.29,
+    lead:"reed",leadOct:1,arp:"marimba",arpEvery:2,pad:.12,density:.72,
+    bass:[[0,0,3],[4,1,3],[8,2,3],[12,3,2],[15,2,1]],
+    drums:{kick:"x.......o.......",brush:"....x.......x...",hat:"o.o.o.ooo.o.o.oo"},
+  },
+  lagoon: {
+    bpm:70,key:55,scale:LYDIAN,prog:[0,1,5,3],barsPer:2,swing:.07,
+    lead:"flute",leadOct:1,arp:"harp",arpEvery:4,pad:.57,density:.28,
+    bass:[[0,0,9],[12,2,3]],drums:{},
+  },
   cozy: {
     bpm: 84, key: 53, scale: MAJOR, prog: [0, 5, 3, 4], barsPer: 1, swing: 0.12,
     lead: "pluck", leadOct: 1, arp: "harp", arpEvery: 4, pad: 0.5,
@@ -114,6 +125,7 @@ const SONGS = {
 
 // ---- 🗺️ which song plays where ----
 const PLACE_SONG = {
+  spire:"sea", blackCurrent:"undertow", pearlGarden:"lagoon",
   den: "cozy", home: "cozy", readingroom: "cozy", attic: "cozy",
   forest: "meadow", outside: "meadow", amberwood: "meadow", giantgarden: "meadow", sunrise: "meadow",
   everbough: "grand", castlehall: "grand",
@@ -456,6 +468,7 @@ const PLAN = ["theme", "var", "rest", "var", "var", "rest", "theme", "var", "res
 const LEADS = ["pluck", "flute", "bell", "reed", "marimba", "harp"];
 const ARPS = ["harp", "marimba", "sparkle", "pluck", null];
 function section(key, base, n) {
+  if(key==="blackCurrent"||key==="pearlGarden")return {song:base,tune:compose(key+n,base),len:32};
   const kind = PLAN[n % PLAN.length];
   if (kind === "theme") return { song: base, tune: compose(key, base), len: 32 };
   const r = rng(`${key}:section:${n}`);
@@ -545,7 +558,7 @@ function musicTick(dt, info) {
   if (ambientMuted() || pending) return;
 
   // schedule a little ahead (and catch up if the tab was asleep)
-  const night = !!info.night;
+  const night = !!info.night && key!=="blackCurrent";
   const sd = 60 / (cur.song.bpm * (night ? 0.82 : 1)) / 4;
   if (nextT < now - 0.25) nextT = now + 0.05;
   while (nextT < now + 0.3) {

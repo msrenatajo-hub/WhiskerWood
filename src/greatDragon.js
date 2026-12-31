@@ -2,7 +2,7 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const V=T.Vector3;
-export function greatDragon(){
+export function greatDragon(age=3){
   const root=new T.Group(),wings=[],tail=[];
   function group(parent,x,y,z){
     const g=new T.Group();parent.add(g);g.position.set(x,y,z);return g;
@@ -14,6 +14,7 @@ export function greatDragon(){
     edge=material(0xd34932),horn=material(0x422133),gold=material(0xe39337,0x361000,.48),
     ivory=material(0xffdaa0),fire=material(0xff6321,0xff3904),eye=material(0xeaa54b,0x732704),
     web=material(0x94162e,0x260009),leather=material(0x45252a);
+  for(const m of [hide,scale,edge,web,fire])m.userData.dragonTint=true;
   function mesh(p,m,geo){
     const o=new T.Mesh(geo,m);p.add(o);return o;
   }
@@ -136,7 +137,7 @@ export function greatDragon(){
     for(const [m,list] of batches)mesh(p,m,mergeGeometries(list.map(g=>{g.deleteAttribute('uv');return g})));
   });
   root.userData={head,jaw,tail,wings};
-  root.scale.setScalar(1.8);
+  root.scale.setScalar([0,.4,.75,1.8][age]);
   return root;
 }
 
@@ -156,4 +157,20 @@ export function soar({head,jaw,tail,wings},t){
     p.rotation.y=.054*Math.sin(1.38*t-i*.41);
     p.rotation.x=.029*Math.sin(beat*.5-i*.38)+(i===0?-.15:.017);
   });
+}
+
+// Each dragon owns its materials, shared across joints. Keep the eyes, teeth,
+// horns and saddle untouched even on the pale frost variant.
+export function tintScales(g,hue,pale=false){
+  if(hue==null)return g;
+  const seen=new Set();
+  g.traverse(({material:m})=>{
+    if(!m?.userData.dragonTint||seen.has(m))return;
+    seen.add(m);
+    for(const color of [m.color,m.emissive]){
+      const {s,l}=color.getHSL({});
+      color.setHSL(hue,pale?.35:Math.min(1,s+.1),pale&&color===m.color?Math.min(.85,l+.35):l);
+    }
+  });
+  return g;
 }

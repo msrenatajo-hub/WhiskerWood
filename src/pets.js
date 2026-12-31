@@ -1,3 +1,4 @@
+import {greatDragon,soar} from "./greatDragon.js";
 import { companion } from "./fauna.js";
 // ------------------------------------------------------------
 //  🐾  PETS — friends who follow you everywhere (no leashes!).
@@ -84,6 +85,16 @@ const M = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0
 
 /** build a pet model. Returns a Group with userData { head, neck, body, legs, wings, tail, fly } */
 export function buildPet(species, variant) {
+  if(species==="babydragon"){
+    const g=greatDragon(1);
+    g.scale.setScalar(.145);
+    // Keep a torso-sized fit reference for clothes, independent of batched wing geometry.
+    const body=new THREE.Mesh(new THREE.BoxGeometry(1.65,1.55,2.7));
+    body.visible=false;
+    g.add(body);
+    Object.assign(g.userData,{body,legs:[],fly:true,neck:{y:1.16,z:1.68,r:.55},headTop:.47});
+    return g;
+  }
   const sp = SPECIES[species];
   const [name, coat, belly] = sp.variants[variant] || sp.variants[0];
   return companion(species, coat, belly, name);
@@ -158,6 +169,7 @@ function dressPet(model, petId) {
       u.head.add(m);
     }
     if (m && tint != null) tintMeshes(m, tint);
+    if(m && u.jaw && m.parent===u.head)m.scale.setScalar(5);
     if (m) m.traverse((o) => (o.userData.petWear = true));
   }
 }
@@ -282,6 +294,7 @@ export function initPets(scene) {
       const sw = swimmingNow ? Math.sin(t * 9) : moving ? Math.sin(t * 14) : 0;
       u.legs.forEach((l, i) => (l.rotation.x = (i % 3 === 0 ? 1 : -1) * sw * 0.6));
       if (u.tail && !fly) u.tail.rotation.z = Math.sin(t * (moving ? 10 : 3)) * 0.3;
+      if(u.jaw){soar(u,t*1.5);return;}
       for (const w of u.wings) w.m.rotation.z = w.sx * Math.sin(t * (fly && /hummingbird/.test(S.pets.find((x) => x.id === follower.id).species) ? 60 : 16)) * 0.7;
       if (u.head && !moving) u.head.rotation.y = Math.sin(t * 0.8) * 0.4; // looking about
     },

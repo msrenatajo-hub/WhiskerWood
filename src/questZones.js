@@ -1,3 +1,7 @@
+import {spire,reef,diveWell} from "./coralSpire.js";
+import {dawnTerrain,dawnCity,dawnFields,road} from "./sunrise.js";
+import {moonless} from "./moonless.js";
+import {mesaTerrain,mesaHeight,mesaTint,buildMesa,buildSunMine} from "./mesa.js";
 import {buildValley} from "./paradiseValley.js";
 import {glimmerhold} from './frostpine.js';
 // ------------------------------------------------------------
@@ -56,7 +60,9 @@ export const ZONE_INFO = {
   cliffs: { name: "The Moonlit Cliffs", sub: "the only way to Silverveil", icon: "🧗", zone: true },
   isle: { name: "The Moonless Isle", sub: "far across the sea", icon: "🏝️", zone: true },
   aurora: { name: "The Aurora Reach", sub: "a frozen continent far in the west", icon: "🌌", zone: true },
+  spire: {name:"Coral Spire",sub:"the drowned capital",icon:"🪸",zone:true},
   sunrise: { name: "The Sunrise Lands", sub: "a lost continent across the sea", icon: "🌅", zone: true },
+  sunmine: { name: "The Sunstone Mines", sub: "deep under Sunstone Mesa", icon: "⛏️", zone: true, noFly: true },
   pass: { name: "The Starlight Pass", sub: "high above Frostpine — only dog sleds go here", icon: "🏔️", zone: true },
   roost: { name: "Emberroost", sub: "the lost home of the dragons, above the clouds", icon: "🐉", zone: true },
   storm: { name: "The Great Storm", sub: "a thunderstorm that never ends, high above the world", icon: "⛈️", zone: true },
@@ -90,6 +96,8 @@ export const ZONE_INFO = {
 };
 export const isZone = (id) => !!ZONE_INFO[id];
 export function buildZone(id) {
+  if(id==="spire")return buildSpire();
+  if(id==="sunmine")return buildSunMine(baseZone);
   return id === "peaks" ? buildPeaks() : id === "underglow" ? buildUnderglow() : id === "sky" ? buildSky() : id === "cloud" ? buildCloud() : id === "vault" ? buildVault() : id === "sea" ? buildSea() : id === "circus" ? buildCircus() : id === "starway" ? buildStarway() : id === "cliffs" ? buildCliffs() : id === "isle" ? buildIsle() : id === "pass" ? buildPass() : id === "sunrise" ? buildSunrise() : id === "aurora" ? buildAurora() : id === "roost" ? buildRoost() : id === "storm" ? buildStorm() : id === "dunes" ? buildDunes() : id === "pyramid" ? buildPyramid() : id === "rink" ? buildRink() : id === "trophies" ? buildTrophies() : id === "coral" ? buildCoral() : id === "clockwork" ? buildClockwork() : id === "shadowmere" ? buildShadowmere() : SECRET_ROOMS[id] ? buildSecretRoom(id) : id === "castlehall" ? buildCastleHall() : id === "cinder" ? buildCinder() : id === "glowcap" ? buildGlowcap() : id === "paradise" ? buildParadise() : id === "crystal" ? buildCrystal() : id === "skycup" ? buildSkyCup() : id === "falls" ? buildFalls() : id === "wispglade" ? buildWispGlade() : id === "giantgarden" ? buildGiantGarden() : id === "amberwood" ? buildAmberwood() : id === "jungle" ? buildJungle() : id === "frozensea" ? buildFrozenSea() : buildDeep();
 }
 function baseZone(id, R) {
@@ -2088,11 +2096,11 @@ function buildCliffs() {
 export const ISLE = { R: 46, tower: { x: 0, z: -14, r: 3.2, h: 22 }, steps: [], dock: { x: 0, z: 40 } };
 {
   const T = ISLE.tower;
-  for (let i = 0; i < 26; i++) {
-    const a = i * 0.5;
-    ISLE.steps.push({ x: T.x + Math.cos(a) * (T.r + 1.3), z: T.z + Math.sin(a) * (T.r + 1.3), y: 0.6 + i * 0.82, r: 1.25 });
+  for (let i = 0; i <= 80; i++) {
+    const a = Math.PI/2 + i*Math.PI/20;
+    ISLE.steps.push({ x: T.x + Math.cos(a) * (T.r + 1.3), z: T.z + Math.sin(a) * (T.r + 1.3), y: 0.56 + i * 0.261, r: 1.25, sn: Math.sin(a), cs: Math.cos(a) });
   }
-  ISLE.top = { x: T.x, z: T.z, y: ISLE.steps[ISLE.steps.length - 1].y + 0.6, r: T.r + 0.6 };
+  ISLE.top = { x: T.x, z: T.z, y: ISLE.steps[ISLE.steps.length - 1].y + 0.26, r: T.r + 0.6 };
 }
 function buildIsle() {
   const Z = baseZone("isle", 60);
@@ -2102,55 +2110,41 @@ function buildIsle() {
   const G = Z.group;
   const live = [];
   Z.isle = I;
-  Z.height = (x, z) => {
+  Z.height = (x, z, y) => {
     const d = Math.hypot(x, z);
     let h = d < I.R ? 0.3 : -3; // (flat, to match the island's top — no sinking into the ground)
     if (Math.abs(x - I.dock.x) < 2 && z > I.dock.z - 4.6 && z < I.dock.z + 8) h = 0.6; // standing ON the dock
-    for (const st of I.steps) if (Math.hypot(x - st.x, z - st.z) < st.r) h = Math.max(h, st.y);
+    // the stair winds round twice, so steps stack above each other — only count
+    // a step you can actually step UP to (not the one a whole turn overhead!)
+    const reach = (y ?? .3) + .56;
+    for (const st of I.steps) if (st.y <= reach && Math.abs((x-st.x)*st.sn-(z-st.z)*st.cs)<.53 && Math.abs((x-st.x)*st.cs+(z-st.z)*st.sn)<1.32) h = Math.max(h, st.y);
     return h;
   };
   Z.waterAt = (x, z) => (Math.hypot(x, z) > I.R && !(Math.abs(x - I.dock.x) < 2 && z > I.dock.z - 4.6 && z < I.dock.z + 8) ? 0.2 : null);
   Z.platforms.push({ x: I.top.x, z: I.top.z, r: I.top.r, y: I.top.y });
   Z.colliders.push({ x: T.x, z: T.z, r: T.r + 0.2, top: I.top.y - 0.5 });
   // the island, the dark sea
-  const ground = new THREE.Mesh(new THREE.CylinderGeometry(I.R, I.R + 4, 3, 40), M(0x4a5048));
+  const ground = new THREE.Mesh(new THREE.CylinderGeometry(I.R, I.R + 4, 3, 128), M(0x394c58));
   ground.position.y = -1.2;
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({ color: 0x1a2a3a, roughness: 0.4 }));
-  sea.rotation.x = -Math.PI / 2;
-  sea.position.y = 0.2;
-  G.add(ground, sea);
-  // the dock
-  const dock = new THREE.Mesh(new THREE.BoxGeometry(4, 0.4, 12), M(0x5a4a3a));
-  dock.position.set(I.dock.x, 0.4, I.dock.z + 2);
-  G.add(dock);
+  G.add(ground);
   // the old lighthouse: a tall striped tower with a spiral stair
   for (let k = 0; k < 6; k++) {
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(T.r - k * 0.12, T.r - k * 0.12 + 0.12, T.h / 6, 16), M(k % 2 ? 0xe8e4dc : 0x8a3a3a));
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(T.r - k * 0.12, T.r - k * 0.12 + 0.12, T.h / 6, 16), M(k % 2 ? 0xd3d6df : 0x265376));
     band.position.set(T.x, (k + 0.5) * (T.h / 6), T.z);
     G.add(band);
-  }
-  const stepMat = M(0x8a7a6a);
-  for (const st of I.steps) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.3, 1.6), stepMat);
-    m.position.set(st.x, st.y - 0.15, st.z);
-    m.rotation.y = -Math.atan2(st.z - T.z, st.x - T.x);
-    G.add(m);
   }
   {
     const top = new THREE.Mesh(new THREE.CylinderGeometry(I.top.r, I.top.r, 0.4, 16), M(0x6a6a6a));
     top.position.set(I.top.x, I.top.y - 0.2, I.top.z);
-    const rail = new THREE.Mesh(new THREE.TorusGeometry(I.top.r, 0.08, 6, 24), M(0x3a3a3a));
-    rail.rotation.x = Math.PI / 2;
-    rail.position.set(I.top.x, I.top.y + 0.9, I.top.z);
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.2, 14, 10), new THREE.MeshStandardMaterial({ color: 0x5a5a6a, emissive: 0x000000 }));
     lamp.position.set(I.top.x, I.top.y + 1.6, I.top.z);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(2, 1.6, 12), M(0x8a3a3a));
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(2, 1.6, 12), M(0x265376));
     cap.position.set(I.top.x, I.top.y + 3.6, I.top.z);
-    G.add(top, rail, lamp, cap);
+    G.add(top, lamp, cap);
     Z.lamp = lamp;
     // the beam (off until lit)
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.6, 6, 70, 12, 1, true),
+      new THREE.CylinderGeometry(6, 0.6, 70, 12, 1, true),
       new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0.25, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
     );
     beam.rotation.z = Math.PI / 2;
@@ -2163,30 +2157,7 @@ function buildIsle() {
     Z.beam = pivot;
     live.push((t) => (pivot.rotation.y = t * 0.6));
   }
-  // grey sleepy houses, and the islanders
-  Z.islanders = [];
-  for (let k = 0; k < 10; k++) {
-    const a = (k / 10) * Math.PI * 2 + 0.3;
-    const x = Math.cos(a) * 28;
-    const z = Math.sin(a) * 28;
-    if (Math.hypot(x - I.dock.x, z - I.dock.z) < 10) continue;
-    const g = new THREE.Group();
-    const wall = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.6, 2.6, 10), M(0x8a8a8a));
-    wall.position.y = 1.3;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.2, 2, 10), M(0x5a5a62));
-    roof.position.y = 3.6;
-    const win = new THREE.Mesh(new THREE.CircleGeometry(0.45, 10), new THREE.MeshBasicMaterial({ color: 0x2a2a2a }));
-    win.position.set(0, 1.5, 2.62);
-    const door = new THREE.Mesh(new THREE.CircleGeometry(0.7, 12), new THREE.MeshBasicMaterial({ color: 0x000000 }));
-    door.position.set(1.1, 0.75, 2.45);
-    door.rotation.y = 0.4;
-    g.add(wall, roof, win, door);
-    g.position.set(x, 0.3, z);
-    g.rotation.y = Math.atan2(-x, -z);
-    G.add(g);
-    Z.colliders.push({ x, z, r: 2.8 });
-    Z.islanders.push({ win });
-  }
+  live.push(moonless(Z,glow));
   Z.update = (t) => {
     for (const f of live) f(t);
   };
@@ -2500,141 +2471,22 @@ for (const c of SUNRISE.cities) {
     return { x: c.x + Math.cos(a) * c.r * 0.75, z: c.z + Math.sin(a) * c.r * 0.75 };
   });
 }
-function buildSunrise() {
-  const Z = baseZone("sunrise", SUNRISE.R - 4);
-  const S0 = SUNRISE;
-  Z.spots.arrive = { x: S0.dock.x, z: S0.dock.z - 6 };
-  const G = Z.group;
-  const live = [];
-  Z.sunrise = S0;
-  const sky = S0.cities[4];
-  // Skyhold sits on a tall plateau, reached by a winding ramp
-  const ramp = [];
-  for (let i = 0; i < 24; i++) {
-    const a = Math.PI / 2 + i * 0.26;
-    ramp.push({ x: sky.x + Math.cos(a) * (sky.r + 3), z: sky.z + Math.sin(a) * (sky.r + 3), y: (i + 1) * (sky.high / 24), r: 2.6 });
-  }
-  const BASE = 4.2; // (the land stands well above the sea)
-  Z.height = (x, z) => {
-    const d = Math.hypot(x, z);
-    const shore = Math.min(1, Math.max(0, (S0.R - 6 - d) / 14));
-    if (shore < 1) return -1 + (BASE + 1 + Math.sin(x * 0.03) * 2 + Math.cos(z * 0.025) * 2) * shore; // (the beach)
-    let h = BASE + Math.sin(x * 0.03) * 2 + Math.cos(z * 0.025) * 2 + Math.sin((x + z) * 0.017) * 1.5;
-    const ds = Math.hypot(x - sky.x, z - sky.z);
-    if (ds < sky.r) return BASE + sky.high;
-    for (const r of ramp) if (Math.hypot(x - r.x, z - r.z) < r.r) h = Math.max(h, BASE + r.y);
-    for (const c of S0.cities) if (c !== sky && Math.hypot(x - c.x, z - c.z) < c.r) h = BASE + (h - BASE) * 0.25 + 0.4; // (flatter in the cities)
-    return h;
-  };
-  Z.waterAt = (x, z) => (Math.hypot(x, z) > S0.R - 10 ? 0.2 : null);
-  Z.colliders.push(...Array.from({ length: 30 }, (_, k) => {
-    const a = (k / 30) * Math.PI * 2;
-    if (Math.abs(a - Math.PI / 2 - 0.4) < 0.5) return null; // (the ramp's foot is open)
-    return { x: sky.x + Math.cos(a) * (sky.r - 0.5), z: sky.z + Math.sin(a) * (sky.r - 0.5), r: 2.2, top: 4.2 + sky.high - 1 };
-  }).filter(Boolean));
-  // the land, colored by region
-  {
-    const geo = new THREE.PlaneGeometry(S0.R * 2.3, S0.R * 2.3, 140, 140);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position;
-    const col = [];
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      pos.setY(i, Math.min(Z.height(x, z), BASE + 8));
-      let c = new THREE.Color(0x7aa85a);
-      let best = 1e9;
-      for (const ct of S0.cities) {
-        const d = Math.hypot(x - ct.x, z - ct.z);
-        if (d < ct.r + 30 && d < best) {
-          best = d;
-          c = new THREE.Color(0x7aa85a).lerp(new THREE.Color(ct.ground), Math.max(0, 1 - Math.max(0, d - ct.r) / 30));
-        }
-      }
-      if (Math.hypot(x, z) > S0.R - 14) c = new THREE.Color(0xf0dca0);
-      col.push(c.r, c.g, c.b);
-    }
-    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    G.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true })));
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshStandardMaterial({ color: 0x2a8ab8, roughness: 0.3 }));
-    sea.rotation.x = -Math.PI / 2;
-    sea.position.y = 0.15;
-    G.add(sea);
-  }
-  // the plateau + ramp for Skyhold
-  {
-    const plat = new THREE.Mesh(new THREE.CylinderGeometry(sky.r, sky.r + 6, sky.high + 2, 24), M(0xa8a0b8));
-    plat.position.set(sky.x, BASE + sky.high / 2 - 1, sky.z);
-    G.add(plat);
-    for (const r of ramp) {
-      const st = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.6, 3.4), M(0xc8c0d0));
-      st.position.set(r.x, BASE + r.y - 0.3, r.z);
-      st.rotation.y = -Math.atan2(r.z - sky.z, r.x - sky.x);
-      G.add(st);
-    }
-  }
-  // the dock you land at
-  {
-    const dock = new THREE.Mesh(new THREE.BoxGeometry(5, 0.4, 16), M(0x8a6a42));
-    dock.position.set(S0.dock.x, Z.height(S0.dock.x, S0.dock.z) + 0.2, S0.dock.z + 4);
-    G.add(dock);
-  }
+function buildSpire(){
+  const Z=baseZone("spire",122);
+  const live=[reef(Z,buildThistle,glow)];
+  sunriseBeacons(Z,[spire],live);
+  Z.update=t=>live.forEach(fn=>fn(t));
+  return Z;
+}
+function sunriseBeacons(Z,cities,live){
+  const G=Z.group;
   // each lost city: ruins in its own style, a dark beacon tower, and its sun-shards
   Z.cityObjs = {};
-  for (const c of S0.cities) {
+  for (const c of cities) {
     const y0 = Z.height(c.x, c.z);
     const g = new THREE.Group();
     g.position.set(c.x, y0, c.z);
     const stoneCol = { coral: 0xf0b8b0, mesa: 0xc8784a, bamboo: 0x9ab87a, fen: 0x5a7a6a, sky: 0xe8e8f8 }[c.key];
-    // buildings round the edge (styled per city)
-    for (let k = 0; k < 9; k++) {
-      const a = (k / 9) * Math.PI * 2 + 0.3;
-      const x = Math.cos(a) * c.r * 0.55;
-      const z = Math.sin(a) * c.r * 0.55;
-      let b;
-      if (c.key === "coral") b = new THREE.Mesh(new THREE.ConeGeometry(1.8, 8 + (k % 3) * 3, 7), M(stoneCol));
-      else if (c.key === "mesa") b = new THREE.Mesh(new THREE.BoxGeometry(5, 3 + (k % 3), 5), M(stoneCol));
-      else if (c.key === "bamboo") b = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, 3, 8), M(0xb89a5a));
-      else if (c.key === "fen") b = new THREE.Mesh(new THREE.SphereGeometry(2.6, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), M(0x8a5aa8));
-      else b = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2, 7 + (k % 2) * 4, 8), M(stoneCol));
-      b.position.set(x, (b.geometry.parameters.height || 3) / 2, z);
-      g.add(b);
-      if (c.key === "bamboo") {
-        const roof = new THREE.Mesh(new THREE.ConeGeometry(3.4, 2, 8), M(0x6a8a3a));
-        roof.position.set(x, 4, z);
-        g.add(roof);
-      }
-      Z.colliders.push({ x: c.x + x, z: c.z + z, r: c.key === "mesa" ? 3.4 : 2.6, top: c.key === "sky" ? sky.high + 20 : undefined });
-    }
-    // city scenery
-    if (c.key === "bamboo") for (let k = 0; k < 60; k++) {
-      const a = k * 2.399;
-      const r = c.r + 4 + (k % 7) * 3;
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 10 + (k % 4) * 2, 5), M(0x6ac04a));
-      st.position.set(Math.cos(a) * r, 5, Math.sin(a) * r);
-      g.add(st);
-    }
-    if (c.key === "fen") for (let k = 0; k < 30; k++) {
-      const a = k * 2.399;
-      const r = 4 + (k % 8) * 3;
-      const sh = new THREE.Mesh(new THREE.SphereGeometry(0.6 + (k % 3) * 0.3, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), M(0x8affd8, { emissive: 0x2a8a6a, emissiveIntensity: 0.6 }));
-      sh.position.set(Math.cos(a) * r, 0.9, Math.sin(a) * r);
-      g.add(sh);
-    }
-    if (c.key === "coral") for (let k = 0; k < 24; k++) {
-      const a = k * 2.399;
-      const r = 6 + (k % 6) * 3;
-      const co = new THREE.Mesh(new THREE.ConeGeometry(0.4, 2.4, 5), M([0xff6a8a, 0xffa84a, 0xb86aff][k % 3]));
-      co.position.set(Math.cos(a) * r, 1.2, Math.sin(a) * r);
-      g.add(co);
-    }
-    if (c.key === "mesa") for (let k = 0; k < 8; k++) {
-      const a = k * 0.8;
-      const pil = new THREE.Mesh(new THREE.CylinderGeometry(3, 4, 14 + (k % 3) * 4, 6), M(0xa85a3a));
-      pil.position.set(Math.cos(a) * (c.r + 12), 7, Math.sin(a) * (c.r + 12));
-      g.add(pil);
-    }
     // the beacon tower in the middle (dark until relit)
     const tower = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.5, 8, 10), M(stoneCol));
     tower.position.y = 4;
@@ -2667,27 +2519,72 @@ function buildSunrise() {
     const mark = glow(c.color, 10, 0.35);
     mark.position.set(c.x, y0 + 14, c.z);
     G.add(mark);
+    live.push(dawnCity(Z,c,stoneCol,flame));
     Z.cityObjs[c.key] = { flame, halo, beam, shardObjs, mark, people: [] };
   }
-  // scattered trees across the countryside
-  for (let k = 0; k < 160; k++) {
-    const x = (hash(k, 61) - 0.5) * S0.R * 1.7;
-    const z = (hash(k, 62) - 0.5) * S0.R * 1.7;
-    if (Math.hypot(x, z) > S0.R - 16 || S0.cities.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 8) || Math.hypot(x - S0.dock.x, z - S0.dock.z) < 12) continue;
-    if (ramp.some((r) => Math.hypot(x - r.x, z - r.z) < 6)) continue;
-    const t = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 3, 6), M(0x6a4a2c));
-    trunk.position.y = 1.5;
-    const top = new THREE.Mesh(new THREE.IcosahedronGeometry(1.8 + hash(k, 63), 0), M([0x5a9a4a, 0x7ab84a, 0xe8a03a][k % 3]));
-    top.position.y = 4;
-    t.add(trunk, top);
-    t.position.set(x, Z.height(x, z), z);
-    G.add(t);
-    Z.colliders.push({ x, z, r: 0.6 });
+}
+
+function buildSunrise() {
+  const Z = baseZone("sunrise", SUNRISE.R - 4);
+  const S0 = SUNRISE;
+  Z.spots.arrive = { x: S0.dock.x, z: S0.dock.z - 6 };
+  const G = Z.group;
+  const live = [];
+  Z.sunrise = S0;
+  const flats=dawnTerrain(S0);
+  const terrain=mesaTerrain(flats); // (☀️ Sunstone Mesa stands up on sheer cliffs — mesa.js)
+  const tall=mesaHeight(terrain);
+  const pier=(x,z)=>Math.abs(x)<=2.5 && z>=164 && z<=187;
+  Z.height=(x,z,y)=>pier(x,z)?4.8:tall(x,z,y);
+  Z.waterAt=(x,z)=>!pier(x,z)&&terrain(x,z)<.15 ? .15 : null;
+  // the land, colored by region
+  {
+    const geo = new THREE.PlaneGeometry(S0.R * 2.3, S0.R * 2.3, 260, 260);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    const col = [];
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      pos.setY(i, flats(x,z));
+      let c = new THREE.Color(0x7aa85a);
+      let best = 1e9;
+      for (const ct of S0.cities) {
+        const d = Math.hypot(x - ct.x, z - ct.z);
+        if (d < ct.r + 30 && d < best) {
+          best = d;
+          c = new THREE.Color(0x7aa85a).lerp(new THREE.Color(ct.ground), Math.max(0, 1 - Math.max(0, d - ct.r) / 30));
+        }
+      }
+      mesaTint(x,z,c);
+      c.lerp(new THREE.Color(0xe5bb7a),1-THREE.MathUtils.smoothstep(road(x,z),1.85,3.7));
+      if (Math.hypot(x, z) > S0.R - 14) c = new THREE.Color(0xf0dca0);
+      col.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    G.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true })));
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(900,900,220,220), M(0x328ea4,{roughness:.32}));
+    sea.rotation.x=-Math.PI/2;
+    sea.position.y=.15;
+    const waves=sea.geometry.attributes.position, swell=[];
+    for(let i=0;i<waves.count;i++){
+      const x=waves.getX(i),z=waves.getY(i),r=Math.hypot(x,z);
+      if(r>184 && r<330)swell.push([i,x*.28,z*.38,Math.min(1,(r-184)/17)]);
+    }
+    live.push(t=>{
+      for(const [i,x,z,k] of swell)waves.setZ(i,k*(.49*Math.sin(x+t)+.37*Math.cos(z-t*.71)));
+      waves.needsUpdate=true;
+    });
+    G.add(sea);
   }
+  dawnFields(Z,hash);
+  live.push(diveWell(Z,S0.cities[0],glow));
+  sunriseBeacons(Z,S0.cities.slice(1),live);
+  live.push(buildMesa(Z,{road,hash,mouse:buildThistle}));
   // a dawn-pink sky glow
   const sun = glow(0xffc890, 80, 0.7);
-  sun.position.set(200, 50, -240);
+  sun.position.set(200, 64, -240);
   G.add(sun);
   Z.update = (t) => {
     for (const f of live) f(t);
