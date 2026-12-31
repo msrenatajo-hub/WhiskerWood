@@ -20,6 +20,7 @@
 //  The minimap trail always points at the next thing to do. J opens the
 //  journal, where Thistle writes down each day.
 // ------------------------------------------------------------
+import { settingValue } from "./settings.js";
 import * as THREE from "three";
 import { playStoryCutscene as playCutscene } from "./cutscene.js";
 import { makePawTrail } from "./tracks.js";
@@ -310,6 +311,7 @@ export function initPhase2(api) {
     const headOf = (n) => () => (n ? npcHead(n) : center());
     let scatter = null;
     const shake = (amt) => {
+      if (!settingValue("cameraShake") || settingValue("reduceMotion")) return;
       const c = ctx.camera.position;
       c.x += (Math.random() - 0.5) * amt;
       c.y += (Math.random() - 0.5) * amt;

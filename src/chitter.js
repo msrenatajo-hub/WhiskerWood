@@ -40,7 +40,7 @@ export function chitter(text = "", who = "") {
   const n = Math.max(3, Math.min(14, Math.round(words * 1.3)));
   const g = ac.createGain();
   g.gain.value = 0.11;
-  g.connect(o.master);
+  g.connect(o.voices);
   let t = now + 0.02;
   let seed = hash(text + who);
   const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);

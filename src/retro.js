@@ -14,23 +14,31 @@
 //  Add ?hd=1 to the URL to get the old high-detail look back for comparison.
 //  Press V in the game to cycle the picture size.
 // ------------------------------------------------------------
+import { BY_ID, RESOLUTIONS, settingValue, frameCap } from "./settings.js";
 import * as THREE from "three";
 
 const params = new URLSearchParams(location.search);
-export const RETRO = !params.has("hd");
+export const RETRO = !params.has("hd") && settingValue("artStyle") !== "PBR";
+/** ⚙️ 0 = none, 1 = the soft blob under Thistle, 2 and 3 = real shadows from the sun */
+export function shadowLevel() {
+  const n = BY_ID.shadows.options.indexOf(settingValue("shadows"));
+  return params.has("hd") ? Math.max(n, 2) : n; // (?hd=1 always showed real ones)
+}
 
-// How many pixel rows we actually draw; the browser stretches the picture
-// up to fill the window. 240 = the real N64. 0 = full window size.
-const RES_STEPS = [0, 480, 360, 240];
-const RES_KEY = "ww.retroRes2"; // new key: everyone starts back on sharp
-let resIndex = 0; // full sharpness by default
+// How many pixel rows we actually draw; the browser stretches (or shrinks) the
+// picture to fill the window. 240 = the real N64. 0 = full window size.
+let rows = 0;
+const RETRO_ROWS = [480, 360, 240]; // (the chunky ones, for the V key)
+const known = (n) => Object.values(RESOLUTIONS).includes(n);
+const OLD_KEY = "ww.retroRes2"; // (where the V key used to remember it — now it's in settings.js)
 try {
-  const saved = parseInt(localStorage.getItem(RES_KEY), 10);
-  if (RES_STEPS.includes(saved)) resIndex = RES_STEPS.indexOf(saved);
+  const saved = parseInt(localStorage.getItem(OLD_KEY), 10);
+  if (known(saved)) rows = saved;
+  localStorage.removeItem(OLD_KEY);
 } catch {}
 if (params.get("res")) {
   const want = parseInt(params.get("res"), 10);
-  if (RES_STEPS.includes(want)) resIndex = RES_STEPS.indexOf(want);
+  if (known(want)) rows = want;
 }
 
 // Outdoors: fog this many times thicker than the HD look, and the camera
@@ -77,22 +85,21 @@ if (RETRO) {
 export function rendererOptions(canvas) {
   // Smooth the jagged edges so the full-size picture looks crisp and clean.
   // (stencil: the stairwell down to Roothaven is drawn as a "portal" in the floor)
-  return { canvas, antialias: true, stencil: true, powerPreference: "high-performance" };
+  return { canvas, antialias: settingValue("antialiasing") === "MSAA", stencil: true, powerPreference: "high-performance" };
 }
 
 /** Pick the drawing resolution for the current window size. */
 export function applyResolution(renderer) {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const rows = RES_STEPS[resIndex];
   // (full sharpness = the screen's own pixel density — on a Retina Mac that's
   //  2 pixels per point; anything less gets stretched and looks BLURRY)
-  const ratio = rows ? rows / h : autoRatio();
+  const ratio = rows ? (rows + 0.01) / h : autoRatio();
   renderer.setPixelRatio(ratio);
   renderer.setSize(w, h); // CSS size stays the full window
   // When a small picture is stretched up, show big square pixels instead of
-  // letting the browser blur them together.
-  renderer.domElement.style.imageRendering = rows ? "pixelated" : "auto";
+  // letting the browser blur them together. (720p and up looks better smooth.)
+  renderer.domElement.style.imageRendering = rows && rows <= 480 ? "pixelated" : "auto";
 }
 
 // ---- 🏎️ speed: full sharpness, but never more pixels than the computer can keep up with ----
@@ -105,7 +112,7 @@ function autoRatio() {
 let perfLast = 0, perfAcc = 0, perfN = 0;
 /** Call once per frame. Watches the real frame time and nudges the drawing resolution. */
 export function autoResolution(renderer) {
-  if (RES_STEPS[resIndex]) return; // (a chosen N64 size stays put)
+  if (rows) return; // (a resolution you chose stays put)
   const now = performance.now();
   const ms = perfLast ? now - perfLast : 16;
   perfLast = now;
@@ -117,7 +124,8 @@ export function autoResolution(renderer) {
   perfAcc = perfN = 0;
   const max = Math.min(window.devicePixelRatio || 1, 1.5);
   let next = autoScale;
-  if (avg > 24) next = Math.max(0.75, autoScale - 0.25); // slower than ~40 fps → fewer pixels
+  const slow = Math.max(24, 1350 / (frameCap() || 60)); // (a 30-frame limit isn't a slow computer)
+  if (avg > slow) next = Math.max(0.75, autoScale - 0.25); // slower than ~40 fps → fewer pixels
   else if (avg < 15 && autoScale < max) next = Math.min(max, autoScale + 0.125); // smooth → a bit sharper
   if (next !== autoScale) {
     autoScale = next;
@@ -126,15 +134,23 @@ export function autoResolution(renderer) {
   }
 }
 
-/** V key: full → 480 → 360 → 240 → full… Returns a label for the HUD. */
-export function cycleResolution(renderer) {
-  resIndex = (resIndex + 1) % RES_STEPS.length;
-  try {
-    localStorage.setItem(RES_KEY, String(RES_STEPS[resIndex]));
-  } catch {}
+const nameOf = (n) => Object.keys(RESOLUTIONS).find((name) => RESOLUTIONS[name] === n);
+/** the resolution's name in the settings menu */
+export const resolutionName = () => nameOf(rows);
+/** ⚙️ the settings menu picked one */
+export function setResolution(renderer, name) {
+  if (RESOLUTIONS[name] === rows) return;
+  rows = RESOLUTIONS[name];
   applyResolution(renderer);
-  const rows = RES_STEPS[resIndex];
-  return rows ? `📺 Picture: ${rows} lines${rows === 240 ? " (real N64!)" : ""}` : "📺 Picture: full sharpness";
+}
+
+/** V key: yours → 480p → 360p → 240p → yours… Returns a label for the HUD. */
+let yours = 0;
+export function cycleResolution(renderer) {
+  const at = RETRO_ROWS.indexOf(rows);
+  if (at < 0) yours = rows;
+  setResolution(renderer, nameOf(at === RETRO_ROWS.length - 1 ? yours : RETRO_ROWS[at + 1]));
+  return `📺 Resolution: ${resolutionName()}${rows === 240 ? " (real N64!)" : ""}`;
 }
 
 /**
@@ -163,7 +179,7 @@ export function createBlobShadow() {
     })
   );
   blob.renderOrder = 1;
-  blob.visible = RETRO;
+  blob.visible = shadowLevel() === 1;
   blob.userData.size = 0; // measured from the player once it exists
   return blob;
 }
@@ -173,7 +189,7 @@ const _size = new THREE.Vector3();
 
 /** Put the blob under `body` (the player), resting on floorY. */
 export function updateBlobShadow(blob, body, floorY) {
-  if (!RETRO || !body) return;
+  if (!body) return;
   if (!blob.userData.size) {
     _box.setFromObject(body).getSize(_size);
     if (_size.x > 0) blob.userData.size = Math.max(_size.x, _size.z) * 1.1;

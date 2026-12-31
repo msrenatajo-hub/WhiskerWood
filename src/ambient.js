@@ -8,8 +8,12 @@
 //  engine on the first key press / click.
 // ============================================================
 
+import { channel, speakers } from "./sound.js";
+
 let ctx = null;
 let master = null;
+let nature = null; // 🎚️ water, birds and crickets (their own volume in the settings)
+let out = null; // what music.js and chitter.js get: their own channels
 let waterGain = null;
 let muted = false;
 let birdTimer = 2;
@@ -23,7 +27,9 @@ function ensureContext() {
   ctx = new AC();
   master = ctx.createGain();
   master.gain.value = muted ? 0 : 0.55;
-  master.connect(ctx.destination);
+  master.connect(speakers(ctx));
+  nature = channel(ctx, "volAmbient", master);
+  out = { ctx, master: channel(ctx, "volMusic", master), voices: channel(ctx, "volVoices", master), effects: channel(ctx, "volEffects", master) };
 
   // --- WATER, in layers (all from noise — no sound files) ---
   //   body:  deep brown noise, low-passed — the weight of moving water
@@ -63,7 +69,7 @@ function ensureContext() {
   // the stream: body + rush, with a slow wobble so it never sounds static
   waterGain = ctx.createGain();
   waterGain.gain.value = 0;
-  waterGain.connect(master);
+  waterGain.connect(nature);
   const body = loop(brown);
   const bodyLp = filter("lowpass", 520);
   body.connect(bodyLp).connect(waterGain);
@@ -85,7 +91,7 @@ function ensureContext() {
   // public/audio/CREDITS.txt)
   babbleGain = ctx.createGain();
   babbleGain.gain.value = 0;
-  babbleGain.connect(master);
+  babbleGain.connect(nature);
   fetch("/audio/babbling-brook.mp3")
     .then((r) => r.arrayBuffer())
     .then((data) => ctx.decodeAudioData(data))
@@ -101,7 +107,7 @@ function ensureContext() {
   // the waterfall roar
   fallsGain = ctx.createGain();
   fallsGain.gain.value = 0;
-  fallsGain.connect(master);
+  fallsGain.connect(nature);
   const thunder = loop(brown);
   thunder.connect(filter("lowpass", 900)).connect(fallsGain);
   const spray = loop(white);
@@ -127,7 +133,7 @@ function bubble(level) {
   env.gain.setValueAtTime(0.0001, t0);
   env.gain.exponentialRampToValueAtTime(0.02 * level, t0 + 0.008);
   env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.08);
-  osc.connect(env).connect(master);
+  osc.connect(env).connect(nature);
   osc.start(t0);
   osc.stop(t0 + 0.1);
 }
@@ -143,7 +149,7 @@ function blip(freq, when, dur, peak, type = "sine", glideTo = null) {
   env.gain.exponentialRampToValueAtTime(peak, when + Math.min(0.03, dur * 0.3));
   env.gain.exponentialRampToValueAtTime(0.0001, when + dur);
   osc.connect(env);
-  env.connect(master);
+  env.connect(nature);
   osc.start(when);
   osc.stop(when + dur + 0.05);
 }
@@ -224,9 +230,9 @@ export function updateAmbient(dt, env) {
   // (the music lives in music.js now — real songs, one per place)
 }
 
-/** The audio output, for music.js (null until the first key/click). */
+/** The audio output, for music.js (.master) and chitter.js (.voices) — null until the first key/click. */
 export function audioOut() {
-  return ctx ? { ctx, master } : null;
+  return out;
 }
 
 /**
@@ -252,9 +258,9 @@ export function playBell(pitch = 587) {
     [4.166, 0.08, 0.5],
     [5.433, 0.05, 0.35],
   ];
-  const out = ctx.createGain();
-  out.gain.value = 0.32;
-  out.connect(master);
+  const bell = ctx.createGain();
+  bell.gain.value = 0.32;
+  bell.connect(out.effects);
   for (const [ratio, amp, dec] of PARTIALS) {
     for (const det of ratio === 0.5 ? [-0.6, 0.6] : [0]) {
       // (two hum tones a hair apart give that slow "wah-wah" beat)
@@ -265,7 +271,7 @@ export function playBell(pitch = 587) {
       g.gain.setValueAtTime(0.0001, t0);
       g.gain.linearRampToValueAtTime(amp, t0 + 0.004);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + dec);
-      o.connect(g).connect(out);
+      o.connect(g).connect(bell);
       o.start(t0);
       o.stop(t0 + dec + 0.05);
     }
@@ -283,6 +289,6 @@ export function playBell(pitch = 587) {
   bp.Q.value = 2;
   const ng = ctx.createGain();
   ng.gain.value = 0.5;
-  n.connect(bp).connect(ng).connect(out);
+  n.connect(bp).connect(ng).connect(bell);
   n.start(t0);
 }

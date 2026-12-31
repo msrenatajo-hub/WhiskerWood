@@ -147,6 +147,7 @@ export function initExtras(ctx) {
   const season = () => SEASONS[(Math.floor(S.days / 2) + (S.seasonShift || 0)) % 4]; // (🗝️ the Season Clock's key can turn it)
   const seasonChip = document.createElement("div");
   seasonChip.style.cssText = "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:6;padding:4px 14px;border-radius:999px;background:rgba(30,22,14,.72);color:#ffe6a8;font:bold 13px system-ui;pointer-events:none;";
+  seasonChip.id = "season-label";
   document.body.appendChild(seasonChip);
   // falling things (petals / leaves / snow) round the mouse in the forest
   const fallGeo = new THREE.BufferGeometry();
@@ -567,6 +568,7 @@ export function initExtras(ctx) {
       return;
     }
     if (e.code === "Escape" && placing) {
+      e.preventDefault(); // (this Esc is used up — don't open the settings too)
       placing = null;
       ctx.say("🛋️ Never mind.");
     }

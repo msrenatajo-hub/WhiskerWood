@@ -1,3 +1,4 @@
+import { MARKER_LAYER } from "./settings.js";
 import {silverDoors} from './silverRooms.js';
 import {sanctuary} from './moonSanctuary.js';
 import {trimBurrow,workshopDisplay} from './burrowCraft.js';
@@ -941,6 +942,7 @@ export function initCityLife(city, api) {
         new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.25, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
       );
       beam.position.y = 7;
+      beam.layers.set(MARKER_LAYER); // ⭐ (Quest markers, in the settings)
       g.add(body, h, beam);
       g.visible = st.state === "active" && !st.found[i];
       G.add(g);
@@ -993,6 +995,7 @@ export function initCityLife(city, api) {
       new THREE.MeshBasicMaterial({ color: 0xfff0a0, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
     );
     bbeam.position.y = 15;
+    bbeam.layers.set(MARKER_LAYER); // ⭐ (Quest markers, in the settings)
     const bglow = glow(0xfff0a0, 4);
     bglow.position.y = 2.6;
     back.add(bbeam, bglow);

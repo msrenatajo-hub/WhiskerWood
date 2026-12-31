@@ -6,6 +6,8 @@
 //  is how hard you're pulling up (+) or pushing down (−), and steerStop()
 //  gives the mouse back — unless mouse look was already on before.
 // ------------------------------------------------------------
+import { settingValue } from "./settings.js";
+
 let canvas = null, on = false, weLocked = false, pitch = 0, hint = null;
 const locked = () => canvas && document.pointerLockElement === canvas;
 function grab() {
@@ -15,7 +17,7 @@ function grab() {
 }
 document.addEventListener("mousemove", (e) => {
   if (!on || !locked()) return;
-  pitch = Math.max(-1, Math.min(1, pitch - e.movementY * 0.012));
+  pitch = Math.max(-1, Math.min(1, pitch - e.movementY * 0.012 * (settingValue("mouseSensitivity") / 100) * (settingValue("invertY") ? -1 : 1)));
 });
 document.addEventListener("click", (e) => {
   if (on && !locked() && e.target === canvas) grab();

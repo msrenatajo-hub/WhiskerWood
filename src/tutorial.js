@@ -8,6 +8,9 @@
 //  Next / Enter / Space = next card, E = skip the rest.
 //  Dev: ?tut=reset forgets which tutorials you've seen.
 // ------------------------------------------------------------
+import { settingValue } from "./settings.js";
+import { showKeys } from "./settingsKeys.js";
+
 const style = document.createElement("style");
 style.textContent = `
   #tut { position: fixed; inset: 0; z-index: 60; display: none; align-items: center;
@@ -47,7 +50,7 @@ function draw() {
   const c = cards[at];
   root.classList.toggle("low", !!c.low); // (low = sit at the bottom so you can see what it's pointing at)
   $("h3").textContent = c.title;
-  $("p").innerHTML = c.text;
+  $("p").innerHTML = showKeys(c.text);
   $(".dots").textContent = cards.map((_, i) => (i === at ? "●" : "○")).join("");
   $(".next").textContent = at === cards.length - 1 ? (c.button || "Got it!") : "Next";
 }
@@ -88,6 +91,8 @@ if (new URLSearchParams(location.search).get("tut") === "reset") {
 
 /** Show these cards the first time only. Resolves when closed (or at once if already seen). */
 export function showTutorialOnce(key, list) {
+  // (⚙️ turned off: skip it, but don't call it seen — turn them back on and you still get it)
+  if (!settingValue("tutorials")) return Promise.resolve();
   let seen = false;
   try {
     seen = localStorage.getItem("ww.tut." + key) === "1";

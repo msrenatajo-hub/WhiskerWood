@@ -3,10 +3,13 @@
 //  thing to do in WhiskerWood, in one place, in chapters.
 // ------------------------------------------------------------
 import { openCard, closeCard } from "./cityLife.js";
+import { withSetting } from "./settings.js";
+import { keyNow } from "./settingsKeys.js";
 
 const CHAPTERS = [
   ["🐭 Moving around", [
     ["W A S D / arrows", "walk and turn"],
+    ["Mouse wheel", "move the camera closer or farther"],
     ["Space", "jump — press again in mid-air for a double jump"],
     ["Hold Space while falling", "GLIDE (once you have the 🪶 Owl-Feather Cloak)"],
     ["Shift", "sprint (it runs out, then refills)"],
@@ -36,6 +39,7 @@ const CHAPTERS = [
     ["O", "🏘️ your village board (in the forest)"],
     ["C", "🏡 your Life Goals (optional, just for fun)"],
     ["Z", "❓ this help book"],
+    ["Esc", "⚙️ settings (or close whatever is open)"],
   ]],
   ["🌙 Moonkeeper powers", [
     ["🛤️ The Moonkeepers' Roads", "magic roads between the Great Cities — whoosh, you're there in a blink"],
@@ -49,7 +53,7 @@ const CHAPTERS = [
     ["U", "🪈 take out your reed flute — play ANY notes on keys 1–8 · seven 6-note songs (shown in the guide at the top) really DO things: flowers, sunrise, moonlit night, calm, rain, clear skies, butterflies · Esc or ✕ to put it away"],
     ["T", "skip time forward (in the forest)"],
     ["R", "change the weather (in the forest)"],
-    ["V", "change the picture size"],
+    ["V", "change the resolution"],
   ]],
   ["🗺️ Where things are", [
     ["Your den", "🌱 garden beds · 🐣 nursery · 🏘️ village board · 🧩 the vault door is near the school"],
@@ -80,7 +84,7 @@ export function initHelp(ctx) {
       <h3 style="font:bold 24px Georgia">❓ The WhiskerWood Help Book</h3>
       <div class="coins">everything you can do — and how</div>
       ${CHAPTERS.map(([title, rows]) => `<h4 style="margin:14px 0 6px;font:bold 17px Georgia;color:#5a3a12">${title}</h4>
-        <table style="width:100%;border-collapse:collapse;font:14px system-ui">${rows.map(([k, v]) => `<tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><b style="display:inline-block;padding:2px 7px;border-radius:6px;background:#5a3a12;color:#fff3d8">${k}</b></td><td style="padding:4px 8px">${v}</td></tr>`).join("")}</table>`).join("")}
+        <table style="width:100%;border-collapse:collapse;font:14px system-ui">${rows.map(([key, v]) => [keyNow(key), v]).map(([k, v]) => `<tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><b style="display:inline-block;padding:2px 7px;border-radius:6px;background:#5a3a12;color:#fff3d8">${k}</b></td><td style="padding:4px 8px">${v}</td></tr>`).join("")}</table>`).join("")}
       <div class="close">Z or Esc — close</div></div>`
     );
     isOpen = true;
@@ -95,7 +99,8 @@ export function initHelp(ctx) {
   });
   // ❓ a Help button, next to Credits
   const btn = document.createElement("button");
-  btn.textContent = "❓ Help (Z)";
+  btn.id = "help-btn";
+  withSetting("keyHelp", () => (btn.textContent = `❓ Help (${keyNow("Z")})`));
   ctx.styleLike(btn);
   btn.addEventListener("click", () => {
     btn.blur();

@@ -11,6 +11,8 @@
 //  other part of the game hears the key.
 // ============================================================
 
+import { isChanged, onSetting, ALL as SETTINGS } from "./settings.js";
+import { keysText } from "./settingsKeys.js";
 import { minigameOpen } from "./minigames.js";
 import { released } from "./unlocks.js";
 
@@ -30,6 +32,7 @@ const CONTROLS = [
   ["grab", [], "9 — grab / drop with teeth", null],
   ["nest", [], "X — get in / out of the nest", null],
   ["help", [], "<b>Z — ❓ the Help Book (EVERYTHING explained)</b>", null],
+  ["settings", [], "Esc — ⚙️ settings", null],
   // ---- 🔓 earned along the way ----
   ["map", ["KeyM", "Slash"], "M — 🗺️ the map", (st) => st.phase > 1 || !!(st.done && st.done.seat)], // (Teacher Willow's map lesson)
   ["gear", ["KeyT"], "T — ✨ take crafted gear as an ability (stand by it)", (st) => !!(st.abilities && Object.keys(st.abilities).length) || !!(st.p4 && st.p4.made && Object.keys(st.p4.made).length)],
@@ -51,6 +54,19 @@ const CONTROLS = [
   ["dragon", ["Digit1", "Numpad1"], "1 — 🐉 call your dragon (fly · 🏁 race · choose who to ride)", (st, C) => !!C.dragon],
   ["roads", ["KeyK"], "K — 🛤️ travel the old roads", (st, C, src) => !!(src.moonkeeper && src.moonkeeper())],
 ];
+// ⌨️ the control on this list → its key setting (settings.js)
+const SETTING = {
+  walkF: "keyForward", walkB: "keyBack", turnL: "keyLeft", turnR: "keyRight", jump: "keyJump", sprint: "keySprint", slow: "keySlow",
+  use: "keyUse", look: "keyLook", pack: "keyPack", grab: "keyGrab", nest: "keyNest", help: "keyHelp", map: "keyMap", gear: "keyGear",
+  journal: "keyJournal", story: "keyStory", photo: "keyPhoto", village: "keyVillage", quests: "keyQuests", book: "keyBook", mail: "keyMail",
+  titles: "keyTitles", flute: "keyFlute", caps: "keySled", sprig: "keySprig", goals: "keyGoals", dragon: "keyDragon", roads: "keyRoads",
+};
+/** its line on the list — with the key YOU chose, if you changed it */
+function lineFor(c) {
+  const s = SETTING[c[0]];
+  if (!s || !isChanged(s)) return c[2];
+  return c[2].replace(/^(<b>)?.*?—/, (_, b) => `${b || ""}${keysText(s)} —`);
+}
 const BY_KEY = {};
 for (const c of CONTROLS) for (const k of c[1]) BY_KEY[k] = c;
 
@@ -103,7 +119,7 @@ function draw() {
   const now = performance.now();
   const rows = CONTROLS.filter((c) => controlUnlocked(c[0])).map((c) => {
     const isNew = fresh[c[0]] && now - fresh[c[0]] < 60000;
-    return `<div${isNew ? ' class="ctl-new"' : ""}>${c[2]}${isNew ? ' <span class="ctl-tag">🔓 NEW!</span>' : ""}</div>`;
+    return `<div${isNew ? ' class="ctl-new"' : ""}>${lineFor(c)}${isNew ? ' <span class="ctl-tag">🔓 NEW!</span>' : ""}</div>`;
   });
   hud.innerHTML = `<strong>🐭 WhiskerWood</strong>${rows.join("")}<div>🚪 Walk into the wall hole → go outside!</div>`;
 }
@@ -120,7 +136,7 @@ function check() {
   if (added.length) {
     for (const id of added) fresh[id] = performance.now();
     const c = CONTROLS.find((x) => x[0] === added[0]);
-    const label = c[2].replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ");
+    const label = lineFor(c).replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ");
     // (a moment later — so it doesn't talk over whatever just unlocked it)
     if (src && src.say) setTimeout(() => src.say(`🔓 NEW CONTROL! ${label}${added.length > 1 ? ` (+${added.length - 1} more — see the list)` : ""}`, true), 4500);
   }
@@ -131,6 +147,7 @@ function check() {
 }
 
 draw(); // (just the basics until the save is loaded)
+onSetting(SETTINGS.filter((s) => s.type === "key").map((s) => s.id), draw);
 
 /** main.js hands over where to look (story save, city save, Moonkeeper?) and how to talk. */
 export function initControls(sources) {

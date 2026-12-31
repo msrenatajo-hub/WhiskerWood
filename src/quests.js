@@ -1,3 +1,4 @@
+import { MARKER_LAYER } from "./settings.js";
 import {addresses} from './everboughWalk.js';
 // ------------------------------------------------------------
 //  ⚔️  QUESTS — daring adventures across the five cities (and beyond).
@@ -311,6 +312,7 @@ export function initQuests(ctx) {
       new THREE.MeshBasicMaterial({ color: 0xffd86a, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
     );
     beam.position.y = 30;
+    beam.layers.set(MARKER_LAYER); // ⭐ (Quest markers, in the settings)
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.08, 6, 24), B(0xffe08a));
     ring.rotation.x = Math.PI / 2;
     ring.position.y = 0.2;
@@ -396,6 +398,7 @@ export function initQuests(ctx) {
       new THREE.MeshBasicMaterial({ color: 0xfff0a0, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
     );
     beam.position.y = 15;
+    beam.layers.set(MARKER_LAYER); // ⭐ (Quest markers, in the settings)
     beam.visible = false;
     m.add(beam);
     g.add(m);

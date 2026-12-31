@@ -1,3 +1,4 @@
+import { initSettingsMenu, settingsOpen } from "./settingsMenu.js"; // (⚙️ first: while it's open, nothing else hears the keys)
 import {keeperMantle} from './keeperMantle.js';
 import {openWardrobe} from './wardrobeView.js';
 import {localBounds} from './frostDoors.js';
@@ -40,7 +41,7 @@ import { initCooking, DISHES } from "./cooking.js";
 import { FOOD, setFoodAdder, bagFood } from "./food.js";
 import { power, powerText, powerSummaryHTML, CRAFT_FOOD } from "./powers.js";
 import { chitter, speakerOf } from "./chitter.js";
-import { initGameEditor, toggleEditor, updateEditor } from "./gameEditor.js";
+import { initGameEditor, toggleEditor, updateEditor, editorOn } from "./gameEditor.js";
 import { initEverFolk } from "./everFolk.js";
 import { initGreatTelescope } from "./greatTelescope.js";
 import { initFriends } from "./friends.js";
@@ -68,7 +69,10 @@ import { initMinimap } from "./minimap.js";
 import { initAmbientAudio, updateAmbient, setAmbientMuted, ambientMuted } from "./ambient.js";
 import { updateMusic } from "./music.js";
 import { GEAR } from "./phase4.js";
-import { RETRO, FOG_MULT, DRAW_DISTANCE, rendererOptions, applyResolution, autoResolution, cycleResolution, createBlobShadow, updateBlobShadow } from "./retro.js";
+import { settingValue, setSetting } from "./settings.js";
+import { showKeys } from "./settingsKeys.js";
+import { initSettingsEffects, drawScene } from "./settingsEffects.js";
+import { RETRO, FOG_MULT, DRAW_DISTANCE, rendererOptions, applyResolution, autoResolution, cycleResolution, createBlobShadow, updateBlobShadow, resolutionName, shadowLevel } from "./retro.js";
 
 // ------------------------------------------------------------
 //  ⚙️  SETTINGS YOU CAN PLAY WITH
@@ -119,9 +123,9 @@ scene.background = new THREE.Color(COLORS.sky);
 scene.fog = new THREE.Fog(COLORS.sky, 8, 22);
 
 // The camera is your "eye". This one sees in perspective (like real eyes).
-const BASE_FOV = 55; // (looking closely at a secret zooms in from this)
+const baseFov = () => settingValue("fov"); // (looking closely at a secret zooms in from this)
 const camera = new THREE.PerspectiveCamera(
-  BASE_FOV, // field of view (how wide you see)
+  baseFov(), // field of view (how wide you see)
   window.innerWidth / window.innerHeight, // screen shape
   0.25, // closest visible distance (not too tiny — far-off water would flicker)
   DRAW_DISTANCE // farthest visible distance (N64 mode: shorter, hidden by fog)
@@ -800,7 +804,10 @@ window.addEventListener("keydown", (e) => {
   }
 });
 window.addEventListener("keydown", (e) => {
-  if (e.code === "KeyV" && !e.repeat) owlSay(cycleResolution(renderer)); // picture size
+  if (e.code === "KeyV" && !e.repeat) {
+    owlSay(cycleResolution(renderer)); // picture size
+    setSetting("resolution", resolutionName());
+  }
   // 🌙 a Moonkeeper can travel the old roads from ANYWHERE
   if (e.code === "KeyK" && !e.repeat && story && story.isMoonkeeper() && !cutscenePlaying() && !travelOpen()) openRoads();
   // ✨ T by crafted explorer's gear: take it as an ability
@@ -918,6 +925,7 @@ healthFill.style.cssText =
   "height:100%;width:100%;background:linear-gradient(90deg,#e5533f,#f07a5a);border-radius:6px;transition:width .3s";
 healthTrack.appendChild(healthFill);
 healthEl.append(heartIcon, healthTrack);
+healthEl.id = "health-bar";
 document.body.appendChild(healthEl);
 
 // ------------------------------------------------------------
@@ -977,9 +985,36 @@ renderer.domElement.addEventListener("click", () => {
 });
 document.addEventListener("mousemove", (e) => {
   if (!isMouseLocked()) return;
-  mouseRig.rotation.y -= e.movementX * 0.0075; // (Minecraft-quick: a flick of the wrist turns you right round)
-  lookPitch = Math.max(-0.55, Math.min(0.8, lookPitch - e.movementY * 0.002));
+  const k = settingValue("mouseSensitivity") / 100;
+  mouseMoved.x += e.movementX * k;
+  mouseMoved.y += e.movementY * k * (settingValue("invertY") ? -1 : 1);
+  if (!settingValue("mouseSmoothing")) turnWithMouse(1);
 });
+// (with Mouse smoothing on, each frame only uses up part of what the mouse moved)
+const mouseMoved = { x: 0, y: 0 };
+function turnWithMouse(part) {
+  if (!isMouseLocked()) mouseMoved.x = mouseMoved.y = 0;
+  const x = mouseMoved.x * part;
+  const y = mouseMoved.y * part;
+  mouseMoved.x -= x;
+  mouseMoved.y -= y;
+  mouseRig.rotation.y -= x * 0.0075; // (Minecraft-quick: a flick of the wrist turns you right round)
+  lookPitch = Math.max(-0.55, Math.min(0.8, lookPitch - y * 0.002));
+}
+// 🖱 the scroll wheel moves the camera closer or farther (and it's remembered)
+window.addEventListener(
+  "wheel",
+  (e) => {
+    // (while you hold Shift to run, the browser turns the wheel sideways: deltaX)
+    const turned = e.deltaY || (e.shiftKey ? e.deltaX : 0);
+    if (!turned || cutscenePlaying() || settingsOpen()) return;
+    // (over the key list or the map it still zooms — but not while a shop or a book is open)
+    if (document.elementFromPoint(innerWidth / 2, innerHeight / 2) !== renderer.domElement) return;
+    const notches = Math.max(-3, Math.min(3, turned / (e.deltaMode ? 3 : 100))); // (a touchpad sends lots of little ones)
+    setSetting("cameraZoom", Math.max(50, Math.min(250, settingValue("cameraZoom") * Math.pow(1.12, notches))));
+  },
+  { passive: true }
+);
 
 // ------------------------------------------------------------
 //  🛋️  HOME DECORATING — only works in YOUR den: stand beside any
@@ -3458,9 +3493,11 @@ owlPromptEl.style.cssText =
   "position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:40;" +
   "font:bold 17px system-ui;color:#ffd2b0;background:rgba(60,10,5,.75);" +
   "padding:10px 22px;border-radius:12px;display:none;text-align:center;";
+owlPromptEl.id = "owl-prompt";
 document.body.appendChild(owlPromptEl);
 let owlMsgTimer = 0;
 function owlSay(text, sticky = false) {
+  text = showKeys(text); // ⌨️ (if you changed a key, say the new one)
   // 🐭 if it's someone talking, they chitter (chitter.js)
   if (text !== owlPromptEl.textContent || owlPromptEl.style.display === "none") {
     const who = speakerOf(text);
@@ -3938,10 +3975,19 @@ const clock = new THREE.Clock();
 
 function animate() {
   requestAnimationFrame(animate);
+  // ⚙️ the settings are open: hold everything still (and don't count the time)
+  if (settingsOpen()) {
+    const t = clock.elapsedTime;
+    clock.getDelta();
+    clock.elapsedTime = t;
+    drawScene(renderer, scene, camera);
+    return;
+  }
   autoResolution(renderer); // 🏎️ fewer pixels when the game gets slow
   // clamp dt so slow frames / returning to a background tab never
   // teleport the mouse or fast-forward the day
   const dt = Math.min(clock.getDelta(), 0.05); // seconds since last frame
+  if (settingValue("mouseSmoothing")) turnWithMouse(1 - Math.exp(-dt * 14));
   // 🛶 the Hollowbrook Run is its own little world — while it's on, it has the frame
   if (riverRunActive() || whiteoutActive() || harvestWindActive() || dreamRideActive()) {
     try {
@@ -4051,6 +4097,8 @@ function animate() {
       if (oldBalloon && !cityFound("golden")) star = { x: oldBalloon.x, z: oldBalloon.z };
       else if (sledShed && !cityFound("frostpine")) star = { x: sledShed.x, z: sledShed.z };
       else if (goal) star = { x: goal.x, z: goal.z };
+      // ⚙️ (Quest markers off: only a trail you asked for yourself)
+      if (!settingValue("questMarkers")) star = trailTarget ? { x: trailTarget.x, z: trailTarget.z } : null;
     }
     minimapCtl.update(world, mouseRig.position, mouseRig.rotation.y, star, star ? [star] : []);
   }
@@ -4171,7 +4219,7 @@ function animate() {
     const it = currentInteract();
     // (and if there's something here to examine closely, say so too)
     const fHint = !(it && it.prompt) && secrets && secrets.canExamine();
-    actPromptEl.innerHTML = (it ? it.prompt || `Press <b>E</b> to ${it.label}` : "") + (fHint ? `${it ? " · " : ""}Hold <b>F</b> to examine it closely 🔍` : "");
+    actPromptEl.innerHTML = showKeys((it ? it.prompt || `Press <b>E</b> to ${it.label}` : "") + (fHint ? `${it ? " · " : ""}Hold <b>F</b> to examine it closely 🔍` : ""));
     actPromptEl.classList.toggle("show", !!it || fHint);
   }
   } catch (err) {
@@ -4197,7 +4245,7 @@ function animate() {
     }
   }
   updateEditor(edDt()); // 🛠️ (the game editor's camera, and edits following their places)
-  renderer.render(scene, camera);
+  drawScene(renderer, scene, camera);
 }
 let edLast = performance.now();
 const edDt = () => {
@@ -4270,7 +4318,7 @@ function updatePlay(dt) {
   stand += ((wantStand ? 1 : 0) - stand) * Math.min(1, dt * STAND_SPEED);
   // 🔍 looking closely at a secret zooms in a little
   {
-    const wantFov = secretFocus ? BASE_FOV / 1.5 : BASE_FOV + 28*frostVista();
+    const wantFov = secretFocus ? baseFov() / 1.5 : Math.min(110, baseFov() + 28*frostVista());
     if (Math.abs(camera.fov - wantFov) > 0.05) {
       camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 5);
       camera.updateProjectionMatrix();
@@ -4668,7 +4716,7 @@ function updatePlay(dt) {
   climbingNow = false; // each frame the claws must grip anew
   updateBlobShadow(blobShadow, mouseRig, floorY);
   if (swimming) blobShadow.visible = false; // (no shadow on the water)
-  else blobShadow.visible = RETRO;
+  else blobShadow.visible = shadowLevel() === 1;
   // 🛶 on the raft: sit on it, it rides the water under you
   raft.visible = swimming && raftActive() && world === "city";
   sledMesh.visible = !!(rideMode && rideMode.sled && !rideMode.reindeer) || bellySledding();
@@ -5994,6 +6042,49 @@ function frostVista(){
     ? (1-THREE.MathUtils.smoothstep(Math.hypot(mouseRig.position.x-35,mouseRig.position.z+10),6,18))
       * THREE.MathUtils.smoothstep(-Math.cos(mouseRig.rotation.y),.58,.99) : 0;
 }
+// 🖱 Scrolled far back, a roof or a wall can end up between you and the camera —
+//    so look that way a few times a second, and stay on this side of it.
+const BODY = 0.6; // (the middle of Thistle: what the wheel zooms in on)
+const roomRay = new THREE.Raycaster();
+const roomFrom = new THREE.Vector3();
+const roomTo = new THREE.Vector3();
+let roomZoom = 1; // how far back there's room for
+let zoomGoal = 1; // (glides there…
+let roomNow = 1; //  …and this glides after it, so it starts gently too)
+let roomWait = 0;
+function blocksView(o) {
+  if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.material || [].concat(o.material).some((m) => m.transparent || !m.visible)) return false;
+  const geo = o.geometry;
+  return ((geo.index || geo.attributes.position)?.count || 0) < 30000; // (not the ground: that's handled below)
+}
+function findRoom(want) {
+  mouseRig.updateMatrixWorld();
+  roomFrom.set(0, BODY, 0).applyMatrix4(mouseRig.matrixWorld);
+  roomTo.set(0, BODY + (camOffset.y - BODY) * want, camOffset.z * want).applyMatrix4(mouseRig.matrixWorld).sub(roomFrom);
+  const length = roomTo.length();
+  roomRay.set(roomFrom, roomTo.normalize());
+  roomRay.far = length + 0.4;
+  let nearest = Infinity;
+  const look = (o) => {
+    if (!o.visible || o === mouseRig || o === skyDome) return;
+    if (blocksView(o)) for (const h of roomRay.intersectObject(o, false)) nearest = Math.min(nearest, h.distance);
+    for (const c of o.children) look(c);
+  };
+  look(scene);
+  return nearest === Infinity ? want : Math.max(1, Math.min(want, (want * (nearest - 0.4)) / length));
+}
+function zoomWithRoom(dt) {
+  const want = settingValue("cameraZoom") / 100;
+  if (want <= 1) roomZoom = want;
+  else if ((roomWait -= dt) <= 0) {
+    roomWait = 0.15;
+    roomZoom = findRoom(want);
+  }
+  // (always gliding: each click of the wheel eases into the next, so it never jumps)
+  zoomGoal += (Math.min(want, roomZoom) - zoomGoal) * (1 - Math.exp(-dt * 10));
+  roomNow += (zoomGoal - roomNow) * (1 - Math.exp(-dt * 10));
+  return roomNow;
+}
 function updateCamera(dt) {
   if (window.__devSelfie) {
     const d = window.__devSelfie;
@@ -6088,6 +6179,11 @@ function updateCamera(dt) {
     mix(world==="everbough"?-5.65-2*libraryView:-3-2*lakeView-1.48*forestView-1.75*veilView, -1.8, skyLook)
   );
 
+  // 🖱 scrolled closer or farther: slide straight toward Thistle, or straight away
+  const zoom = mix(zoomWithRoom(dt), 1, skyLook);
+  camOffset.y = BODY + (camOffset.y - BODY) * zoom;
+  camOffset.z *= zoom;
+
   const desired = camOffset
     .clone()
     .applyAxisAngle(new THREE.Vector3(0, 1, 0), mouseRig.rotation.y)
@@ -6095,7 +6191,9 @@ function updateCamera(dt) {
 
   // Glide smoothly toward that spot instead of snapping (quicker with mouse
   // look, so the view keeps up with your turns)
-  camera.position.lerp(desired, Math.min(1, dt * (isMouseLocked() ? 16 : 6)));
+  // (zoomed in, it keeps up more closely — or it would trail so far behind that
+  //  you'd hardly see the zoom while you walk or run)
+  camera.position.lerp(desired, Math.min(1, (dt * (isMouseLocked() ? 16 : 6)) / Math.min(1, zoom)));
 
   if (world === "everbough") {
     const h=bough.floor(camera.position.x,camera.position.z);
@@ -6124,11 +6222,19 @@ function updateCamera(dt) {
     camera.position.y = Math.min(camera.position.y, inRoom ? 4.6 : 2.7);
   }
   camera.position.y = Math.max(0.4, camera.position.y);
+  if (zoom > 1 && (world === "outside" || world === "city")) {
+    // (from far back, don't sink into the hill behind you)
+    const ground = world === "outside" ? terrainHeight(camera.position.x, camera.position.z) : cityState.current ? cityState.current.height(camera.position.x, camera.position.z) : 0;
+    if (Number.isFinite(ground)) camera.position.y = Math.max(camera.position.y, ground + 0.7);
+  }
 
   // Where we look: a touch above the mouse by default, but WAY up high
   // when looking up, so the view points straight at the sky.
   tmpTarget.copy(mouseRig.position);
-  tmpTarget.y += mix(1.1+.58*lunarRoom+1.04*veilView+.78*forestView+.25*gorgeView+1.84*libraryView+1.59*lakeView-.84*avenue-.94*grotto, 6.0, skyLook) + lookPitch * 5;
+  let lookUp = mix(1.1+.58*lunarRoom+1.04*veilView+.78*forestView+.25*gorgeView+1.84*libraryView+1.59*lakeView-.84*avenue-.94*grotto, 6.0, skyLook);
+  // (scrolled in, aim at Thistle himself — or we'd zoom in on the air over his head)
+  if (zoom < 1) lookUp = BODY + (lookUp - BODY) * Math.max(0, zoom * 2 - 1);
+  tmpTarget.y += lookUp + lookPitch * 5 * zoom;
   focusK += ((secretFocus ? 1 : 0) - focusK) * Math.min(1, dt * 5);
   if (lastFocus && focusK > 0.001) tmpTarget.lerp(new THREE.Vector3(lastFocus.x, lastFocus.y, lastFocus.z), focusK * 0.85);
   camera.lookAt(tmpTarget);
@@ -6448,7 +6554,7 @@ const saving = devParams.every((k) => SAVE_SAFE.includes(k));
   }
 }
 function saveGame() {
-  if (!saving || cutscenePlaying()) return;
+  if (!saving || cutscenePlaying()) return false;
   const p = mouseRig.position;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
@@ -6456,7 +6562,10 @@ function saveGame() {
       cityId: world === "city" && cityState.current ? cityState.current.id : world === "home" && homeState.back ? homeState.back.cityId : null,
       pos: world==="home"&&homeState.back?.world==="everbough" ? [homeState.back.x,0,homeState.back.z] : [p.x,p.y,p.z], ry: mouseRig.rotation.y,
     }));
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 }
 let packDirty = false;
 function packChanged() {
@@ -6836,7 +6945,7 @@ extras = initExtras({
   forestY: (x, z) => terrainHeight(x, z),
   camera,
   renderer,
-  renderNow: () => renderer.render(scene, camera),
+  renderNow: () => drawScene(renderer, scene, camera),
 });
 
 // ⚔️ the quests: the Pact Peaks, the Drowned Library, and more (quests.js) — Q for the log
@@ -7337,6 +7446,16 @@ if (devParams.includes("showpack")) {
     packEl.classList.add("open");
   }, 1500);
 }
+
+// ⚙️ Esc opens the settings — unless something else is using Esc
+initSettingsMenu({
+  busy: () =>
+    cutscenePlaying() || craftMode !== "play" || journalOpen() || packOpen() || shopIsOpen() || travelOpen() || editorOn() ||
+    riverRunActive() || whiteoutActive() || harvestWindActive() || dreamRideActive() || !!(balloons && balloons.flying()),
+  unlocked: controlUnlocked,
+  save: saveGame,
+});
+initSettingsEffects({ scene, camera, renderer, sunLight, skyDome });
 
 // Start the loop!
 animate();

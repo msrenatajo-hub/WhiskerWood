@@ -1,3 +1,4 @@
+import {settingValue} from './settings.js';
 import * as T from 'three';
 import {Reflector} from 'three/addons/objects/Reflector.js';
 import {workshop} from './sceneryKit.js';
@@ -20,7 +21,8 @@ export function iceMirror(group,surface,level){
   const reflect=mirror.onBeforeRender;
   const lights=[];
   mirror.onBeforeRender=function(renderer,scene,camera,...args){
-    const d=camera.position.distanceTo(this.position);
+    // ⚙️ (no reflection with Water on Low: it draws the mountains a second time)
+    const d=settingValue('water')==='High'?camera.position.distanceTo(this.position):1e9;
     shader.uniforms.color.value.setScalar(1-T.MathUtils.smoothstep(d,45,65));
     if(d>=65)return;
     scene.traverseVisible(o=>{

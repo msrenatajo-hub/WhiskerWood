@@ -31,6 +31,7 @@
 //  Controls while one plays: Space / E / Enter = next line,  Esc = skip it all.
 //  (Skipping still runs every shot's run + end, so the story never breaks.)
 // ------------------------------------------------------------
+import { settingValue } from "./settings.js";
 import * as THREE from "three";
 import { chitter } from "./chitter.js"; // 🐭 little mouse voices
 
@@ -278,7 +279,7 @@ export function updateCutscene(_gameDt, camera) {
 
   // typewriter caption
   if (s.text) {
-    typed = Math.min(s.text.length, typed + dt * 40);
+    typed = Math.min(s.text.length, typed + dt * { Slow: 20, Normal: 40, Fast: 90, Instant: Infinity }[settingValue("textSpeed")] || 0);
     const span = caption.querySelector("span");
     if (span) span.textContent = s.text.slice(0, Math.floor(typed));
   }

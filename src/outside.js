@@ -1,3 +1,4 @@
+import { settingValue, onSetting, withSetting } from "./settings.js";
 import {riverVolume,poolVolume,cascade} from './livingWater.js';
 import {workshop as gorgeKit} from './sceneryKit.js';
 import {distantPeaks,ridgeHeight,silverFir,wayside,canopyMap,woodlandHabitat} from './forestArt.js';
@@ -2856,6 +2857,7 @@ const waterMat = new THREE.ShaderMaterial({
   uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), {
     uTime: WIND.uTime, // shared clock (assigned after clone so it stays shared)
     uDark: {value:0},
+    uFine: { value: 1 }, // ⚙️ 1 = ripples and sparkles, 0 = plain water (settings)
     uIce: { value: 0 }, // ❄️ 0 = water, 1 = frozen solid (winter)
   }),
   vertexShader: /* glsl */ `
@@ -2882,6 +2884,7 @@ const waterMat = new THREE.ShaderMaterial({
     uniform float uTime;
     uniform float uDark;
     uniform float uIce;
+    uniform float uFine;
     varying vec3 vWp;
     varying float vSide;
     void main() {
@@ -2891,6 +2894,7 @@ const waterMat = new THREE.ShaderMaterial({
       float shore=smoothstep(.35,1.,abs(vSide)+.13*w1);
       vec3 col=mix(vec3(.009,.134,.31),vec3(.038,.47,.56),m);
       col=mix(col,vec3(.24,.73,.65),shore*.78);
+      if(uFine>.5){
       vec3 eye=normalize(cameraPosition-vWp);
       float skim=pow(1.-abs(eye.y),4.);
       float ripple=sin(vWp.z*5.+w1*4.+uTime*2.+vWp.x*.68);
@@ -2901,6 +2905,7 @@ const waterMat = new THREE.ShaderMaterial({
       float sp1 = sin(vWp.x * 2.3 + uTime * 2.6) * sin(vWp.z * 2.1 - uTime * 2.2);
       float sp2 = sin(vWp.x * 6.13 - uTime * 1.7 + vWp.z * 3.71);
       col += smoothstep(0.955, 1.0, sp1 * sp2) * 0.5;
+      }
       // white foam clinging to the banks, nibbled by little waves
       float edge = abs(vSide);
       float foamLine = 0.78 + 0.08 * sin(vWp.x * 0.9 + vWp.z * 0.7 + uTime * 1.8);
@@ -2921,6 +2926,7 @@ const waterMat = new THREE.ShaderMaterial({
   `,
 });
 waterMat.uniforms.uTime = WIND.uTime;
+withSetting("water", (v) => (waterMat.uniforms.uFine.value = v === "High" ? 1 : 0));
 /** ❄️ freeze the forest's water (0 → 1) and dust the ground with snow (0 → 1) */
 export function setWinter(ice, snow) {
   waterMat.uniforms.uIce.value = ice;
@@ -4019,9 +4025,10 @@ function farCullAdd(inst, url) {
 let farCullTick = 0;
 function updateFarCull(center) {
   if (++farCullTick % 12) return; // (a few times a second is plenty)
+  const far = settingValue("drawDistance") / 100;
   for (const f of farCull) {
     const d = Math.hypot(f.c.x - center.x, f.c.z - center.z) - f.r;
-    f.inst.visible = d < f.cut;
+    f.inst.visible = d < f.cut * far;
   }
 }
 
@@ -4474,6 +4481,12 @@ export function noGrassHere(x, z, r) {
   NO_GRASS.push({ x, z, r });
   for (const f of grassFields) f.lastX = 1e9; // (re-grow the field without it)
 }
+// ⚙️ how much of it grows (settings) — a changed amount re-grows every field
+let grassAmount = settingValue("grass") / 100;
+onSetting("grass", (v) => {
+  grassAmount = v / 100;
+  for (const f of grassFields) f.lastX = 1e9;
+});
 function refillGrassField(field, cx, cz) {
   if (Math.hypot(cx - field.lastX, cz - field.lastZ) < field.cell * 2) return;
   field.lastX = cx;
@@ -4489,6 +4502,7 @@ function refillGrassField(field, cx, cz) {
         // the grid cell decides — the same spot always grows the same grass
         const h1 = hash2(gx * 1.37 + ki * 17.1 + k * 7.3, gz * 2.11 + k * 3.7);
         const h2 = hash2(gx * 3.7 + k * 1.9, gz * 5.3 + ki * 11.1);
+        if (grassAmount < 1 && hash2(gx * 6.1 + k * 2.3, gz * 4.7 + ki * 5.9) >= grassAmount) continue;
         const x = gx * cell + (h1 - 0.5) * cell;
         const z = gz * cell + (h2 - 0.5) * cell;
         if (Math.hypot(x - cx, z - cz) > radius) continue;

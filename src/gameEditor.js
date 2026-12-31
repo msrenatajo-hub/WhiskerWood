@@ -255,8 +255,14 @@ function exit() {
   setPlacing(null);
   if (tc) {
     tc.detach();
-    ctx.scene.remove(tc.getHelper());
-    tc.dispose();
+    const arrows = tc.getHelper();
+    ctx.scene.remove(arrows);
+    // (not tc.dispose(): in this version of three.js it crashes, which left the editor stuck on screen)
+    tc.disconnect();
+    arrows.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) o.material.dispose();
+    });
     tc = null;
   }
   if (hoverBox) ctx.scene.remove(hoverBox), (hoverBox = null);

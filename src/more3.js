@@ -1,3 +1,4 @@
+import { settingValue } from "./settings.js";
 import {greatDragon,soar} from "./greatDragon.js";
 import {circusLanding} from './everboughWalk.js';
 // ------------------------------------------------------------
@@ -404,10 +405,12 @@ export function initMore3(ctx) {
   function flyCam(dt) {
     const p = me();
     const yaw = ctx.mouseRig.rotation.y;
-    const want = new THREE.Vector3(p.x - Math.sin(yaw) * 16, p.y + 7, p.z - Math.cos(yaw) * 16);
+    const far = settingValue("cameraZoom") / 100; // 🖱 (the scroll wheel)
+    const want = new THREE.Vector3(p.x - Math.sin(yaw) * 16 * far, p.y + 7 * far, p.z - Math.cos(yaw) * 16 * far);
     if (camPos.lengthSq() === 0) camPos.copy(want);
     camPos.lerp(want, Math.min(1, dt * 3));
     ctx.camera.position.copy(camPos);
+    if (shake > 0 && (!settingValue("cameraShake") || settingValue("reduceMotion"))) shake = 0;
     if (shake > 0) {
       // 📳 thunder shakes the world
       ctx.camera.position.x += (Math.random() - 0.5) * shake;
@@ -424,6 +427,7 @@ export function initMore3(ctx) {
   flashEl.style.cssText = "position:fixed;inset:0;z-index:38;pointer-events:none;background:#eef6ff;opacity:0;transition:opacity .25s ease-out";
   document.body.appendChild(flashEl);
   function screenFlash() {
+    if (settingValue("reduceMotion")) return;
     flashEl.style.transition = "none";
     flashEl.style.opacity = "0.75";
     requestAnimationFrame(() => requestAnimationFrame(() => {
