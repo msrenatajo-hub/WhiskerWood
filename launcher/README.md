@@ -18,7 +18,9 @@ Good to know:
 - **The launcher updates itself** from this folder whenever the game updates, so fixes here reach
   everyone once they're on `main`. Installs from before this folder existed need the installer run once.
 - **Node.js** is needed to run the game. If it's missing, Windows installs it with winget; Mac and
-  Linux put a private copy in the WhiskerWood folder. **Git** is optional on Mac and Linux.
+  Linux put a private copy in the WhiskerWood folder. **Git** is optional on Mac and
+  Linux, but without it every update downloads the whole game again instead of just what changed (on a
+  Mac, `xcode-select --install` adds it).
 - **Browsers:** Chrome, Edge, Brave (Mac and Linux) and Chromium get their own window. Otherwise the game opens
   in your normal browser.
 - **Problems on Mac or Linux?** Look at the end of `launcher.log` in the folder below.

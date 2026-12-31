@@ -117,7 +117,9 @@ update() {
   LATEST="$(curl -fsSL --max-time 15 -A WhiskerWood-launcher -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/$REPO/commits/$BRANCH" 2>/dev/null)"
   case "$LATEST" in *[!0-9a-f]*) LATEST="" ;; esac
   if [ ! -f "$GAME/package.json" ] || { [ -n "$LATEST" ] && [ "$LATEST" != "$(read_file "$HOME_DIR/version.txt")" ]; }; then
-    note "Downloading the newest version..."
+    if have_git; then note "Downloading the newest version..."
+    else note "Downloading the newest version. This can take a few minutes..."
+    fi
     if { have_git && update_with_git; } || { [ -n "$LATEST" ] && update_with_download; }; then
       echo "$LATEST" > "$HOME_DIR/version.txt"
       refresh_launcher
