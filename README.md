@@ -6,11 +6,11 @@ A low-poly open-world adventure about a mouse called Thistle, built with three.j
 
 ### Windows
 
-**[⬇️ Download WhiskerWood-Setup.exe](https://github.com/msrenatajo-hub/WhiskerWood/raw/main/launcher/WhiskerWood-Setup.exe)**,
-then double-click it and press **Install**.
+Open **PowerShell** from the Start menu, paste this and press Enter:
 
-If Windows says it "protected your PC", that's because the installer isn't signed by a registered
-company: click **More info**, then **Run anyway**. Only do that for a copy you downloaded from here.
+```powershell
+irm https://raw.githubusercontent.com/msrenatajo-hub/WhiskerWood/main/launcher/install.ps1 | iex
+```
 
 ### Mac or Linux
 

@@ -9,8 +9,7 @@ game on your own computer, and opens it in its own window. Closing the window st
 | File | What it is |
 |---|---|
 | `install.ps1` / `install.sh` | The installers: Windows / Mac and Linux |
-| `WhiskerWood-Setup.exe` | `install.ps1` in a friendly window, for double-clicking. **Rebuild it with `setup/build.ps1` after changing `install.ps1`** |
-| `setup/` | The source of that window, and its build script |
+| `setup/` | A double-click version of `install.ps1`. **Not shipped for now:** Microsoft Defender mistakes the unsigned .exe for malware. Don't commit it (every update would download it) - sign it, or have Microsoft clear it first |
 | `windows/` | `WhiskerWood.vbs` starts `WhiskerWood.ps1` without a console window; `update.ps1` is the updater |
 | `unix/whiskerwood.sh` | Launcher and updater for Mac and Linux |
 | `ww-launcher.vite.config.mjs`, `ww-fps.js` | Added to the game's Vite config: the FPS readout, and stopping when the window closes |

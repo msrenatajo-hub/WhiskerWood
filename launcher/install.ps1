@@ -1,5 +1,4 @@
-# Installs WhiskerWood on Windows. Double-click WhiskerWood-Setup.exe (this script is
-# inside it), or paste this into PowerShell:
+# Installs WhiskerWood on Windows. Paste this into PowerShell:
 #   irm https://raw.githubusercontent.com/msrenatajo-hub/WhiskerWood/main/launcher/install.ps1 | iex
 #
 # Already installed? It updates that install. Your progress is never moved or changed,

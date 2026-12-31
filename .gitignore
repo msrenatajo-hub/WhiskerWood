@@ -9,3 +9,6 @@ editor-state.json
 # world-editor backups (local only)
 public/world-layout.backup*.json
 .claude/scheduled_tasks.lock
+
+# the unsigned installer: Defender flags it, and every update would download it
+launcher/WhiskerWood-Setup.exe
