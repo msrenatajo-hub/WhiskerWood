@@ -80,6 +80,23 @@ get_node() {
   node_ok || fail "Node.js won't run on this computer. Install it from https://nodejs.org, then open WhiskerWood again."
 }
 
+# ---- 💾 never lose what somebody made ----
+# Your progress is in window-profile, which updates never touch. But the F2 editor and the
+# Idea Book save inside the game folder, and an update replaces that - so changed files
+# are copied to "backups" first. (reads names from stdin, each ending in a zero byte)
+save_my_changes() {
+  local n to told=""
+  to="$HOME_DIR/backups/$(date '+%Y-%m-%d %H.%M.%S') game files"
+  while IFS= read -r -d '' n; do
+    n="${n#./}"
+    case "$n" in package-lock.json) continue ;; esac
+    [ -f "$GAME/$n" ] || continue
+    mkdir -p "$to/$(dirname "$n")" && cp -p "$GAME/$n" "$to/$n" || return 1
+    told=1
+  done
+  [ -z "$told" ] || say "Some game files were changed on this computer. Copies are in: $to"
+}
+
 # ---- ⬇️ getting the newest version ----
 # (on a Mac without Apple's developer tools, "git" is only a pop-up asking to install them)
 have_git() {
@@ -87,12 +104,19 @@ have_git() {
   [ -n "$MAC" ] && [ "$(command -v git)" = "/usr/bin/git" ] && { xcode-select -p >/dev/null 2>&1 || return 1; }
   return 0
 }
+no_backup() { fail "Stopped the update, because your changed game files couldn't be backed up."; }
 # Git only fetches what changed.
 update_with_git() {
   mkdir -p "$GAME"
   [ -d "$GAME/.git" ] || { git -C "$GAME" init -q && git -C "$GAME" remote add origin "https://github.com/$REPO.git"; } || return 1
   git -C "$GAME" remote set-url origin "https://github.com/$REPO.git"
   git -C "$GAME" fetch --depth 1 --progress origin "$BRANCH" || return 1
+  local have
+  have="$(git -C "$GAME" rev-parse -q --verify HEAD)"
+  [ -n "$have" ] || git -C "$GAME" reset -q FETCH_HEAD # (downloaded without Git before: compare with the new version)
+  { git -C "$GAME" diff --name-only -z HEAD && git -C "$GAME" ls-files -z --others --exclude-standard; } | save_my_changes || no_backup
+  # (commits made in here stay reachable on a branch of their own)
+  [ -n "$have" ] && [ "$have" != "$(read_file "$HOME_DIR/version.txt")" ] && git -C "$GAME" branch "backup-$(date '+%Y-%m-%d-%H-%M-%S')" "$have"
   git -C "$GAME" reset -q --hard FETCH_HEAD || return 1
   git -C "$GAME" clean -fdq -e node_modules
   LATEST="$(git -C "$GAME" rev-parse HEAD)"
@@ -107,6 +131,10 @@ update_with_download() {
   local ok=$?
   rm -f "$HOME_DIR/game.tgz"
   [ $ok = 0 ] || { rm -rf "$new"; return 1; }
+  # (anything written after the last update is somebody's own change)
+  if [ -f "$GAME/package.json" ] && [ -f "$HOME_DIR/version.txt" ]; then
+    (cd "$GAME" && find . \( -name node_modules -o -name dist -o -name .git \) -prune -o -type f -newer "$HOME_DIR/version.txt" -print0) | save_my_changes || no_backup
+  fi
   [ -d "$GAME/node_modules" ] && mv "$GAME/node_modules" "$new/node_modules"
   [ -d "$GAME" ] && mv "$GAME" "$old"
   mv "$new" "$GAME" && rm -rf "$old"

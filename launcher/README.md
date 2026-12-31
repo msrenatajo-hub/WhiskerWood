@@ -9,6 +9,8 @@ game on your own computer, and opens it in its own window. Closing the window st
 | File | What it is |
 |---|---|
 | `install.ps1` / `install.sh` | The installers: Windows / Mac and Linux |
+| `WhiskerWood-Setup.exe` | `install.ps1` in a friendly window, for double-clicking. **Rebuild it with `setup/build.ps1` after changing `install.ps1`** |
+| `setup/` | The source of that window, and its build script |
 | `windows/` | `WhiskerWood.vbs` starts `WhiskerWood.ps1` without a console window; `update.ps1` is the updater |
 | `unix/whiskerwood.sh` | Launcher and updater for Mac and Linux |
 | `ww-launcher.vite.config.mjs`, `ww-fps.js` | Added to the game's Vite config: the FPS readout, and stopping when the window closes |
@@ -24,6 +26,20 @@ Good to know:
 - **Browsers:** Chrome, Edge, Brave (Mac and Linux) and Chromium get their own window. Otherwise the game opens
   in your normal browser.
 - **Problems on Mac or Linux?** Look at the end of `launcher.log` in the folder below.
+
+## Progress and backups
+
+- **Your progress** is in `window-profile`, inside the WhiskerWood folder below. Installing and updating
+  never change it. Running an installer again puts a spare copy in the backups folder anyway.
+- **Changes to the game's files** (F2 editor, Idea Book, your own edits) get replaced by updates, so
+  changed files are copied to the backups folder first. Commits made in there are kept on a `backup-…`
+  branch.
+- **The backups folder** is `Documents\WhiskerWood Backups` on Windows, and `backups` inside the
+  WhiskerWood folder on Mac and Linux.
+- **To put a spare copy of your progress back:** close the game, open `window-profile/Default` in the
+  WhiskerWood folder, and replace its `Local Storage` folder with the one from the backup.
+- Progress made by playing in a normal browser tab stays in that browser. It isn't moved into the
+  WhiskerWood window.
 
 ## Where things go, and uninstalling
 

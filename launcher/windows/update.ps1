@@ -13,6 +13,7 @@ $Url    = "http://localhost:$Port/"
 
 function Say($msg, $color = 'Gray') { Write-Host "  $msg" -ForegroundColor $color }
 function Fail($msg) {
+    if ($env:WHISKERWOOD_QUIET) { Write-Host "  $msg"; exit 1 }   # (tests: nobody is there to press Enter)
     Write-Host ""; Write-Host "  $msg" -ForegroundColor Red; Write-Host ""
     Read-Host '  Press Enter to close'; exit 1
 }
@@ -95,6 +96,28 @@ function Test-Up {
     try { Invoke-WebRequest $Url -UseBasicParsing -TimeoutSec 2 | Out-Null; return $true } catch { return $false }
 }
 
+# --- Never lose what somebody made ------------------------------------------
+# Your progress is in window-profile, which updates never touch. But the F2 editor and
+# the Idea Book save inside the game folder, and an update replaces that. So anything
+# that was changed there is copied to Documents\WhiskerWood Backups first.
+$Stamp   = Get-Date -Format 'yyyy-MM-dd HH.mm.ss'
+$Backups = if ($env:WHISKERWOOD_BACKUPS) { $env:WHISKERWOOD_BACKUPS } else { Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WhiskerWood Backups' }
+function Save-MyChanges($names) {
+    # (these are only things the launcher and npm write themselves)
+    $names = @($names | Where-Object { $_ -and 'ww-fps.js', 'ww-launcher.vite.config.mjs', 'package-lock.json' -notcontains $_ })
+    $names = @($names | Where-Object { Test-Path -LiteralPath (Join-Path $Game $_) -PathType Leaf })
+    if (-not $names.Count) { return }
+    $to = Join-Path $Backups "$Stamp game files"
+    try {
+        foreach ($n in $names) {
+            $target = Join-Path $to $n
+            New-Item -ItemType Directory (Split-Path $target) -Force | Out-Null
+            Copy-Item -LiteralPath (Join-Path $Game $n) $target -Force
+        }
+    } catch { Fail "Stopped, because your changed game files couldn't be backed up: $($_.Exception.Message)" }
+    Say "Some game files were changed on this computer. Copies are in: $to" 'Yellow'
+}
+
 Write-Host ""
 Write-Host "  WhiskerWood" -ForegroundColor Green
 Write-Host ""
@@ -161,7 +184,18 @@ if ($git) {
         $new = "$(& $git -C $Game rev-parse FETCH_HEAD)".Trim()
         if ($new -ne $have) {
             Say "Updating to the newest version ($($new.Substring(0,7)))..." 'Cyan'
+            # (downloaded without Git before? then compare with the new version instead)
+            if (-not $have) { & $git -C $Game reset -q FETCH_HEAD | Out-Null }
+            [Console]::OutputEncoding = [Text.Encoding]::UTF8   # (so names with accents or emoji survive)
+            $changed = @(& $git -C $Game -c core.quotepath=false diff --name-only HEAD)
+            if ($LASTEXITCODE -ne 0) { Fail "Stopped, because Git couldn't check the game folder for your changes." }
+            $changed += @(& $git -C $Game -c core.quotepath=false ls-files --others --exclude-standard)
+            if ($LASTEXITCODE -ne 0) { Fail "Stopped, because Git couldn't check the game folder for your changes." }
+            Save-MyChanges $changed
+            # (commits made in here stay reachable on a branch of their own)
+            if ($have -and $have -ne $current) { & $git -C $Game branch "backup-$($Stamp -replace '[ .]', '-')" $have }
             & $git -C $Game reset -q --hard FETCH_HEAD
+            if ($LASTEXITCODE -ne 0) { Fail 'The update could not be put in place. Close WhiskerWood and anything using its folder, then try again.' }
             & $git -C $Game clean -fdq -e node_modules
             Say 'Updated.' 'Green'
         } else {
@@ -199,6 +233,15 @@ if ($git) {
         Say 'Unpacking...' 'Cyan'
         Expand-WithProgress $zip (Join-Path $tmp 'x')
         $src = Get-ChildItem (Join-Path $tmp 'x') -Directory | Select-Object -First 1
+
+        # Anything written after the last update is somebody's own change.
+        if ($current -and (Test-Path $Game)) {
+            $since = (Get-Item $shaFile).LastWriteTimeUtc
+            $root  = (Get-Item $Game).FullName.TrimEnd('\') + '\'
+            Save-MyChanges @(Get-ChildItem $Game -Force | Where-Object { 'node_modules', 'dist', '.git' -notcontains $_.Name } |
+                ForEach-Object { if ($_.PSIsContainer) { Get-ChildItem $_.FullName -Recurse -File -Force } else { $_ } } |
+                Where-Object { $_.LastWriteTimeUtc -gt $since } | ForEach-Object { $_.FullName.Substring($root.Length) })
+        }
 
         # Swap in the new files, keeping installed packages (node_modules) to save time.
         New-Item -ItemType Directory $Game -Force | Out-Null

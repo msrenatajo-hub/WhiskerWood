@@ -1,2 +1,3 @@
 # Mac and Linux scripts break with Windows line endings
 *.sh text eol=lf
+*.exe binary

@@ -20,6 +20,13 @@ main() {
   echo "  🐭 Installing WhiskerWood"
   echo
   mkdir -p "$home" || exit 1
+  # Already installed? Your progress stays where it is - this is just a spare copy.
+  local save="$home/window-profile/Default/Local Storage" spare
+  if [ -d "$save" ]; then
+    spare="$home/backups/$(date '+%Y-%m-%d %H.%M.%S') progress"
+    mkdir -p "$spare" && cp -Rp "$save" "$spare/" || { echo "  Stopped: couldn't make a spare copy of your progress."; exit 1; }
+    echo "  Your progress is staying put. A spare copy is in: $spare"
+  fi
   for f in whiskerwood.sh whiskerwood.png $([ -n "$mac" ] && echo whiskerwood.icns); do
     curl -fsSL "$raw/$f" -o "$home/$f.new" && mv -f "$home/$f.new" "$home/$f" || { echo "  Couldn't download the launcher. Check your internet and try again."; exit 1; }
   done
