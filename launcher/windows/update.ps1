@@ -28,7 +28,7 @@ function Show-Bar($label, $done, $total, $unit, $extra, [switch]$approx) {
         $pct = '{0,3}%' -f [int]($f * 100)
         $line = "  $label [$bar] $pct $extra"
     } else {
-        $spin = '|/-\'[[int]([DateTime]::Now.Ticks / 2000000) % 4]
+        $spin = '|/-\'[[int64]([DateTime]::Now.Ticks / 2000000) % 4]
         $line = "  $label $spin $extra"
     }
     Write-Host -NoNewline ("`r" + $line.PadRight(78))

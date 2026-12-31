@@ -34,7 +34,7 @@ class Setup : Form
         using (Stream to = File.Create(script)) from.CopyTo(to);
         var p = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
             "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\"");
-        p.UseShellExecute = false;
+        p.UseShellExecute = false; p.CreateNoWindow = Environment.GetEnvironmentVariable("WHISKERWOOD_QUIET") == "1";
         p.WorkingDirectory = dir;
         p.EnvironmentVariables["WHISKERWOOD_NO_START"] = "1"; // (the Play button starts it)
         using (Process run = Process.Start(p)) { run.WaitForExit(); return run.ExitCode; }
