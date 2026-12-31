@@ -30,6 +30,7 @@ editor.html           designer editor;  public/cell-editor.html = crafting-cell 
 vite.config.js        dev-server save endpoints for the editors + Idea Book
 public/               models (.glb/.gltf), item pictures (public/items = Fluent emoji PNGs), audio, world layout
 scripts/              one-off data migrations
+launcher/             desktop launcher + installers for Windows, Mac and Linux (see launcher/README.md)
 src/                  the game (≈100 modules, below)
 ```
 

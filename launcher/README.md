@@ -1,0 +1,36 @@
+# 🚀 The launcher
+
+Installs WhiskerWood, gives it a desktop icon, and keeps it up to date. To install, see the
+[main README](../README.md).
+
+Each time you open WhiskerWood it checks this repo's `main` branch, downloads anything new, runs the
+game on your own computer, and opens it in its own window. Closing the window stops it.
+
+| File | What it is |
+|---|---|
+| `install.ps1` / `install.sh` | The installers: Windows / Mac and Linux |
+| `windows/` | `WhiskerWood.vbs` starts `WhiskerWood.ps1` without a console window; `update.ps1` is the updater |
+| `unix/whiskerwood.sh` | Launcher and updater for Mac and Linux |
+| `ww-launcher.vite.config.mjs`, `ww-fps.js` | Added to the game's Vite config: the FPS readout, and stopping when the window closes |
+
+Good to know:
+
+- **The launcher updates itself** from this folder whenever the game updates, so fixes here reach
+  everyone once they're on `main`. Installs from before this folder existed need the installer run once.
+- **Node.js** is needed to run the game. If it's missing, Windows installs it with winget; Mac and
+  Linux put a private copy in the WhiskerWood folder. **Git** is optional on Mac and Linux.
+- **Browsers:** Chrome, Edge, Brave (Mac and Linux) and Chromium get their own window. Otherwise the game opens
+  in your normal browser.
+- **Problems on Mac or Linux?** Look at the end of `launcher.log` in the folder below.
+
+## Where things go, and uninstalling
+
+| | Everything lives in | Icons |
+|---|---|---|
+| Windows | `%LOCALAPPDATA%\WhiskerWood` | Desktop and Start menu |
+| Mac | `~/Library/Application Support/WhiskerWood` | Desktop, and `Applications` in your home folder |
+| Linux | `~/.local/share/whiskerwood` | Desktop and your apps menu |
+
+To uninstall, delete that folder and the icons. ⚠️ **Your save is in there too** (in
+`window-profile`), so keep a copy of that if you want to play again later. (With Ubuntu's Chromium,
+the save is in `~/snap/chromium/common/whiskerwood`.)
