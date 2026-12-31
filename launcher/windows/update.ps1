@@ -40,7 +40,7 @@ function Save-WithProgress($uri, $hdrs, $out, [int64]$guess) {
     $req.UserAgent = 'WhiskerWood-launcher'
     $req.Timeout = 60000; $req.ReadWriteTimeout = 120000
     foreach ($k in $hdrs.Keys) { if ($k -ne 'User-Agent') { $req.Headers[$k] = $hdrs[$k] } }
-    Write-Host -NoNewline '  Waiting for GitHub to package the game (can take a minute)...'
+    Write-Host -NoNewline '  Waiting for the download to start (can take a minute)...'
     $resp = $req.GetResponse()
     $known = $resp.ContentLength -gt 0
     $total = if ($known) { $resp.ContentLength } else { $guess }
@@ -124,17 +124,42 @@ Write-Host ""
 
 
 # --- Node.js -----------------------------------------------------------------
-function Find-Npm { (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source }
-$npm = Find-Npm
-if (-not $npm) {
-    Say 'Node.js is not installed. Installing it now (one time only)...' 'Yellow'
-    if (Get-Command winget -ErrorAction SilentlyContinue) {
-        winget install --id OpenJS.NodeJS.LTS -e --silent --accept-package-agreements --accept-source-agreements | Out-Host
-        $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
-        $npm = Find-Npm
-    }
-    if (-not $npm) { Fail 'Could not install Node.js. Install the LTS version from https://nodejs.org, then open WhiskerWood again.' }
+# Use the computer's own Node.js if it's new enough, otherwise our private copy (update.ps1 gets it).
+function Test-Node {
+    $n = Get-Command node.exe -ErrorAction SilentlyContinue
+    if (-not $n -or -not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) { return $false }
+    try { return [int]((& $n.Source -p 'process.versions.node') -split '\.')[0] -ge 18 } catch { return $false }
 }
+$MyNode = Join-Path $Home_ 'node'
+if (-not (Test-Node) -and (Test-Path (Join-Path $MyNode 'node.exe'))) { $env:Path = "$MyNode;$env:Path" }
+if (-not (Test-Node)) {
+    # No Node.js? Put a private copy in our own folder: no administrator, nothing else on the PC changes.
+    $cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    $cpu = @{ AMD64 = 'x64'; ARM64 = 'arm64' }[$cpu]
+    if (-not $cpu) { Fail 'WhiskerWood needs a 64-bit version of Windows.' }
+    Say 'Getting Node.js, which runs the game (one time only)...' 'Cyan'
+    $dist = 'https://nodejs.org/dist/latest-v24.x'
+    $zip  = Join-Path $Home_ 'node.zip'
+    $tmp  = Join-Path $Home_ 'node.new'
+    try {
+        $sums = (Invoke-WebRequest "$dist/SHASUMS256.txt" -UseBasicParsing -TimeoutSec 30).Content
+        if ($sums -is [byte[]]) { $sums = [Text.Encoding]::ASCII.GetString($sums) }
+        if ($sums -notmatch "(?m)^([0-9a-f]{64})\s+(node-v[0-9.]+-win-$cpu)\.zip\s*$") { throw 'no download for this computer was found' }
+        $want = $Matches[1]; $name = $Matches[2]
+        Save-WithProgress "$dist/$name.zip" @{} $zip 0 | Out-Null
+        if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $want) { throw 'the download was damaged' }
+        if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $tmp)
+        if (Test-Path $MyNode) { Remove-Item $MyNode -Recurse -Force }
+        Move-Item (Join-Path $tmp $name) $MyNode
+        Remove-Item $tmp, $zip -Recurse -Force
+    } catch { Fail "Couldn't set up Node.js ($($_.Exception.Message)). Check your internet and try again, or install it from https://nodejs.org." }
+    $env:Path = "$MyNode;$env:Path"
+    if (-not (Test-Node)) { Fail "Node.js won't run on this computer. Install it from https://nodejs.org, then try again." }
+    Say 'Node.js is ready.' 'Green'
+}
+$npm = (Get-Command npm.cmd).Source
 
 # --- Get the newest version from GitHub ------------------------------------
 $headers = @{ 'User-Agent' = 'WhiskerWood-launcher' }

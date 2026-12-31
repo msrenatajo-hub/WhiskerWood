@@ -49,12 +49,21 @@ function Open-GameWindow {
     return Start-Process $b -ArgumentList $args_ -PassThru
 }
 
+# Use the computer's own Node.js if it's new enough, otherwise our private copy (update.ps1 gets it).
+function Test-Node {
+    $n = Get-Command node.exe -ErrorAction SilentlyContinue
+    if (-not $n -or -not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) { return $false }
+    try { return [int]((& $n.Source -p 'process.versions.node') -split '\.')[0] -ge 18 } catch { return $false }
+}
+$MyNode = Join-Path $Home_ 'node'
+if (-not (Test-Node) -and (Test-Path (Join-Path $MyNode 'node.exe'))) { $env:Path = "$MyNode;$env:Path" }
+
 # --- Already running? Just open another game window. ------------------------
 if (Test-Up) { Open-GameWindow | Out-Null; exit 0 }
 
 # --- Is an update (or first-time setup) needed? -----------------------------
 $need = $false
-if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) { $need = $true }
+if (-not (Test-Node)) { $need = $true }
 if (-not (Test-Path (Join-Path $Game 'package.json')))         { $need = $true }
 if (-not (Test-Path (Join-Path $Game 'node_modules')))         { $need = $true }
 
@@ -80,13 +89,10 @@ if ($need) {
     if ($p.ExitCode -ne 0) { exit 1 }   # the updater already showed what went wrong
 }
 
-$npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
-if (-not $npm) {
-    # Node may have just been installed: pick up the new PATH.
-    $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
-    $npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
-}
-if (-not $npm) { Fail 'Node.js was not found. Install the LTS version from https://nodejs.org, then open WhiskerWood again.' }
+# (the updater may have only just added our private Node.js)
+if (-not (Test-Node) -and (Test-Path (Join-Path $MyNode 'node.exe'))) { $env:Path = "$MyNode;$env:Path" }
+if (-not (Test-Node)) { Fail 'Node.js was not found. Install the LTS version from https://nodejs.org, then open WhiskerWood again.' }
+$npm = (Get-Command npm.cmd).Source
 
 # --- Start the game server in the background --------------------------------
 $log = Join-Path $Home_ 'server.log'

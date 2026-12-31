@@ -61,7 +61,7 @@ class Setup : Form
         words.Size = new Size(336, 130);
         words.Text = have
             ? "WhiskerWood is already on this computer, so this will update it.\n\nYour progress stays where it is. A spare copy also goes in your Documents folder, in \"WhiskerWood Backups\"."
-            : "This downloads the game (about 100 MB) and puts it on your desktop.\n\nIf Node.js or Git are missing, it installs those too. Windows may ask you to allow that.";
+            : "This downloads the game (about 100 MB) and puts it on your desktop.\n\nIt also adds Node.js and Git if they're missing. If Windows asks to allow Git, that's optional: it makes updates smaller.";
         go.Text = have ? "Update" : "Install";
         go.SetBounds(262, 212, 104, 32);
         cancel.Text = "Cancel";
